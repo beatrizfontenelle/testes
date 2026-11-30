@@ -1,0 +1,31 @@
+{
+  "explicacao": "Fotografia das portas por onde os scripts gastam sozinhos. Porta nova só entra aqui depois do ok da Bia e de aparecer na seção 'Regras de compra ativas' do relatório.",
+  "monitor": {
+    "viasDeLance": [
+      "IA",
+      "base fraca (pessimista)",
+      "erro em Coins",
+      "estoque do boss",
+      "item",
+      "modelo geral",
+      "reforço do Coach",
+      "regra fixa",
+      "shiny caro (automático)",
+      "shiny caro (você aprovou)",
+      "teste (base fraca)",
+      "vigia manual"
+    ],
+    "pedidosDeCompraAoJogo": {
+      "market.comprar": 3,
+      "market.comprarLote": 1,
+      "shop.buy": 1
+    },
+    "ondeFicamOsPedidos": "market.comprar: verificarLances (função central), pedirCompraAnuncio (comando dela e reforço da V3) e o teste manual de compra em Coins. market.comprarLote: compra de item em lote, sempre com pergunta. shop.buy: reposição de Ultra Ball e poção no NPC."
+  },
+  "extra": {
+    "pedidosDeCompraAoJogo": {
+      "market.comprar": 2,
+      "shop.buy": 2
+    }
+  }
+}

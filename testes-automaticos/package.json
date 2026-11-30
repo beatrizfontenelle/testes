@@ -1,0 +1,7 @@
+{
+  "name": "pokeidle-testes-automaticos",
+  "private": true,
+  "description": "Testes que rodam antes de cada publicação dos scripts do PokeIdle",
+  "scripts": { "test": "node rodar.js" },
+  "devDependencies": { "eslint": "8.57.1" }
+}

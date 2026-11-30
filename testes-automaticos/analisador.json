@@ -1,0 +1,17 @@
+{
+  "root": true,
+  "parserOptions": { "ecmaVersion": 2022, "sourceType": "script" },
+  "env": { "browser": true, "es2022": true, "greasemonkey": true },
+  "globals": { "module": "readonly" },
+  "rules": {
+    "no-unused-vars": ["error", { "args": "none", "vars": "all" }],
+    "no-undef": "error",
+    "no-unreachable": "error",
+    "no-redeclare": "error",
+    "no-dupe-keys": "error",
+    "no-duplicate-case": "error",
+    "no-dupe-else-if": "error",
+    "no-func-assign": "error",
+    "no-self-assign": "error"
+  }
+}
