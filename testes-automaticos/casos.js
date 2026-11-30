@@ -68,11 +68,13 @@ const SHINY = [
   ['29/11 Horsea Nv 267 a 1.200 (53%)', 1200, 2265, 2000, 0],
   ['26/11 Yanmega Nv 1144 a 4.300 (78%)', 4300, 5500, 3500, 0],
   ['30/11 Mega Lucario Nv 1663 a 4.500 (modelo 3.773: mais caro que a estimativa)', 4500, 3773, 8500, 0],
+  ['30/11 16h07 Larvitar Nv 20 a 500 (29% de 1.706: acima do corte de 1.500, segue a regra normal)', 500, 1706, 1500, 1],
+  ['26/11 Larvitar Nv 1576 a 950 (estimativa 1.300, 73%)', 950, 1300, 850, 0],
 ];
 for (const [nome, preco, ref, pes, esperado] of SHINY) {
   caso('degrau de shiny: ' + nome, () => {
     const { T } = principal(5231);
-    igual(T.simDegrau(preco / ref, T.liquido(pes), preco), esperado, 'fatia do saldo');
+    igual(T.simDegrau(preco / ref, T.liquido(pes), preco, ref), esperado, 'fatia do saldo');
   });
 }
 caso('degrau de shiny: até 25% da estimativa sem o pessimista pagar 1,5 vez usa 70% do saldo; até 40%, usa 50%', () => {
@@ -81,6 +83,15 @@ caso('degrau de shiny: até 25% da estimativa sem o pessimista pagar 1,5 vez usa
   igual(T.simDegrau(0.40, 1400, 1000), 0.5, 'até 40%');
   igual(T.simDegrau(0.45, 1400, 1000), 0, 'de 40% a 50% sem a trava do pessimista');
   igual(T.simDegrau(0.52, 9000, 1000), 0, 'acima de 50%');
+});
+
+caso('shiny barato (30/11 16h16, decisão dela): com estimativa abaixo de 1.500 só compra sozinho até 25% dela', () => {
+  const { T } = principal(5231);
+  igual(T.simDegrau(100 / 800, T.liquido(600), 100, 800), 1, 'o exemplo dela: 100 para revender a 800');
+  igual(T.simDegrau(300 / 1400, T.liquido(500), 300, 1400), 0.7, '21% de 1.400 com pessimista fraco');
+  igual(T.simDegrau(400 / 1400, T.liquido(1300), 400, 1400), 0, '29% de 1.400: antes comprava, agora não');
+  igual(T.simDegrau(600 / 1400, T.liquido(1300), 600, 1400), 0, '43% de 1.400');
+  igual(T.simDegrau(430 / 1500, T.liquido(1300), 430, 1500), 1, '29% de 1.500: no corte, vale a regra normal');
 });
 
 /* ---------- taxa do Mercado e lucro mínimo ---------- */
