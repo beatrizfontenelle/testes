@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.64
+// @version      1.65
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.64';
+  const VERSAO = '1.65';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -695,7 +695,7 @@
     setTimeout(() => { try {
       const info = linha[12] || {}, nomeC = String(ev.descricao || linha[9] || '');
       const emCoins = ev.moeda !== 'orb', temPlano = Number(info.co) >= 1 && Number(info.pid) > 0;
-      const direto = (emCoins && !temPlano) || info.item || /shiny/i.test(nomeC) || (info.pv && info.pv.g >= info.pv.min) || !/ Nv \d+/.test(nomeC);
+      const direto = (emCoins && !temPlano) || info.item || shinyDoSinal(linha) || (info.pv && info.pv.g >= info.pv.min) || !/ Nv \d+/.test(nomeC);
       /* 1.50 (26/11, vendas da CapivaraZen sem custo: Dragonite comprado em Coins): o custo é guardado antes do aviso direto também (compra em Coins sem plano, shiny, reforço), não só no caminho do anúncio na hora. */
       try { const pid0 = Number(info.pid) || 0, tot0 = Number(ev.total) || 0, cg0 = emCoins ? Math.round(tot0 / 5e6 * 10) / 10 : tot0; if (pid0 > 0 && cg0 > 0 && !info.item) { if (!M.custos) M.custos = {}; M.custos[pid0] = { v: cg0, moeda: 'orb', t: linha[0], nome: nomeC.replace(/ Nv \d+.*$/, ''), coins: emCoins ? tot0 : 0 }; salvar(); } } catch (e8) { /* nada */ }
       if (direto) return avisar(textoGanhou(ev, linha), botaoAnunciarShiny(ev, linha));
@@ -752,14 +752,16 @@
     for (const x of L) { if (agora() - x.t < 35 * 60e3 || (x.avisouFila && agora() - x.t < 24 * 3600e3)) { fica.push(x); continue; } if (x.avisouFila) continue; /* 1.35: 35 min (eram 15) */ avisar('🎉 ' + S.nick + ' comprou ' + x.nome + ' por ' + (x.txt || fmt(x.preco) + ' Gemas') + sortTxt(x) + '. Ainda sem anúncio: a principal não achou preço seguro ou não leu a conta. Para anunciar: "' + String(S.nick || '').toLowerCase() + ' anunciar ' + x.nome.split(' Nv ')[0].toLowerCase() + '".'); }
     M.pendCompras = fica; salvar(); } catch (e) { /* nada */ } }, 60e3);
   /* 1.64 (30/11, pedido dela): shiny comprado para revenda já chega com a oferta de anúncio. O preço é a estimativa que justificou a compra (a mesma que vai na mensagem); o botão leva o comando pronto para a principal, que faz o anúncio e a escada. */
-  const precoShinyComprado = (ev, linha) => { const info = linha[12] || {}; return ev.moeda === 'orb' && /shiny/i.test(String(ev.descricao || linha[9] || '')) && !info.item && Number(info.pid) > 0 && Number(info.ju) > 0 ? Math.round(Number(info.ju)) : 0; };
+  /* 1.65: o jogo descreve a compra sem a palavra shiny ("Torchic Nv 20"); por isso o Torchic de 30/11 não teve mensagem de compra na hora. Quem diz que é shiny é o aviso do sorteio. */
+  const shinyDoSinal = (linha) => !!linha && (linha[4] === 'shiny' || /shiny/i.test(String(linha[9] || '')));
+  const precoShinyComprado = (ev, linha) => { const info = linha[12] || {}; return ev.moeda === 'orb' && shinyDoSinal(linha) && !info.item && Number(info.pid) > 0 && Number(info.ju) > 0 ? Math.round(Number(info.ju)) : 0; };
   function botaoAnunciarShiny(ev, linha) {
     const preco = precoShinyComprado(ev, linha), nick = String(S.nick || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     return preco && nick ? [[{ text: '✅ Anunciar a ' + fmt(preco), callback_data: 'cmd:' + nick + ' anunciar #' + Number(linha[12].pid) + ' ' + preco }]] : null;
   }
   function textoGanhou(ev, linha) { /* 1.58 (29/11, pedido dela): molde enxuto, igual ao da principal */
     const gemas = ev.moeda === 'orb', info = linha[12] || {}, part = Number(linha[11]) || 0, pct = (x) => (Math.round(Number(x) * 10) / 10).toLocaleString('pt-BR');
-    const desc = String(ev.descricao || linha[9] || 'anúncio ' + ev.id), fam = Array.isArray(linha[13]) && linha[13].length ? linha[13].length : 1;
+    const desc = shinyDoSinal(linha) && linha[9] ? String(linha[9]).replace(/ por [\d.]+ (Gemas|Coins)\s*$/, '') : String(ev.descricao || linha[9] || 'anúncio ' + ev.id), fam = Array.isArray(linha[13]) && linha[13].length ? linha[13].length : 1;
     try { M.ganhos = (Array.isArray(M.ganhos) ? M.ganhos : []).filter((x) => agora() - x.t < 40 * 60e3); M.ganhos.push({ nome: desc.split(' (')[0], t: agora() }); salvar(); } catch (e) { /* nada */ }
     const L = ['🤖✅ ' + S.nick + ' comprou ' + desc + ' por ' + fmt(ev.total || 0) + (gemas ? ' Gemas' : ' Coins') + (part > 50 ? ' (sorteio com ' + fmt(part) + ')' : part ? ' (sorteio ' + fam + '/' + fmt(part) + ')' : '') + '.'];
     const justo = info.ju || info.co || (info.esp ? info.esp * 1.1 : null), pess = info.pes || info.pi || info.esp || null;

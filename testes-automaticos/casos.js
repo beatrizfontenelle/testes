@@ -138,14 +138,15 @@ caso('extras: sem Gemas para o anúncio, não entra', () => {
 
 /* ---------- shiny comprado por uma extra (30/11 18h48, Torchic shiny da CapivaraZen a 1.000) ---------- */
 const TORCHIC = { n: 2147, k: 'lance', id: 2357050, m: 'orb', cls: 'shiny', via: 'shiny caro (automático)', p: 1000, qtd: 1, lib: Date.now() + 5000, q: Date.now(), nome: 'Torchic shiny Nv 20 (Q 1,293, P1, IV 114, nota 5,685) por 1.000 Gemas', pid: 203990204, ju: 3500, pes: 2200 };
-const TORCHIC_EV = { k: 'marketComprado', id: 2357050, moeda: 'orb', total: 1000, descricao: 'Torchic shiny Nv 20 (Q 1,293, P1, IV 114, nota 5,685)' };
+const TORCHIC_EV = { k: 'marketComprado', id: 2357050, moeda: 'orb', total: 1000, descricao: 'Torchic Nv 20' }; /* o jogo descreve a compra sem a palavra shiny */
 caso('30/11 18h48, Torchic shiny comprado pela CapivaraZen: a mensagem da compra diz que comprou, quanto vale e oferece o anúncio com um botão', () => {
   const { X } = extra(2559);
   X.receberSinal(TORCHIC);
   const linha = X.M.sinais[X.M.sinais.length - 1], texto = X.textoGanhou(TORCHIC_EV, linha), botoes = X.botaoAnunciarShiny(TORCHIC_EV, linha);
   contem(texto, 'CapivaraZen comprou Torchic shiny Nv 20', 'mensagem da compra'); contem(texto, 'Vale ~3.500 (pessimista ~2.200)', 'avaliação da compra'); contem(texto, 'Posso anunciar a 3.500?', 'oferta de anúncio');
   igual(botoes[0][0].callback_data, 'cmd:capivarazen anunciar #203990204 3500', 'comando do botão');
-  igual(X.botaoAnunciarShiny(Object.assign({}, TORCHIC_EV, { descricao: 'Gengar Nv 1080 (Q 1,557, P4)' }), linha), null, 'botão em compra que não é shiny');
+  X.receberSinal(Object.assign({}, TORCHIC, { n: 2148, id: 2356800, cls: 'gemas25', nome: 'Gengar Nv 1080 (Q 1,557, P4, IV 130, nota 3,94) por 40 Gemas', pid: 145825226, ju: 150 }));
+  igual(X.botaoAnunciarShiny({ k: 'marketComprado', id: 2356800, moeda: 'orb', total: 40, descricao: 'Gengar Nv 1080' }, X.M.sinais[X.M.sinais.length - 1]), null, 'botão em compra que não é shiny');
 });
 caso('30/11 18h51, o shiny comprado não vira "SHINY na Coleção"; shiny capturado diz que foi captura', () => {
   const { X, avisos } = extra(2559);
