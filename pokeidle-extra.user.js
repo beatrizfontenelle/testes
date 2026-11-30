@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.63
+// @version      1.64
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.63';
+  const VERSAO = '1.64';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -151,9 +151,9 @@
 
   // ---------- 1.5: avisos de captura ----------
   // O script roda na página e não pode falar com o Telegram. Ele só publica o aviso; quem envia é o script irmão "PokeIdle: avisos das extras".
-  function avisar(texto) {
+  function avisar(texto, botoes) {
     registrar('aviso: ' + texto);
-    try { window.postMessage({ pokeidleExtraAviso: { conta: S.nick || '?', texto, quando: Date.now() } }, '*'); } catch (e) {}
+    try { window.postMessage({ pokeidleExtraAviso: Object.assign({ conta: S.nick || '?', texto, quando: Date.now() }, botoes ? { botoes } : {}) }, '*'); } catch (e) {}
   }
   const fichaTxt = (p) => (p.nome || 'pokemon') + ' Nv ' + (p.level || '?') + ' (' + ['P' + (p.potencia || 1), p.quality ? 'Q ' + String(p.quality).replace('.', ',') : '', typeof p.nota === 'number' ? 'nota ' + String(Math.round(p.nota * 1000) / 1000).replace('.', ',') : ''].filter(Boolean).join(', ') + ')';
   function conferirColecao(e) { // a Coleção é a lista automation.pokemonTravado do jogo: o que entra nela passou no filtro da própria conta
@@ -166,8 +166,8 @@
     for (const id of novos.slice(0, 8)) {
       const p = porId.get(id);
       if (!p || p.starter) continue;
-      if (!p.shiny && (() => { try { return !!pendDe(fichaTxt(p)) || (Array.isArray(M.ganhos) ? M.ganhos : []).some((x) => x.nome && agora() - x.t < 40 * 60e3 && fichaTxt(p).indexOf(x.nome) === 0); } catch (err) { return false; } })()) { /* 1.30: acabou de ser comprado; a mensagem da compra já cobre */ }
-      else avisar(p.shiny ? '✨✨ SHINY na Coleção da ' + S.nick + ': ' + fichaTxt(p) + ' (#' + id + ')' : '📥 ' + S.nick + ' capturou ' + fichaTxt(p) + ' (#' + id + '). Já está na Coleção.' + ((p.potencia || 1) >= 5 ? ' É P5: pode ser anunciado em qualquer nível ("' + String(S.nick || '').toLowerCase().replace(/zen$|fria$|77$/, '') + ' anunciar #' + id + ' PREÇO").' : (p.level || 0) < 50 ? ' Para vender precisa chegar ao Nv 50: ponha ele em campo numa caça de nível baixo, contra um tipo que não o machuque, e anuncie quando chegar lá.' : ' Já pode ser anunciado.') /* 1.54 (27/11, pedido dela): sem estrela, dizendo que foi captura e o que fazer para vender */);
+      if ((() => { try { if ((M.sinais || []).some((x) => x[12] && Number(x[12].pid) === id && agora() - x[0] < 40 * 60e3 && /^pedi/.test(String(x[7])))) return true; return !p.shiny && (!!pendDe(fichaTxt(p)) || (Array.isArray(M.ganhos) ? M.ganhos : []).some((x) => x.nome && agora() - x.t < 40 * 60e3 && fichaTxt(p).indexOf(x.nome) === 0)); } catch (err) { return false; } })()) { /* 1.30: acabou de ser comprado; a mensagem da compra já cobre. 1.64 (30/11, Torchic shiny da CapivaraZen): vale para shiny também, pelo código do pokemon que veio no aviso do sorteio */ }
+      else avisar(p.shiny ? '✨✨ ' + S.nick + ' capturou um SHINY: ' + fichaTxt(p) + ' (#' + id + ')' : '📥 ' + S.nick + ' capturou ' + fichaTxt(p) + ' (#' + id + '). Já está na Coleção.' + ((p.potencia || 1) >= 5 ? ' É P5: pode ser anunciado em qualquer nível ("' + String(S.nick || '').toLowerCase().replace(/zen$|fria$|77$/, '') + ' anunciar #' + id + ' PREÇO").' : (p.level || 0) < 50 ? ' Para vender precisa chegar ao Nv 50: ponha ele em campo numa caça de nível baixo, contra um tipo que não o machuque, e anuncie quando chegar lá.' : ' Já pode ser anunciado.') /* 1.54 (27/11, pedido dela): sem estrela, dizendo que foi captura e o que fazer para vender */);
     }
     M.colecao = lista.slice(-400); salvar();
   }
@@ -621,7 +621,7 @@
     const t = agora(), atraso = typeof s.q === 'number' ? t - s.q : null;
     const linha = [t, s.n, String(s.k || '?'), inteiro(s.id) ? s.id : 0, String(s.cls || ''), atraso, null, '', '', String(s.nome || '').slice(0, 90)];
     M.sinais.push(linha); if (M.sinais.length > 300) M.sinais.splice(0, M.sinais.length - 300);
-    linha[11] = 0; linha[12] = { pid: Number(s.pid) > 0 ? Number(s.pid) : null, esp: Number(s.esp) > 0 ? Number(s.esp) : null, ju: Number(s.ju) > 0 ? Number(s.ju) : null, co: Number(s.co) > 0 ? Number(s.co) : null, pi: Number(s.pi) > 0 ? Number(s.pi) : null, pv: s.pv && typeof s.pv === 'object' ? s.pv : null, m: s.m === 'orb' ? 'orb' : 'gold', item: s.it ? 1 : 0 }; // 1.14
+    linha[11] = 0; linha[12] = { pid: Number(s.pid) > 0 ? Number(s.pid) : null, esp: Number(s.esp) > 0 ? Number(s.esp) : null, ju: Number(s.ju) > 0 ? Number(s.ju) : null, co: Number(s.co) > 0 ? Number(s.co) : null, pes: Number(s.pes) > 0 ? Number(s.pes) : null, pi: Number(s.pi) > 0 ? Number(s.pi) : null, pv: s.pv && typeof s.pv === 'object' ? s.pv : null, m: s.m === 'orb' ? 'orb' : 'gold', item: s.it ? 1 : 0 }; // 1.14
     if (s.k === 'cmd') { // 1.20: comando da principal (vindo do Telegram dela)
       linha[9] = (String(s.a || '?') + (s.pid ? ' #' + s.pid : '') + (s.p ? ' ' + s.p : '') + (s.nome ? ' ' + s.nome : '')).slice(0, 90);
       if (String(s.c || '').toLowerCase() !== String(S.nick || '').toLowerCase()) { linha[7] = 'comando para ' + (s.c || '?'); salvar(); return; }
@@ -698,7 +698,7 @@
       const direto = (emCoins && !temPlano) || info.item || /shiny/i.test(nomeC) || (info.pv && info.pv.g >= info.pv.min) || !/ Nv \d+/.test(nomeC);
       /* 1.50 (26/11, vendas da CapivaraZen sem custo: Dragonite comprado em Coins): o custo é guardado antes do aviso direto também (compra em Coins sem plano, shiny, reforço), não só no caminho do anúncio na hora. */
       try { const pid0 = Number(info.pid) || 0, tot0 = Number(ev.total) || 0, cg0 = emCoins ? Math.round(tot0 / 5e6 * 10) / 10 : tot0; if (pid0 > 0 && cg0 > 0 && !info.item) { if (!M.custos) M.custos = {}; M.custos[pid0] = { v: cg0, moeda: 'orb', t: linha[0], nome: nomeC.replace(/ Nv \d+.*$/, ''), coins: emCoins ? tot0 : 0 }; salvar(); } } catch (e8) { /* nada */ }
-      if (direto) return avisar(textoGanhou(ev, linha));
+      if (direto) return avisar(textoGanhou(ev, linha), botaoAnunciarShiny(ev, linha));
       if (!Array.isArray(M.pendCompras)) M.pendCompras = []; // 1.30: espera o anúncio automático para mandar uma mensagem só
       const totC = Number(ev.total) || 0; // 1.37: compra em Coins também anuncia na hora; o custo vira Gemas pela mesma taxa da principal (5 mi por Gema)
       const pcNovo = { t: agora(), nome: nomeC, preco: totC, part: Number(linha[11]) || 0, fam: Array.isArray(linha[13]) ? linha[13].length : 1, txt: emCoins ? fmt(totC) + ' Coins' : fmt(totC) + ' Gemas', custoG: emCoins ? Math.round(totC / 5e6 * 10) / 10 : totC };
@@ -751,6 +751,12 @@
   setInterval(() => { try { const L = Array.isArray(M.pendCompras) ? M.pendCompras : []; if (!L.length) return; const fica = [];
     for (const x of L) { if (agora() - x.t < 35 * 60e3 || (x.avisouFila && agora() - x.t < 24 * 3600e3)) { fica.push(x); continue; } if (x.avisouFila) continue; /* 1.35: 35 min (eram 15) */ avisar('🎉 ' + S.nick + ' comprou ' + x.nome + ' por ' + (x.txt || fmt(x.preco) + ' Gemas') + sortTxt(x) + '. Ainda sem anúncio: a principal não achou preço seguro ou não leu a conta. Para anunciar: "' + String(S.nick || '').toLowerCase() + ' anunciar ' + x.nome.split(' Nv ')[0].toLowerCase() + '".'); }
     M.pendCompras = fica; salvar(); } catch (e) { /* nada */ } }, 60e3);
+  /* 1.64 (30/11, pedido dela): shiny comprado para revenda já chega com a oferta de anúncio. O preço é a estimativa que justificou a compra (a mesma que vai na mensagem); o botão leva o comando pronto para a principal, que faz o anúncio e a escada. */
+  const precoShinyComprado = (ev, linha) => { const info = linha[12] || {}; return ev.moeda === 'orb' && /shiny/i.test(String(ev.descricao || linha[9] || '')) && !info.item && Number(info.pid) > 0 && Number(info.ju) > 0 ? Math.round(Number(info.ju)) : 0; };
+  function botaoAnunciarShiny(ev, linha) {
+    const preco = precoShinyComprado(ev, linha), nick = String(S.nick || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return preco && nick ? [[{ text: '✅ Anunciar a ' + fmt(preco), callback_data: 'cmd:' + nick + ' anunciar #' + Number(linha[12].pid) + ' ' + preco }]] : null;
+  }
   function textoGanhou(ev, linha) { /* 1.58 (29/11, pedido dela): molde enxuto, igual ao da principal */
     const gemas = ev.moeda === 'orb', info = linha[12] || {}, part = Number(linha[11]) || 0, pct = (x) => (Math.round(Number(x) * 10) / 10).toLocaleString('pt-BR');
     const desc = String(ev.descricao || linha[9] || 'anúncio ' + ev.id), fam = Array.isArray(linha[13]) && linha[13].length ? linha[13].length : 1;
@@ -760,6 +766,7 @@
     if (justo) L.push('Vale ~' + fmt(Math.round(justo)) + (pess && pess < justo ? ' (pessimista ~' + fmt(Math.round(pess)) + ')' : '') + '.');
     const pv = info.pv;
     if (pv && pv.g >= pv.min) L.push('Serve ao PvP da principal: subiria o time em ' + pct(pv.g) + '%.');
+    { const ps = precoShinyComprado(ev, linha); if (ps) L.push('Posso anunciar a ' + fmt(ps) + '? Você recebe ~' + fmt(Math.round(liquidoPk(ps))) + '. Para outro preço: "' + String(S.nick || '').toLowerCase() + ' anunciar #' + Number(info.pid) + ' PREÇO".'); }
     return L.join(' ');
   }
   function amostrar() {
@@ -1281,5 +1288,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos });
 })();

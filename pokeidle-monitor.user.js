@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.33.0
+// @version      2.34.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1613,6 +1613,8 @@
           const cq = u.callback_query;
           if (cq && cq.message && cq.message.chat && cq.message.chat.id === meu) {
             tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: '⏳ Recebido' });
+            const mc = String(cq.data || '').match(/^cmd:([a-z0-9]+ anunciar #\d+ \d+)$/); /* 2.34.0 (30/11, pedido dela: o bot oferece o anúncio do shiny que uma extra comprou): o botão da mensagem da extra traz o comando pronto, e apertar vale o mesmo que ela escrever esse comando */
+            if (mc) { tgApi('editMessageReplyMarkup', { message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); try { tgComando(mc[1], {}); } catch (e) { console.warn('[monitor] botão de comando', e); enviar('Não consegui responder: ' + e.message); } continue; }
             const mm = String(cq.data || '').match(/^(ok|nao):(.+)$/);
             if (mm) { try { responderProposta(mm[2], mm[1] === 'ok', cq.message.message_id, meu); } catch (e) { console.warn('[monitor] botão', e); } }
             continue;
@@ -6625,7 +6627,7 @@
                 try { agendarLance(r, 'shiny caro (automático)', 'caso forte da trilha de shiny caro: custa ' + it.preco + ', IA ' + ia + ', pessimista ' + reg.pes + ', modelo ' + it.m.valor, '', true, null); } catch (e) { return enviar('Não consegui dar o lance automático no shiny caro: ' + String(e && e.message || e).slice(0, 120) + '. Pelo celular: comprar anuncio ' + r.id + ' ' + r.preco, true); }
                 return registrar(r, 'shiny caro, caso forte: dei o lance sozinho (degrau de ' + Math.round(100 * dg) + '% sobre ' + fmt(Math.round(gRef)) + ' Gemas; sem mensagem no Telegram, ela só quer saber quando levar). A IA estima ' + fmt(ia) + ' (pessimista ' + fmt(reg.pes) + ') e o modelo ' + fmt(it.m.valor) + '. Custa ' + fmt(it.preco) + ', ' + Math.round(100 * fr) + '% do menor dos dois. Revendendo pela estimativa você recebe ~' + fmt(liqIa) + '; no pessimista, ~' + fmt(liqPes) + '. Se eu levar, aviso e NÃO anuncio: o preço de venda é seu. Motivo da IA: ' + reg.motivo, true);
               }
-              try { if (sinalSoExtras(r, 'shiny caro (automático)', null, 'shiny caro, caso forte dentro do degrau de ' + Math.round(100 * dg) + '% (custa ' + it.preco + '; a principal tem ' + Math.round(g) + '): chamei as extras')) return; } catch (e) {}
+              try { if (sinalSoExtras(r, 'shiny caro (automático)', { pes: reg.pes, b: { justo: ia } }, 'shiny caro, caso forte dentro do degrau de ' + Math.round(100 * dg) + '% (custa ' + it.preco + '; a principal tem ' + Math.round(g) + '): chamei as extras')) return; } catch (e) {}
             } }
           if (reg.forte && it.preco <= teto && temSaldo(r, ler()) && est('simPerguntarV2', false) === true) { /* 2.26.0 (30/11 14h06, ela: "ou avisa que comprou, ou não é pra avisar nada"): a pergunta com botão fica desligada por padrão */
             /* 2.14.9 (27/11 13:35, formato pedido por ela): pergunta curta em quatro linhas; estimativas separadas, porcentagem e motivo da IA ficam só no relatório. */

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: ponte das extras
 // @namespace    biafontenelle.pokeidle
-// @version      1.14
+// @version      1.15
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @description  Ponte das contas extras do PokeIdle da Bia: Telegram, GitHub e sinal de vida. O histórico das versões fica no git.
@@ -18,7 +18,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.14';
+  const VERSAO = '1.15';
 
   const TOKEN_DO_ARQUIVO = 'COLE_AQUI_O_TOKEN', CHAT_DO_ARQUIVO = '1451127393';
   // 1.3: o token e o chat ficam guardados no Tampermonkey deste perfil. Se o arquivo vier sem eles (cópia do Projeto), usa os guardados; se vier com eles, guarda.
@@ -34,7 +34,7 @@
   let conta = '', ocupado = false, pedidoN = 0, ultimaLeitura = 0, leituras = 0, falhas = 0, status = 0, erro = '', ultimoN = Number(GM_getValue('ultimoN', -1));
   let semLerDesde = 0, avisouParada = false, ultimoPulsoPagina = 0, avisouPrincipal = false, ghQuadro = { etag: '', sinais: null };
   // 1.7: shiny e sorteio ganho que falham no Telegram ficam guardados e saem de novo até 12 h depois, com a hora original na frente
-  const RX_IMPORTANTE = /SHINY|levou no Mercado|Vendeu /;
+  const RX_IMPORTANTE = /SHINY|comprou |Vendeu /;
   const PEND_VALIDADE = 12 * 3600e3;
   const pendentesTg = (GM_getValue('tgPendentes', []) || []).filter((x) => x && x.texto && Date.now() - (x.em || 0) < PEND_VALIDADE);
   let pendTentativas = 0, pendProxima = 0, pendEnviando = false;
@@ -42,7 +42,7 @@
     const d = new Date(t), hh = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     return d.toDateString() === new Date().toDateString() ? hh : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + hh;
   }
-  function mandar(texto, silencioso, em, cb) {
+  function mandar(texto, silencioso, em, cb, teclado) {
     if (!CONFIGURADO) return cb && cb(false);
     em = em || Date.now();
     const atrasado = Date.now() - em > 5 * 60e3;
@@ -54,7 +54,7 @@
       const definitivo = status === 400 || status === 401 || status === 403 || status === 404;
       if (!cb && !definitivo && RX_IMPORTANTE.test(String(texto))) { // envio novo que falhou: guarda (o reenvio cuida de si mesmo pelo cb)
         if (pendentesTg.length >= 30) pendentesTg.shift();
-        pendentesTg.push({ texto, silencioso: !!silencioso, em });
+        pendentesTg.push(Object.assign({ texto, silencioso: !!silencioso, em }, teclado ? { teclado } : {}));
         GM_setValue('tgPendentes', pendentesTg);
         pendTentativas++; pendProxima = Date.now() + Math.min(5 * 60e3, 30e3 * Math.pow(2, pendTentativas - 1));
       }
@@ -63,7 +63,7 @@
     GM_xmlhttpRequest({
       method: 'POST', url: 'https://api.telegram.org/bot' + TOKEN + '/sendMessage', timeout: 20000,
       headers: { 'Content-Type': 'application/json' },
-      data: JSON.stringify({ chat_id: CHAT, text: (atrasado ? '⏱ ' + horaCurta(em) + ' ' : '') + texto, disable_notification: !!silencioso }),
+      data: JSON.stringify(Object.assign({ chat_id: CHAT, text: (atrasado ? '⏱ ' + horaCurta(em) + ' ' : '') + texto, disable_notification: !!silencioso }, teclado ? { reply_markup: { inline_keyboard: teclado } } : {})),
       onload: (r) => fim(r.status),
       onerror: () => fim(0), ontimeout: () => fim(0), onabort: () => fim(0),
       onloadend: (r) => fim((r && r.status) || 0),
@@ -77,7 +77,7 @@
       pendEnviando = false;
       if (ok || definitivo || Date.now() - x.em >= PEND_VALIDADE) { pendentesTg.shift(); GM_setValue('tgPendentes', pendentesTg); if (pendentesTg.length) setTimeout(reenviarPendentes, 1500); return; }
       pendTentativas++; pendProxima = Date.now() + Math.min(5 * 60e3, 30e3 * Math.pow(2, pendTentativas - 1));
-    });
+    }, x.teclado);
   }
   setInterval(reenviarPendentes, 15e3);
   let ultimoArquivo = 0;
@@ -254,7 +254,10 @@
     if (String(a.conta || '').toLowerCase() === CONTA_PRINCIPAL) return; // a principal tem o monitor
     const chave = a.texto + '|' + Math.floor((a.quando || Date.now()) / 60000);
     if (vistos.has(chave)) return; vistos.add(chave); if (vistos.size > 500) vistos.clear();
-    mandar(a.texto, false);
+    /* 1.15 (30/11): a mensagem da extra pode trazer um botão com um comando pronto de anunciar (shiny comprado para revenda); só passa nesse formato exato */
+    const bt = Array.isArray(a.botoes) && a.botoes.length === 1 && Array.isArray(a.botoes[0]) && a.botoes[0].length === 1 ? a.botoes[0][0] : null;
+    const teclado = bt && typeof bt.text === 'string' && bt.text.length <= 40 && /^cmd:[a-z0-9]+ anunciar #\d+ \d+$/.test(String(bt.callback_data || '')) && String(bt.callback_data).length <= 64 ? [[{ text: bt.text, callback_data: bt.callback_data }]] : null;
+    mandar(a.texto, false, undefined, undefined, teclado);
   });
   setInterval(lerQuadro, 15000); // reserva, para quando a página não manda pulso
   // 1.3: vigia de fora (opcional). Enquanto o jogo desta conta manda mensagem, um sinal de vida a cada 5 minutos para o link colado no menu.

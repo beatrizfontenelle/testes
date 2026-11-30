@@ -112,11 +112,11 @@ caso('lucro mínimo: o ajuste dela pelo Telegram ("lucro minimo 0,5") muda a fat
 
 /* ---------- contas extras ---------- */
 const extra = (orbs) => {
-  let dentro = null;
-  const c = carregar(path.join(RAIZ, 'pokeidle-extra.user.js'), { antes: (janela) => { janela.__pokeidleExtraTeste = (x) => { dentro = x; }; } });
+  let dentro = null; const avisos = [];
+  const c = carregar(path.join(RAIZ, 'pokeidle-extra.user.js'), { antes: (janela) => { janela.__pokeidleExtraTeste = (x) => { dentro = x; }; janela.postMessage = (d) => { if (d && d.pokeidleExtraAviso) avisos.push(d.pokeidleExtraAviso); }; } });
   if (!dentro) throw new Error('o script das extras não entregou o gancho de teste');
   dentro.S.nick = 'CapivaraZen'; dentro.S.orbs = orbs; dentro.S.pronto = true;
-  return Object.assign(c, { X: dentro });
+  return Object.assign(c, { X: dentro, avisos });
 };
 const sinal = (n, cls, via, preco) => ({ n, k: 'lance', id: 2343954, m: 'orb', cls, via, p: preco, qtd: 1, lib: Date.now() + 5000, q: Date.now(), nome: 'Mega Lucario shiny Nv 1663' });
 caso('extras: shiny por regra que não é a trilha de shiny não usa mais que metade das Gemas (4.500 com 5.000)', () => {
@@ -134,6 +134,38 @@ caso('extras: sem Gemas para o anúncio, não entra', () => {
   const { X } = extra(731);
   X.receberSinal(sinal(3, 'shiny', 'shiny caro (automático)', 4500));
   contem(X.M.sinais[X.M.sinais.length - 1][7], 'sem Gemas', 'motivo da recusa');
+});
+
+/* ---------- shiny comprado por uma extra (30/11 18h48, Torchic shiny da CapivaraZen a 1.000) ---------- */
+const TORCHIC = { n: 2147, k: 'lance', id: 2357050, m: 'orb', cls: 'shiny', via: 'shiny caro (automático)', p: 1000, qtd: 1, lib: Date.now() + 5000, q: Date.now(), nome: 'Torchic shiny Nv 20 (Q 1,293, P1, IV 114, nota 5,685) por 1.000 Gemas', pid: 203990204, ju: 3500, pes: 2200 };
+const TORCHIC_EV = { k: 'marketComprado', id: 2357050, moeda: 'orb', total: 1000, descricao: 'Torchic shiny Nv 20 (Q 1,293, P1, IV 114, nota 5,685)' };
+caso('30/11 18h48, Torchic shiny comprado pela CapivaraZen: a mensagem da compra diz que comprou, quanto vale e oferece o anúncio com um botão', () => {
+  const { X } = extra(2559);
+  X.receberSinal(TORCHIC);
+  const linha = X.M.sinais[X.M.sinais.length - 1], texto = X.textoGanhou(TORCHIC_EV, linha), botoes = X.botaoAnunciarShiny(TORCHIC_EV, linha);
+  contem(texto, 'CapivaraZen comprou Torchic shiny Nv 20', 'mensagem da compra'); contem(texto, 'Vale ~3.500 (pessimista ~2.200)', 'avaliação da compra'); contem(texto, 'Posso anunciar a 3.500?', 'oferta de anúncio');
+  igual(botoes[0][0].callback_data, 'cmd:capivarazen anunciar #203990204 3500', 'comando do botão');
+  igual(X.botaoAnunciarShiny(Object.assign({}, TORCHIC_EV, { descricao: 'Gengar Nv 1080 (Q 1,557, P4)' }), linha), null, 'botão em compra que não é shiny');
+});
+caso('30/11 18h51, o shiny comprado não vira "SHINY na Coleção"; shiny capturado diz que foi captura', () => {
+  const { X, avisos } = extra(2559);
+  X.M.colecao = [1];
+  X.receberSinal(TORCHIC);
+  X.M.sinais[X.M.sinais.length - 1][7] = 'pedi 306 ms depois de liberar (worker)';
+  const torchic = { id: 203990204, nome: 'Torchic shiny', level: 20, shiny: true, potencia: 1, quality: 1.293, nota: 5.685 };
+  X.conferirColecao({ automation: { pokemonTravado: [1, 203990204] }, pokemons: [torchic] });
+  igual(avisos.length, 0, 'avisos de Coleção para o shiny comprado');
+  X.conferirColecao({ automation: { pokemonTravado: [1, 203990204, 555] }, pokemons: [torchic, Object.assign({}, torchic, { id: 555, nome: 'Larvitar shiny' })] });
+  igual(avisos.length, 1, 'avisos para o shiny capturado'); contem(avisos[0].texto, 'CapivaraZen capturou um SHINY: Larvitar shiny Nv 20', 'texto da captura');
+});
+caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato exato do comando', () => {
+  const relogio = { t: 1e12 }, ouv = [];
+  const c = carregar(path.join(RAIZ, 'pokeidle-extra-ponte.user.js'), { guardado: { tgToken: 'tokendeteste', tgChat: '1' }, antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.addEventListener = (tipo, fn) => { if (tipo === 'message') ouv.push(fn); }; } });
+  const aviso = (texto, botoes) => { for (const fn of ouv) fn({ origin: 'https://pokeidle.io', data: { pokeidleExtraAviso: { conta: 'CapivaraZen', texto, quando: relogio.t, botoes } } }); return JSON.parse(c.pedidos[c.pedidos.length - 1].data); };
+  const bom = aviso('comprou A', [[{ text: '✅ Anunciar a 3.500', callback_data: 'cmd:capivarazen anunciar #203990204 3500' }]]);
+  igual(bom.reply_markup.inline_keyboard[0][0].callback_data, 'cmd:capivarazen anunciar #203990204 3500', 'botão enviado');
+  igual(aviso('comprou B', [[{ text: 'x', callback_data: 'cmd:capivarazen comprar anuncio 1 999999' }]]).reply_markup, undefined, 'botão com outro comando');
+  igual(aviso('comprou C', [[{ text: 'x', callback_data: 'ok:123' }]]).reply_markup, undefined, 'botão de outro tipo');
 });
 
 /* ---------- avisos da principal para as extras (30/11: 16h08 a 17h15 e 17h20 a 18h40 sem aviso nenhum) ---------- */
