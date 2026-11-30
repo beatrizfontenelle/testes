@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.35.0
+// @version      2.36.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -5856,6 +5856,16 @@
         Object.assign(x, { aid: null, criado: agora, ultimoPreco: p, ultimaMudanca: agora, pedido: { p, em: agora, criar: true }, expira: 0, relistes: (x.relistes || 0) + 1 });
         relatorio.push([agora, nick + ': ' + x.nome, 'venceu sem vender: anunciado de novo por ' + p + ' (a escada continua)']); salvar('relatorio', relatorio); mudou = true; continue;
       }
+      /* 2.36.0 (30/11, Lucario Nv 838 da CoxinhaFria): o pedido de anunciar (o primeiro ou o de anúncio vencido) pode se perder no caminho; em 30/11 17h27 ele saiu com as extras sem ler os avisos, o plano foi apagado na leitura seguinte e o pokemon ficou parado na Coleção sem aviso. Agora o pedido é repetido até 3 vezes e, se nem assim o anúncio aparecer, ela é avisada uma vez, com o comando pronto. */
+      if (voltou && x.pedido && x.pedido.criar && !x.fixo) {
+        if (agora - x.pedido.em < 10 * 60e3) continue;
+        if ((x.repetiuCriar || 0) < 3) {
+          publicarComando(nick, { a: 'anunciar', pid: x.pid, p: x.pedido.p, d: 3 });
+          Object.assign(x, { criado: agora, ultimaMudanca: agora, pedido: { p: x.pedido.p, em: agora, criar: true }, repetiuCriar: (x.repetiuCriar || 0) + 1 });
+          relatorio.push([agora, nick + ': ' + x.nome, 'o anúncio pedido por ' + x.pedido.p + ' não apareceu: pedi de novo (' + x.repetiuCriar + ' de 3)']); salvar('relatorio', relatorio); mudou = true; continue;
+        }
+        enviar('⚠️ ' + nick + ': o ' + x.nome + ' (#' + x.pid + ') está parado na Coleção. Pedi o anúncio 4 vezes e ele não entrou. Para anunciar: "' + apelidoExtra(nick) + ' anunciar #' + x.pid + ' ' + x.pedido.p + '".');
+      }
       delete planosExtras[k]; mudou = true;
     }
     for (const a of an) {
@@ -8579,5 +8589,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

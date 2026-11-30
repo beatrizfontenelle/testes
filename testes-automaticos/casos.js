@@ -164,6 +164,21 @@ caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato ex
   igual(aviso('comprou C', [[{ text: 'x', callback_data: 'ok:123' }]]).reply_markup, undefined, 'botão de outro tipo');
 });
 
+/* ---------- anúncio vencido de uma extra (30/11 17h12, Lucario Nv 838 da CoxinhaFria, #104604376) ---------- */
+caso('30/11 17h27, pedido de anunciar de novo que se perdeu: é repetido até 3 vezes e depois vira um aviso com o comando, em vez de o plano sumir calado', () => {
+  const relogio = { t: 1.7e12 };
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '857', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado: { tgChat: '1' }, antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; } });
+  const T = c.T, comandos = () => (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((s) => s.k === 'cmd' && s.a === 'anunciar' && s.pid === 104604376);
+  const avisos = () => c.pedidos.filter((p) => /sendMessage/.test(p.url)).map((p) => JSON.parse(p.data).text).filter((t) => /parado na Coleção/.test(t));
+  T.planosExtras[104604376] = { nick: 'CoxinhaFria', pid: 104604376, nome: 'Lucario Nv 838', f: null, pl: null, criado: relogio.t, inicio: relogio.t, ultimaMudanca: relogio.t, ultimoPreco: 56, pedido: { p: 56, em: relogio.t, criar: true }, fixo: false, expira: 0, relistes: 1 };
+  const leitura = (comAnuncio) => T.cuidarAnunciosExtras('CoxinhaFria', { em: relogio.t, meusEm: relogio.t, pk: comAnuncio ? [] : [{ id: 104604376, nome: 'Lucario', level: 838 }], an: comAnuncio ? [{ id: 9, pid: 104604376, preco: 56 }] : [] });
+  relogio.t += 5 * 60e3; leitura(false); igual(comandos().length, 0, 'pedidos repetidos antes de 10 minutos'); if (!T.planosExtras[104604376]) throw new Error('o plano foi apagado antes da hora');
+  for (let i = 1; i <= 3; i++) { relogio.t += 16 * 60e3; leitura(false); igual(comandos().length, Math.min(i, 6), 'pedidos repetidos na leitura ' + i); }
+  igual(avisos().length, 0, 'aviso antes de esgotar as repetições');
+  relogio.t += 16 * 60e3; leitura(false);
+  igual(avisos().length, 1, 'aviso depois de 4 pedidos'); contem(avisos()[0], 'coxinha anunciar #104604376 56', 'comando no aviso');
+});
+
 /* ---------- avisos da principal para as extras (30/11: 16h08 a 17h15 e 17h20 a 18h40 sem aviso nenhum) ---------- */
 const ponte = (relogio, comChave) => {
   const ouvintes = [];
