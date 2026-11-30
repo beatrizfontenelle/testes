@@ -99,15 +99,10 @@ caso('taxa do Mercado: a conta exata do jogo (12 vira 10, 55 vira 47, 875 vira 7
   const { T } = principal(5231);
   igual(T.liquido(12), 10, '12'); igual(T.liquido(55), 47, '55'); igual(T.liquido(875), 772, '875'); igual(T.liquido(4500), 4035, '4.500');
 });
-caso('lucro mínimo (30/11 13h36, 0,65% do patrimônio): com 4.723 de patrimônio é 31; nunca abaixo de 20 nem de 30% do custo', () => {
-  const { T } = principal(4723);
-  igual(T.lucroMinimo(50), 31, 'custo 50'); igual(T.lucroMinimo(200), 60, 'custo 200');
-  const pobre = principal(731).T;
-  igual(pobre.lucroMinimo(10), 20, 'patrimônio de 731, custo 10');
-});
-caso('lucro mínimo: o ajuste dela pelo Telegram ("lucro minimo 0,5") muda a fatia; valor absurdo é ignorado', () => {
-  igual(principal(4723, { lucroMinPat: 0.005 }).T.lucroMinimo(50), 24, 'fatia de 0,5%');
-  igual(principal(4723, { lucroMinPat: 0.9 }).T.lucroMinimo(50), 31, 'fatia de 90% (ignorada)');
+caso('lucro mínimo (30/11 19h56, decisão dela depois do estudo 19; antes era também 0,65% do patrimônio): o maior entre 30 Gemas e 30% do custo, igual para qualquer patrimônio', () => {
+  for (const gemas of [731, 4723, 15000]) { const { T } = principal(gemas);
+    igual(T.lucroMinimo(10), 30, 'custo 10 com ' + gemas); igual(T.lucroMinimo(50), 30, 'custo 50 com ' + gemas); igual(T.lucroMinimo(200), 60, 'custo 200 com ' + gemas); igual(T.lucroMinimo(1200), 360, 'custo 1.200 com ' + gemas); }
+  igual(principal(4723, { lucroMinPat: 0.02 }).T.lucroMinimo(50), 30, 'ajuste antigo guardado no Tampermonkey não vale mais');
 });
 
 /* ---------- contas extras ---------- */

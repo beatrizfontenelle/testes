@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.34.0
+// @version      2.35.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1433,7 +1433,7 @@
     if (/^\/?(passe|resgatar passe|resgata o passe|resgate o passe)$/.test(b)) { const r = cuidarDoPasse(true); return enviar(r === 'pedido' ? '🎟️ Pedi o resgate do Passe.' : '🎟️ ' + (r || 'Não deu para pedir agora.') + '.', true); } // 2.11.29
     if (/^\/?(travar|trava|trave) (o )?time\b/.test(b)) return travarTime(true, 'comando');
     if (/^\/?(soltar|solta|solte|destravar|destrava) (o )?time\b/.test(b)) return travarTime(false, 'comando');
-    { const ml = b.match(/^\/?lucro m[ií]nimo(?: (\d(?:[.,]\d{1,2})?)\s*%?)?$/); if (ml) { if (ml[1]) { const v = Number(ml[1].replace(',', '.')) / 100; if (v > 0 && v <= 0.05) salvar('lucroMinPat', v); else return enviar('Escreva em % do patrimônio, de 0,1 a 5: "lucro minimo 0,5".', true); } return enviar('💰 Lucro mínimo da revenda: ' + dec(Math.round(lucroFatia() * 10000) / 100) + '% do patrimônio, hoje ' + fmt(lucroMinimo(0)) + ' Gemas (ou 30% do custo, se for mais). Vale para as 4 contas. "lucro minimo 0,65" muda.', true); } } /* 2.22.0 */
+    if (/^\/?lucro m[ií]nimo\b/.test(b)) return enviar('💰 Lucro mínimo da revenda: ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior. Vale para as 4 contas.', true);
     if (/^\/?(recarregar|recarrega|f5)( a)?( pagina| página)?$/.test(b)) { enviar('🔄 Recarregando a página do jogo da principal. Volto em menos de 1 minuto.', true); setTimeout(() => { try { salvar('recarregouEm', Date.now()); location.reload(); } catch (e) {} }, 4000); return; } /* 2.25.0 */
     if (/^\/?coach\b/.test(b) && comandoCoach(b)) return; // 2.14.14
     if (/^\/?trocar [a-z]/.test(b) && comandoCoach(b)) return; /* 2.21.0 */
@@ -1659,7 +1659,7 @@
   // 2.7: compra pessimista. Triagem rápida pelas vendas guardadas (7 dias; a tabela fixa saiu: errava por 3 vezes) e conferência completa antes do lance.
   // 2.8 (pedidos dela em 15/11): o lucro mínimo é o maior entre 30 Gemas, 30% do custo e 4% do patrimônio (Gemas livres + estoque de revenda ao custo),
   // medido na revenda ESPERADA; na PESSIMISTA tem de sobrar metade disso (15 hoje). Cresce junto com o patrimônio.
-  const LUCRO_MIN_FIXO = 20, LUCRO_MIN_CUSTO = 0.3, VAGAS_MERCADO = 10; /* 2.19.0 (30/11 06h01, decisão dela): 1% (eram 2%). Com o patrimônio da principal em 4.723 os 2% davam mínimo de 95 Gemas e cortavam a faixa de 30 a 95 de lucro, que nos 30 dias rendeu 1.306 Gemas em 25 vendas (um terço do lucro da principal, vendendo em 19 h). */ // 2.11.37 (aprovado por ela em 19/11): 2% do patrimônio (eram 4%; com saldo alto o bot ficava exigente demais)
+  const LUCRO_MIN_FIXO = 30, LUCRO_MIN_CUSTO = 0.3, COINS_REVENDA_MIN = 20, VAGAS_MERCADO = 10; /* 2.35.0 (30/11 19h56, decisão dela depois do estudo 19, segundo corte): o lucro mínimo da revenda comum é o maior entre 30 Gemas e 30% do custo. Saiu a fatia do patrimônio (4%, 2%, 1% e 0,65% entre 15/11 e 30/11), que crescia com o bolo e cortava as revendas pequenas. Os 20 da regra de Coins quase de graça (30/11 13h45) seguem à parte. */
   function estoqueRevenda() { try { return medirCompras().abertas.reduce((t, a) => t + (a.custo || 0), 0); } catch (e) { return 0; } }
   function folgaEstoque(fora) {
     const parado = estoqueRevenda(), livre = ler().gemas || 0, total = livre + parado, teto = estoqueTetoPct() * total;
@@ -1667,9 +1667,7 @@
     for (const L of lances.values()) if (L !== fora && !L.paraPvp && !L.fim && L.r.tipo !== 'item' && (!L.enviado || Date.now() - L.enviadoEm < 5 * 60e3)) emJogo += emGemas(L.r);
     return { parado, livre, total, teto, folga: teto - parado - emJogo };
   }
-  /* 2.22.0 (30/11 13h28, decisão dela: "talvez até 0,5"): a fatia do patrimônio vira ajuste dela pelo Telegram ("lucro minimo 0,65", em %), com 0,5% de partida. Base: nas vendas da principal em 30 dias, lucro de 30 a 95 rendeu 1.306 em 25 vendas (19 h); abaixo de 30, 254 em 21 vendas (37 h). O piso fixo e os 30% do custo continuam. */
-  const lucroFatia = () => { const v = Number(est('lucroMinPat', 0)); return v > 0 && v <= 0.05 ? v : 0.0065; }; /* 2.22.1 (13h36, ela: "seguir com o seu valor de 0,65", para não cair na faixa de lucro abaixo de 30) */
-  const lucroMinimo = (custo) => Math.max(LUCRO_MIN_FIXO, Math.ceil(LUCRO_MIN_CUSTO * custo), Math.ceil(lucroFatia() * folgaEstoque().total));
+  const lucroMinimo = (custo) => Math.max(LUCRO_MIN_FIXO, Math.ceil(LUCRO_MIN_CUSTO * custo));
   const pessimistaMinimo = (custo) => Math.ceil(lucroMinimo(custo) / 2);
   const REV_FOLGA_VENDAS = 9, REV_FOLGA_LUCRO = 30, REV_FOLGA_PES = 5; // 2.11.32 (aprovado por ela em 18/11 17h): base boa e lucro esperado bom aceitam sobra de 5 no pessimista
   const PVPJ_PECHINCHA = 0.6, PVPJ_PECHINCHA_GANHO = 0.10; // 2.11.32 (aprovado por ela em 18/11 17h): reforço a até 60% do valor (5+ vendas) pede 10% de ganho no mesmo papel
@@ -2488,8 +2486,8 @@
         P.push('', '## Regras de compra ativas (2.29.0; toda porta por onde o bot gasta sozinho, com o teto de cada uma; regra nova só entra se aparecer aqui)',
           'Trava única: fora da trilha de shiny caro, da vigia manual e do Coach, nenhuma compra em Gemas passa de ' + pc(TETO_UNICO) + ' das Gemas livres (hoje ' + fmt(Math.round(TETO_UNICO * gR)) + ').',
           '1. Shiny em Gemas, regra única (qualquer preço; com estimativa abaixo de ' + fmt(SIM_BARATO) + ' só compra sozinho até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' dela; modelo de shiny e IA com dossiê; confiança não baixa; IA e modelo a no máximo 1,6 vez um do outro; sem parecido mais barato na vitrine): até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa usa ' + pc(SIM_AUTO_SALDO_FORTE) + ' do saldo, ou 100% se o pessimista paga ' + SIM_TUDO_MULT + ' vezes; até ' + pc(SIM_AUTO_FRACAO) + ' usa ' + pc(SIM_AUTO_SALDO) + ', ou 100% se o pessimista paga ' + SIM_TUDO_MULT_40 + ' vez; de ' + pc(SIM_AUTO_FRACAO) + ' a ' + pc(SIM_FAIXA_50) + ' só com o pessimista pagando ' + SIM_TUDO_MULT_40 + ' vez, com ' + pc(SIM_AUTO_SALDO) + '. Aprovado por ela em 28, 29 e 30/11. Compra automática: ' + (est('simAuto', true) !== false ? 'ligada' : 'desligada') + '.',
-          '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + fmt(lucroMinimo(0)) + ' Gemas (' + dec(Math.round(lucroFatia() * 10000) / 100) + '% do patrimônio) ou 30% do custo; classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.',
-          '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + LUCRO_MIN_FIXO + ' Gemas ou mais, ou sem avaliação nenhuma.',
+          '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior; classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.',
+          '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + COINS_REVENDA_MIN + ' Gemas ou mais, ou sem avaliação nenhuma.',
           '4. Reforço do PvP automático (V3): ' + (v3Cfg().reforco ? (v3Cfg().auto ? 'ligado, compra sozinho' : 'ligado, só pergunta') : 'desligado') + '; até ' + pc(v3Cfg().porCompra) + ' do patrimônio por compra e nunca mais que ' + pc(TETO_UNICO) + ' das Gemas livres. Pede a compra por caminho próprio, fora da função central de lance.',
           '5. Coach: ' + (coachCfg().ativa ? 'ligado, uma compra de até ' + fmt(Number(coachCfg().ate) || 0) + ' Gemas' : 'desligado') + '. Espécies raras vigiadas: ' + (Object.keys(coachCfg().raros || {}).join(', ') || 'nenhuma') + '.',
           '6. Vigia manual: o limite que ela digita em cada pedido.',
@@ -7104,9 +7102,9 @@
       try { scoutOlhar(r); } catch (e) { console.warn('[monitor] scout', e); }
       if (vistos[r.id]) continue;
       if (s.nick && r.vendedor && String(r.vendedor).toLowerCase() === s.nick.toLowerCase()) continue; // anúncio seu
-      /* 2.23.0 (30/11 13h45, ela: "comprar um pra ficar revendendo a 6 gemas é muita sacanagem"; "se o lucro passar de 20 gemas, pode comprar"): o quase de graça em Coins só vale quando a revenda prevista, sem a taxa, dá LUCRO_MIN_FIXO ou mais. Sem nenhuma avaliação (espécie rara, sem vendas e sem modelo) continua entrando, porque não custa nada. */
-      let coinsVale = true, coinsVj = 0; if (r.moeda !== 'orb' && r.preco > 0 && r.preco <= EXTRA_COINS_ERRO) { try { const rf = basePrecoModelo(r.ficha) || compsFaixa(r.ficha, null); coinsVj = rf ? Number(rf.justo > 0 && !rf.tabelado ? rf.justo : rf.mediana) || 0 : 0; coinsVale = !(coinsVj > 0) || liquido(coinsVj) >= LUCRO_MIN_FIXO; } catch (e) { coinsVale = true; }
-        if (!coinsVale && !r.ficha.shiny) { if (!vistos[r.id]) { vistos[r.id] = Date.now(); registrar(r, 'recusado (quase de graça em Coins, mas a revenda prevista é ~' + dec(Math.round(coinsVj)) + ' Gemas: lucro abaixo de ' + LUCRO_MIN_FIXO + ')'); } continue; } }
+      /* 2.23.0 (30/11 13h45, ela: "comprar um pra ficar revendendo a 6 gemas é muita sacanagem"; "se o lucro passar de 20 gemas, pode comprar"): o quase de graça em Coins só vale quando a revenda prevista, sem a taxa, dá COINS_REVENDA_MIN ou mais. Sem nenhuma avaliação (espécie rara, sem vendas e sem modelo) continua entrando, porque não custa nada. */
+      let coinsVale = true, coinsVj = 0; if (r.moeda !== 'orb' && r.preco > 0 && r.preco <= EXTRA_COINS_ERRO) { try { const rf = basePrecoModelo(r.ficha) || compsFaixa(r.ficha, null); coinsVj = rf ? Number(rf.justo > 0 && !rf.tabelado ? rf.justo : rf.mediana) || 0 : 0; coinsVale = !(coinsVj > 0) || liquido(coinsVj) >= COINS_REVENDA_MIN; } catch (e) { coinsVale = true; }
+        if (!coinsVale && !r.ficha.shiny) { if (!vistos[r.id]) { vistos[r.id] = Date.now(); registrar(r, 'recusado (quase de graça em Coins, mas a revenda prevista é ~' + dec(Math.round(coinsVj)) + ' Gemas: lucro abaixo de ' + COINS_REVENDA_MIN + ')'); } continue; } }
       if (r.moeda !== 'orb' && r.preco > 0 && r.preco <= EXTRA_COINS_ERRO) sinalSoExtras(r, 'erro em Coins', null, 'avisei as extras: pokemon a até ' + fmt(EXTRA_COINS_ERRO) + ' Coins'); // 2.11.9
       // 2.11.14: pokemon quase de graça em Coins: a principal entra também (antes só as extras), sem depender da conta de valor
       if (r.moeda !== 'orb' && r.preco > 0 && r.preco <= EXTRA_COINS_ERRO && !r.ficha.shiny && r.compravelEm && r.compravelEm - agoraServidor() > -2000 && temSaldo(r, s) && !lances.has(r.id)) {
@@ -8581,5 +8579,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, lucroFatia, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
