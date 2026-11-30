@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.32.0
+// @version      2.33.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
-// @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. (2.32.0, 30/11: shiny com estimativa abaixo de 1.500 só é comprado sozinho até 25% dela.) O histórico das versões fica no git.
+// @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
 // @match        https://pokeidle.io/app*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -2516,6 +2516,7 @@
       { const q = est('quadroExtras', null), z = (t) => new Date(t).toLocaleString('pt-BR'); // 2.11.0
         P.push('', '## Ponte com as extras (2.11.0)', 'quadro: ' + (q ? 'mensagem ' + (q.id ? 'criada' : 'AINDA NÃO CRIADA') + ', ' + q.n + ' sinais publicados' : 'nenhum sinal publicado ainda'),
           'escritas no quadro (quando | nº | deu certo | resposta do Telegram | ms | o quê):', ...est('quadroLog', []).map((x) => [z(x[0]), x[1], x[2] ? 'sim' : 'NÃO', x[3], x[4], x[5] || ''].join(' | ')),
+          'gravações do arquivo dos avisos no GitHub, que as extras leem primeiro (quando | nº | deu certo | resposta do GitHub | ms):', ...est('quadroGhLog', []).map((x) => [z(x[0]), x[1], x[2] ? 'sim' : 'NÃO', x[3], x[4]].join(' | ')),
           ...(() => { try { return textoExtrasRelatorio(); } catch (e) { return ['(extras 2.11.41: ' + e.message + ')']; } })(), // 2.11.41
           'sinais de lance (quando | anúncio | classe para as extras | via | o quê | segundos até liberar):', ...est('sinaisExtras', []).map((x) => [z(x[0]), x[1], x[2] || '-', x[3], x[4], x[5]].join(' | '))); }
       P.push('', '## Partidas de PvP com os times (2.9.9; id, quando, venci, delta, pontos antes, segundos, pontos do oponente, meus, deles; pokemon = espécie, nível na arena, HP, alcance, casa, dano causado, dano sofrido, segundo em que caiu, multiplicador de tipo médio ×100, golpes dados; partidas que não consegui ler inteiras: ' + est('pvpTimesPerdidas', 0) + ')', ...(est('pvpTimes', []) || []).map((x) => JSON.stringify(x)));
@@ -5504,15 +5505,17 @@
       });
     });
   }
-  let quadroOcupado = false, quadroSujo = false, quadroTentativa = 0; // 2.11.14: quando o Telegram falha, tenta de novo (até 3 vezes, de 3 em 3 s)
+  let quadroOcupado = false, quadroSujo = false, quadroTentativa = 0, quadroRefixar = false;
   function quadroEscrever(refixar) {
+    if (refixar) quadroRefixar = true;
     if (quadroOcupado) { quadroSujo = true; return; }
     const q = est('quadroExtras', null);
     if (!q) return;
     quadroOcupado = true; quadroSujo = false;
+    const fixarAgora = quadroRefixar; quadroRefixar = false;
     const texto = QUADRO_CAB + JSON.stringify({ v: 1, s: q.sinais }), t0 = Date.now();
     const fim = (ok, st, como) => { const lg = est('quadroLog', []); lg.push([t0, q.n, ok ? 1 : 0, st || 0, Date.now() - t0, como]); while (lg.length > 80) lg.shift(); salvar('quadroLog', lg); quadroOcupado = false;
-      if (ok) quadroTentativa = 0;
+      if (ok) quadroTentativa = 0; else if (fixarAgora) quadroRefixar = true;
       if (quadroSujo) { quadroTentativa = 0; quadroEscrever(); }
       else if (!ok && quadroTentativa < 3) { quadroTentativa++; setTimeout(() => { if (!quadroOcupado) quadroEscrever(); }, 3000); } };
     const fixar = (como) => tgApi('pinChatMessage', { message_id: q.id, disable_notification: true }, (res, st) => fim(!!res, st, como + ' e fixou'));
@@ -5522,10 +5525,31 @@
     });
     if (!q.id) return criar();
     tgApi('editMessageText', { message_id: q.id, text: texto }, (res, st, j) => {
-      if (res || (st === 400 && j && /not modified/i.test(String(j.description || '')))) return refixar ? fixar('editou') : fim(true, st, 'editou');
+      if (res || (st === 400 && j && /not modified/i.test(String(j.description || '')))) return fixarAgora ? fixar('editou') : fim(true, st, 'editou');
       if (st === 400) return criar(); // a mensagem do quadro foi apagada: faz outra
       fim(false, st, 'editar');
     });
+  }
+  /* 2.33.0 (30/11): os mesmos avisos vão também para um arquivo do repositório privado dos relatórios, que as extras leem primeiro. A mensagem fixada do Telegram fica de reserva: em 30/11 o Telegram deixou de devolvê-la às extras por mais de duas horas, sem erro nenhum do lado da principal. */
+  const QUADRO_GH = 'quadro/sinais.json';
+  let quadroGhOcupado = false, quadroGhSujo = false, quadroGhSha = '';
+  function quadroGitHub() {
+    const chave = ghChave(), q = est('quadroExtras', null);
+    if (!chave || !q) return;
+    if (quadroGhOcupado) { quadroGhSujo = true; return; }
+    quadroGhOcupado = true; quadroGhSujo = false;
+    const t0 = Date.now(), n = q.n, cab = { Authorization: 'Bearer ' + chave, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
+    const fim = (ok, st) => { const lg = est('quadroGhLog', []); lg.push([t0, n, ok ? 1 : 0, st || 0, Date.now() - t0]); while (lg.length > 80) lg.shift(); salvar('quadroGhLog', lg); quadroGhOcupado = false; if (quadroGhSujo) quadroGitHub(); };
+    let conteudo; try { conteudo = ghB64(JSON.stringify({ v: 1, s: q.sinais })); } catch (e) { return fim(false, 0); }
+    const tentar = (vez) => GM_xmlhttpRequest({ method: 'PUT', url: ghUrl(QUADRO_GH), headers: cab, timeout: 20000,
+      data: JSON.stringify(Object.assign({ message: 'quadro ' + n, content: conteudo, branch: GH_RAMO }, quadroGhSha ? { sha: quadroGhSha } : {})),
+      onload: (r) => {
+        if (r.status === 200 || r.status === 201) { try { quadroGhSha = JSON.parse(r.responseText).content.sha; } catch (e) { quadroGhSha = ''; } return fim(true, r.status); }
+        if ((r.status === 409 || r.status === 422) && vez < 3) return ghShaDe(QUADRO_GH, cab, (sha) => { if (sha === null) return fim(false, r.status); quadroGhSha = sha; setTimeout(() => tentar(vez + 1), 300 + Math.floor(Math.random() * 700)); });
+        fim(false, r.status);
+      },
+      onerror: () => fim(false, 0), ontimeout: () => fim(false, 0) });
+    tentar(0);
   }
   function quadroPublicar(sinal, refixar) {
     const q = est('quadroExtras', null) || { id: 0, n: 0, sinais: [] };
@@ -5533,6 +5557,7 @@
     q.sinais.push(sinal); while (q.sinais.length > QUADRO_MAX) q.sinais.shift();
     salvar('quadroExtras', q);
     quadroEscrever(refixar);
+    quadroGitHub();
     return q.n;
   }
   // 2.11.9: as extras recebem o aviso mesmo quando a principal não compra por um limite dela (saldo, estoque, teto do modelo geral).
@@ -8554,5 +8579,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, lucroFatia, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, lucroFatia, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

@@ -136,6 +136,63 @@ caso('extras: sem Gemas para o anúncio, não entra', () => {
   contem(X.M.sinais[X.M.sinais.length - 1][7], 'sem Gemas', 'motivo da recusa');
 });
 
+/* ---------- avisos da principal para as extras (30/11: 16h08 a 17h15 e 17h20 a 18h40 sem aviso nenhum) ---------- */
+const ponte = (relogio, comChave) => {
+  const ouvintes = [];
+  const c = carregar(path.join(RAIZ, 'pokeidle-extra-ponte.user.js'), { guardado: Object.assign({ tgToken: 'tokendeteste', tgChat: '1' }, comChave ? { ghChave: 'chavedeteste' } : {}),
+    antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.addEventListener = (tipo, fn) => { if (tipo === 'message') ouvintes.push(fn); }; } });
+  const pulso = () => { for (const fn of ouvintes) fn({ origin: 'https://pokeidle.io', data: { pokeidleExtraPulso: { conta: 'CoxinhaFria' } } }); };
+  const pedido = (pedaco) => { const i = c.pedidos.findIndex((p) => p.url.indexOf(pedaco) >= 0); if (i < 0) throw new Error('a ponte não fez pedido a ' + pedaco); return c.pedidos.splice(i, 1)[0]; };
+  const mensagens = () => c.pedidos.filter((p) => /sendMessage/.test(p.url)).map((p) => JSON.parse(p.data).text);
+  return { c, pulso, pedido, mensagens };
+};
+const QUADRO_TESTE = JSON.stringify({ v: 1, s: [{ n: 2131, q: 1e12, k: 'pulso' }] });
+const semFixada = JSON.stringify({ ok: true, result: { id: 1, type: 'private' } });
+caso('30/11 17h20, o Telegram não devolve a mensagem fixada: a extra recebe o aviso pelo arquivo do GitHub, sem falha', () => {
+  const relogio = { t: 1e12 }, P = ponte(relogio, true);
+  P.pulso();
+  P.pedido('api.github.com').onload({ status: 200, responseText: QUADRO_TESTE, responseHeaders: 'etag: "abc"\r\n' });
+  igual(P.c.guardado.get('ultimoN'), 2131, 'último aviso recebido');
+  igual(P.c.pedidos.filter((p) => /getChat/.test(p.url)).length, 0, 'pedidos ao Telegram quando o GitHub respondeu');
+  relogio.t += 6000; P.pulso();
+  const segundo = P.pedido('api.github.com');
+  igual(segundo.headers['If-None-Match'], '"abc"', 'leitura seguinte condicional');
+  segundo.onload({ status: 304, responseText: '', responseHeaders: '' });
+  igual(P.mensagens().length, 0, 'mensagens no Telegram');
+});
+caso('30/11, GitHub fora e mensagem fixada presente: a extra recebe pela mensagem fixada', () => {
+  const relogio = { t: 1e12 }, P = ponte(relogio, true);
+  P.pulso();
+  P.pedido('api.github.com').onload({ status: 500, responseText: '', responseHeaders: '' });
+  P.pedido('getChat').onload({ status: 200, responseText: JSON.stringify({ ok: true, result: { pinned_message: { text: 'Quadro\n' + QUADRO_TESTE } } }) });
+  igual(P.c.guardado.get('ultimoN'), 2131, 'último aviso recebido');
+});
+caso('30/11, nenhum dos dois caminhos responde: a extra avisa aos 5 minutos, uma vez só, e avisa quando volta', () => {
+  const relogio = { t: 1e12 }, P = ponte(relogio, true);
+  const rodada = (ok) => { P.pulso(); const g = P.pedido('api.github.com'); if (ok) return g.onload({ status: 200, responseText: QUADRO_TESTE, responseHeaders: '' }); g.onload({ status: 404, responseText: '', responseHeaders: '' }); P.pedido('getChat').onload({ status: 200, responseText: semFixada }); };
+  rodada(false); igual(P.mensagens().length, 0, 'aviso antes dos 5 minutos');
+  relogio.t += 4 * 60e3; rodada(false); igual(P.mensagens().length, 0, 'aviso aos 4 minutos');
+  relogio.t += 61e3; rodada(false);
+  igual(P.mensagens().length, 1, 'aviso aos 5 minutos'); contem(P.mensagens()[0], 'CoxinhaFria: sem receber os avisos da principal há 5 min', 'texto do aviso'); contem(P.mensagens()[0], 'o Telegram não devolveu a mensagem fixada', 'motivo no aviso');
+  relogio.t += 10 * 60e3; rodada(false); igual(P.mensagens().length, 1, 'aviso repetido');
+  relogio.t += 6000; rodada(true);
+  igual(P.mensagens().length, 2, 'aviso de volta'); contem(P.mensagens()[1], 'voltei a receber os avisos da principal', 'texto da volta');
+});
+caso('30/11 16h15, pedido de fixar feito com o quadro ocupado ("exportar tudo"): não se perde, e o aviso vai também para o arquivo do GitHub', () => {
+  const c = principal(1000, { ghChave: 'chavedeteste', tgChat: '1', quadroExtras: { id: 77, n: 2123, sinais: [] } });
+  const tg = (metodo) => c.pedidos.filter((p) => p.url.indexOf('/' + metodo) >= 0);
+  c.T.quadroPublicar({ k: 'pulso' });
+  c.T.quadroPublicar({ k: 'relatorio' }, true);
+  igual(tg('editMessageText').length, 1, 'edições com o quadro ocupado');
+  tg('editMessageText')[0].onload({ status: 200, responseText: JSON.stringify({ ok: true, result: { message_id: 77 } }) });
+  igual(tg('editMessageText').length, 2, 'segunda edição');
+  tg('editMessageText')[1].onload({ status: 200, responseText: JSON.stringify({ ok: true, result: { message_id: 77 } }) });
+  igual(tg('pinChatMessage').length, 1, 'pedido de fixar depois da fila');
+  const gh = c.pedidos.filter((p) => /api\.github\.com.*quadro\/sinais\.json/.test(p.url) && p.method === 'PUT');
+  igual(gh.length, 1, 'gravações no GitHub em andamento');
+  contem(Buffer.from(JSON.parse(gh[0].data).content, 'base64').toString('utf8'), '"k":"pulso"', 'conteúdo gravado');
+});
+
 /* Casos que ainda falham de propósito: ficam anotados e não seguram a publicação. Saem daqui para a lista de cima quando a correção for aprovada por ela. */
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',

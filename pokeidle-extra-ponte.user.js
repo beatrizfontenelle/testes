@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         PokeIdle: ponte das extras
 // @namespace    biafontenelle.pokeidle
-// @version      1.13
+// @version      1.14
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
-// @description  Ponte das contas extras do PokeIdle da Bia: Telegram, GitHub e sinal de vida. (1.13, 30/11: saiu a consulta à IA para responder comprador, desligada desde 26/11.) O histórico das versões fica no git.
+// @description  Ponte das contas extras do PokeIdle da Bia: Telegram, GitHub e sinal de vida. O histórico das versões fica no git.
 // @match        https://pokeidle.io/*
 // @run-at       document-start
 // @grant        GM_xmlhttpRequest
@@ -18,7 +18,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.13';
+  const VERSAO = '1.14';
 
   const TOKEN_DO_ARQUIVO = 'COLE_AQUI_O_TOKEN', CHAT_DO_ARQUIVO = '1451127393';
   // 1.3: o token e o chat ficam guardados no Tampermonkey deste perfil. Se o arquivo vier sem eles (cópia do Projeto), usa os guardados; se vier com eles, guarda.
@@ -32,7 +32,7 @@
   const PRINCIPAL_MUDA_MS = 50 * 60e3; // 1.3: a principal publica pelo menos um pulso a cada 30 minutos; 50 sem nada novo vira aviso
   const vistos = new Set();
   let conta = '', ocupado = false, pedidoN = 0, ultimaLeitura = 0, leituras = 0, falhas = 0, status = 0, erro = '', ultimoN = Number(GM_getValue('ultimoN', -1));
-  let ultimaBoa = 0, ultimoPulsoPagina = 0, avisouPrincipal = false;
+  let semLerDesde = 0, avisouParada = false, ultimoPulsoPagina = 0, avisouPrincipal = false, ghQuadro = { etag: '', sinais: null };
   // 1.7: shiny e sorteio ganho que falham no Telegram ficam guardados e saem de novo até 12 h depois, com a hora original na frente
   const RX_IMPORTANTE = /SHINY|levou no Mercado|Vendeu /;
   const PEND_VALIDADE = 12 * 3600e3;
@@ -153,7 +153,7 @@
   } catch (e) {} }, 60e3);
   const paraPagina = (dado) => { try { window.postMessage(dado, location.origin); } catch (e) {} };
   const situacao = () => paraPagina({ pokeidleExtraPonte: { versao: VERSAO, leituras, falhas, status, erro, ultimoN } });
-  // O quadro: uma mensagem fixada na conversa, escrita pelo monitor da principal. Texto = uma linha de título e, na linha seguinte, {"v":1,"s":[sinais]}.
+  // O quadro: os avisos da principal. Texto = (na mensagem fixada, uma linha de título e) {"v":1,"s":[sinais]}.
   function lerQuadroTexto(texto) {
     const i = String(texto || '').indexOf('{"v":');
     if (i < 0) return null;
@@ -173,41 +173,76 @@
     }
   }
   const minutos = (ms) => Math.max(1, Math.round(ms / 60e3));
-  function leituraBoa(sinais) { // 1.3: avisos de parada (desta ponte) e de silêncio (da principal)
+  function leituraBoa(sinais) {
     const t = Date.now();
-    if (ultimaBoa && t - ultimaBoa >= PARADA_AVISA_MS) mandar('⚠️ ' + (conta || 'conta extra') + ': fiquei ' + minutos(t - ultimaBoa) + ' min sem conseguir ler o quadro da principal. Já voltou. Os sorteios desse intervalo não foram vistos por esta conta.', true);
-    ultimaBoa = t;
+    if (avisouParada) mandar('✅ ' + (conta || 'conta extra') + ': voltei a receber os avisos da principal, depois de ' + minutos(t - semLerDesde) + ' min sem receber.', true);
+    semLerDesde = 0; avisouParada = false;
     let maisNovo = 0; for (const s of sinais) if (s && typeof s.q === 'number' && s.q > maisNovo) maisNovo = s.q;
     if (!maisNovo) return;
     if (t - maisNovo >= PRINCIPAL_MUDA_MS) { if (!avisouPrincipal) { avisouPrincipal = true; mandar('🚨 A conta principal não publica nada há ' + minutos(t - maisNovo) + ' min (quem viu: ' + (conta || 'conta extra') + '). A aba dela pode estar travada ou fechada: sem ela, ninguém dá lance.', false); } }
     else avisouPrincipal = false;
   }
-  function lerQuadro() {
+  /* 1.14 (30/11): os avisos da principal chegam por dois caminhos dentro da mesma leitura. Primeiro o arquivo que ela grava no repositório privado dos relatórios; se ele falhar, a mensagem fixada do Telegram. Em 30/11 o Telegram parou de devolver a mensagem fixada (fixada do lado dela, ausente na resposta ao bot) e as três extras ficaram mais de duas horas sem aviso. */
+  const QUADRO_GH = 'quadro/sinais.json';
+  function semLeitura(motivo) {
     const t = Date.now();
-    if (!CONFIGURADO) return;
-    if (ocupado && t - ultimaLeitura >= LEITURA_PRESA_MS) { ocupado = false; pedidoN++; leituras++; falhas++; status = 0; erro = 'pedido sem resposta do Tampermonkey (soltei depois de 25 s)'; situacao(); } // 1.3
-    if (ocupado || t - ultimaLeitura < LER_A_CADA_MS || !conta || conta.toLowerCase() === CONTA_PRINCIPAL) return;
-    ocupado = true; ultimaLeitura = t;
-    const meu = ++pedidoN; // resposta de um pedido já solto não conta
-    const fim = (ok, st, er) => { if (meu !== pedidoN) return; ocupado = false; leituras++; if (!ok) falhas++; status = st; erro = er || ''; situacao(); };
+    if (!semLerDesde) semLerDesde = t;
+    if (avisouParada || t - semLerDesde < PARADA_AVISA_MS) return;
+    avisouParada = true;
+    mandar('🚨 ' + (conta || 'conta extra') + ': sem receber os avisos da principal há ' + minutos(t - semLerDesde) + ' min. Sorteios e comandos não chegam nesta conta. Motivo: ' + motivo + '.', false);
+  }
+  function lerArquivo(meu, cb) {
+    const chave = ghChave();
+    if (!chave) return cb(null, 0, 'falta a chave do GitHub neste perfil');
     try {
       GM_xmlhttpRequest({
-        method: 'POST', url: 'https://api.telegram.org/bot' + TOKEN + '/getChat', timeout: 15000,
+        method: 'GET', url: ghUrl(QUADRO_GH) + '?ref=' + GH_RAMO, timeout: 8000, nocache: true,
+        headers: Object.assign({ Authorization: 'Bearer ' + chave, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' }, ghQuadro.etag && ghQuadro.sinais ? { 'If-None-Match': ghQuadro.etag } : {}),
+        onload: (r) => {
+          if (meu !== pedidoN) return;
+          if (r.status === 304 && ghQuadro.sinais) return cb(ghQuadro.sinais, 304, '');
+          if (r.status !== 200) return cb(null, r.status, r.status === 404 ? 'a principal ainda não gravou o arquivo dos avisos' : r.status === 401 ? 'a chave do GitHub não vale mais' : 'o GitHub respondeu ' + r.status);
+          const sinais = lerQuadroTexto(r.responseText);
+          if (!sinais) return cb(null, 200, 'o arquivo dos avisos veio ilegível');
+          const m = String(r.responseHeaders || '').match(/^etag:[ \t]*(.+)$/im);
+          ghQuadro = { etag: m ? m[1].trim() : '', sinais };
+          cb(sinais, 200, '');
+        },
+        onerror: () => cb(null, 0, 'o GitHub não respondeu'), ontimeout: () => cb(null, 0, 'o GitHub demorou'), onabort: () => cb(null, 0, 'pedido ao GitHub interrompido'),
+      });
+    } catch (e) { cb(null, 0, 'não consegui fazer o pedido ao GitHub'); }
+  }
+  function lerFixada(meu, cb) {
+    try {
+      GM_xmlhttpRequest({
+        method: 'POST', url: 'https://api.telegram.org/bot' + TOKEN + '/getChat', timeout: 12000,
         headers: { 'Content-Type': 'application/json' }, data: JSON.stringify({ chat_id: CHAT }),
         onload: (r) => {
           if (meu !== pedidoN) return;
           let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
-          if (r.status !== 200 || !j || !j.ok) return fim(false, r.status, 'o Telegram recusou a leitura');
+          if (r.status !== 200 || !j || !j.ok) return cb(null, r.status, 'o Telegram recusou a leitura');
           const fix = j.result && j.result.pinned_message, sinais = fix ? lerQuadroTexto(fix.text) : null;
-          if (!fix) return fim(false, 200, 'não há mensagem fixada na conversa');
-          if (!sinais) return fim(false, 200, 'a mensagem fixada não é o quadro');
-          try { entregar(sinais); } catch (e) {}
-          try { leituraBoa(sinais); } catch (e) {}
-          fim(true, 200, '');
+          if (!fix) return cb(null, 200, 'o Telegram não devolveu a mensagem fixada');
+          if (!sinais) return cb(null, 200, 'a mensagem fixada não é o quadro');
+          cb(sinais, 200, '');
         },
-        onerror: () => fim(false, 0, 'sem resposta do Telegram'), ontimeout: () => fim(false, 0, 'o Telegram demorou'), onabort: () => fim(false, 0, 'pedido interrompido'),
+        onerror: () => cb(null, 0, 'sem resposta do Telegram'), ontimeout: () => cb(null, 0, 'o Telegram demorou'), onabort: () => cb(null, 0, 'pedido ao Telegram interrompido'),
       });
-    } catch (e) { fim(false, 0, 'não consegui fazer o pedido'); }
+    } catch (e) { cb(null, 0, 'não consegui fazer o pedido ao Telegram'); }
+  }
+  function lerQuadro() {
+    const t = Date.now();
+    if (!CONFIGURADO) return;
+    if (ocupado && t - ultimaLeitura >= LEITURA_PRESA_MS) { ocupado = false; pedidoN++; leituras++; falhas++; status = 0; erro = 'pedido sem resposta do Tampermonkey (soltei depois de 25 s)'; semLeitura(erro); situacao(); }
+    if (ocupado || t - ultimaLeitura < LER_A_CADA_MS || !conta || conta.toLowerCase() === CONTA_PRINCIPAL) return;
+    ocupado = true; ultimaLeitura = t;
+    const meu = ++pedidoN;
+    const fim = (ok, st, er) => { if (meu !== pedidoN) return; ocupado = false; leituras++; status = st; erro = er || ''; if (!ok) { falhas++; semLeitura(erro); } situacao(); };
+    const boa = (sinais, st, como) => { try { entregar(sinais); } catch (e) {} try { leituraBoa(sinais); } catch (e) {} fim(true, st, como); };
+    lerArquivo(meu, (sinais, stG, erG) => {
+      if (sinais) return boa(sinais, stG, 'pelo arquivo do GitHub');
+      lerFixada(meu, (fixada, stT, erT) => (fixada ? boa(fixada, stT, 'pela mensagem fixada; ' + erG) : fim(false, stT || stG, erG + '; ' + erT)));
+    });
   }
   window.addEventListener('message', (e) => {
     const d = e && e.data; if (!d) return;
