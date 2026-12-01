@@ -164,6 +164,17 @@ caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato ex
   igual(aviso('comprou C', [[{ text: 'x', callback_data: 'ok:123' }]]).reply_markup, undefined, 'botão de outro tipo');
 });
 
+/* ---------- lives: resgate de XP que falha sempre na mesma aba (1/12, Twitch sem XP das 02h35 às 05h30) ---------- */
+caso('1/12 02h09, resgate da Twitch falhou no surskity11 (chat recolhido): a tentativa seguinte vai para outro canal que paga, e depois de 2 horas a ordem volta ao normal', () => {
+  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js')), t = 1.7e12;
+  const cs = [{ c: 'surskity11', aba: 'tw1', vivo: true, pts: 35980 }, { c: 'kennzy', aba: 'tw2', vivo: true, pts: 25590 }, { c: 'faturetosl', aba: null, vivo: false, pts: 32910 }];
+  igual(L.ordenarCanaisDoResgate(cs, null, t)[0].c, 'surskity11', 'canal escolhido sem falha');
+  igual(L.ordenarCanaisDoResgate(cs, { c: 'surskity11', t: t - 20 * 60e3 }, t)[0].c, 'kennzy', 'canal escolhido 20 min depois da falha');
+  igual(L.ordenarCanaisDoResgate(cs, { c: 'surskity11', t: t - 20 * 60e3 }, t)[2].c, 'surskity11', 'canal que falhou no fim da fila');
+  igual(L.ordenarCanaisDoResgate(cs, { c: 'surskity11', t: t - 3 * 3600e3 }, t)[0].c, 'surskity11', 'canal escolhido 3 h depois da falha');
+  igual(L.ordenarCanaisDoResgate([cs[0]], { c: 'surskity11', t }, t)[0].c, 'surskity11', 'único canal que paga continua sendo tentado');
+});
+
 /* ---------- versão nova entra sozinha (30/11, pedido dela para a viagem) ---------- */
 caso('monitor: versão publicada mais nova que a que roda faz recarregar a página, no máximo uma vez por hora; versão igual não faz nada', () => {
   const relogio = { t: 1.7e12 }; let recargas = 0; const esperas = [];

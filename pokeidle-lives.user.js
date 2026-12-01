@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.40
+// @version      1.41
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. (1.40, 30/11: limpeza de variáveis sem uso.) O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.40';
+  const VERSAO = '1.41';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -417,7 +417,12 @@
     return Object.keys(out).length ? Object.assign(out, { servidorAgora: Number(e.servidorAgora) || 0 }) : null;
   }
 
-  const PURAS = { lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
+  /* 1.41 (1/12, o resgate da Twitch falhou das 02h09 às 05h25 sempre na mesma aba, com o XP desligado desde as 02h35): o canal em que o resgate acabou de falhar vai para o fim da fila por 2 horas, para a tentativa seguinte usar outro canal que pague. O resto da ordem é o de antes: aba aberta, canal ao vivo, mais pontos. */
+  function ordenarCanaisDoResgate(cs, falhou, t) {
+    const ruim = (x) => (falhou && falhou.c === x.c && t - falhou.t < 2 * 3600e3 ? 1 : 0);
+    return cs.slice().sort((a, b) => (ruim(a) - ruim(b)) || (!!b.aba - !!a.aba) || (!!b.vivo - !!a.vivo) || b.pts - a.pts);
+  }
+  const PURAS = { ordenarCanaisDoResgate, lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
   if (typeof window === 'undefined' || typeof GM_getValue === 'undefined') {
     if (typeof module !== 'undefined') module.exports = PURAS;
     return;
@@ -1208,7 +1213,12 @@
         // 1) o botão que abre o menu de pontos
         let botao = null;
         if (plat === 'tw') {
-          const sum = $('[data-test-selector="community-points-summary"]');
+          let sum = $('[data-test-selector="community-points-summary"]');
+          if (!sum) { /* 1.41: com o chat recolhido (janela estreita) o botão dos pontos some; abre o chat e espera ele aparecer */
+            const abre = [...document.querySelectorAll('button')].find((x) => /expand chat|expandir chat|expandir o chat|abrir chat|mostrar chat/i.test(x.getAttribute('aria-label') || ''));
+            if (abre) { abre.click(); passos.push('chat recolhido: cliquei em "' + (abre.getAttribute('aria-label') || '') + '"'); for (let i = 0; i < 10 && !$('[data-test-selector="community-points-summary"]'); i++) await dorme(1000); sum = $('[data-test-selector="community-points-summary"]'); }
+            else passos.push('chat recolhido e sem botão de expandir');
+          }
           const bs = sum ? [...sum.querySelectorAll('button')].filter(vis) : [];
           passos.push('botões do resumo de pontos: ' + (bs.map(rotulo).join(' ; ') || 'nenhum (chat escondido?)'));
           botao = bs.find((b) => !b.querySelector('.claimable-bonus__icon') && !/b[oô]nus/i.test(b.getAttribute('aria-label') || '')) || null;
@@ -1872,7 +1882,7 @@
         let escolha = null;
         for (const h of [10, 5, 3, 1]) {
           if (hojeH + h > 30) continue;
-          const cs = canaisQuePagam(p, 'xp', h).filter((x) => x.certo).sort((a, b) => (!!b.aba - !!a.aba) || (vivoAgora(p, b.c) - vivoAgora(p, a.c)) || b.pts - a.pts); // 1.28: aba aberta, depois canal ao vivo, depois mais pontos
+          const cs = ordenarCanaisDoResgate(canaisQuePagam(p, 'xp', h).filter((x) => x.certo).map((x) => Object.assign({}, x, { vivo: vivoAgora(p, x.c) })), ler('auto_falhou_' + p, null), agora());
           if (cs.length) { escolha = Object.assign({ h }, cs[0]); break; }
         }
         if (!escolha) {
@@ -1885,12 +1895,12 @@
         const r = await executarResgate({ p, tipo: 'xp', h: escolha.h, custo: escolha.custo, canal: escolha.c, aba: escolha.aba, origem: 'automático' });
         if (r && r.ok) {
           gravar('auto_dia_' + p, { dia, h: hojeH + escolha.h });
-          gravar('auto_feito_' + p, { t: agora(), h: escolha.h, canal: escolha.c });
+          gravar('auto_feito_' + p, { t: agora(), h: escolha.h, canal: escolha.c }); gravar('auto_falhou_' + p, null);
         } else if (!vivoAgora(p, escolha.c) && p === 'kk') {
           logar(NOME[p] + ': ' + escolha.c + ' saiu do ar durante o resgate; não conta como falha'); // 1.28
         } else {
           const f = ler('auto_falhas_' + p, 0) + 1;
-          gravar('auto_falhas_' + p, f);
+          gravar('auto_falhas_' + p, f); gravar('auto_falhou_' + p, { c: escolha.c, t: agora() });
           if (f >= 2) { gravar('auto_bloq_' + p, { t: agora(), motivo: '2 resgates seguidos não deram certo' }); logar(NOME[p] + ': resgate automático desligado depois de 2 falhas; um resgate certo pelo painel liga de novo'); }
         }
         return;
