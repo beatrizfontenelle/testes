@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.67
+// @version      1.68
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.67';
+  const VERSAO = '1.68';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -833,6 +833,8 @@
     if (!Array.isArray(M.sumidos) || !M.sumidos.length) return;
     const t = agora(), resta = [];
     for (const x of M.sumidos) {
+      /* 1/12 09h55, Larvitar Nv 51 da Vortek77: o anúncio venceu, a principal mandou reanunciar a 284 e a conta avisou "vendeu por 299". Pokemon anunciado não aparece na lista da conta; se ele está num anúncio aberto, não foi vendido. */
+      if ((S.meusEm || 0) > x.em && (S.meus || []).some((l) => pidDe(l) === x.pid)) { registrar('anúncio de ' + x.nome + ' saiu e ele já está anunciado de novo'); continue; }
       if (!S.pk || (S.pkEm || 0) - x.em < 15e3) { if (t - x.em < 40 * 60e3) resta.push(x); else registrar('anúncio de ' + x.nome + ' saiu e não consegui conferir se vendeu'); continue; }
       if (S.pk.has(x.pid)) { registrar('anúncio de ' + x.nome + ' saiu sem vender (cancelado ou venceu); ele voltou para a conta');
         /* 1.53 (27/11, Lucario Nv 838 da CoxinhaFria fora do Mercado desde as 10:40): anúncio em Gemas que venceu volta sozinho ao Mercado, pelo último preço, uma vez a cada 6 h por pokemon. */
