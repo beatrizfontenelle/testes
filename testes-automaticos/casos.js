@@ -326,6 +326,12 @@ caso('1/12 16h17, pedido dela: mensagem privada de amigo vira aviso no Telegram 
   igual(T.est('dmVisto', {}).yetz, 1796149999000, 'a lista com a mesma mensagem não avisa de novo');
 });
 
+caso('1/12 16h18, print dela: ajuste do Coach ("coach vaga", "coach bate"...) responde com uma linha; o texto inteiro só no "coach" sozinho', () => {
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  const i = fonte.indexOf("if (!/^\\/?coach$/.test(b)) { enviar('🥊 Coach: vaga do '"), j = fonte.indexOf("enviar('🥊 Vigia de reforço do Coach: '");
+  igual(i > 0 && j > i, true, 'a resposta curta dos ajustes vem antes do texto completo e encerra o comando');
+});
+
 caso('1/12 15h26, decisão dela: anúncio vencido de extra volta ao Mercado só pelo caminho da principal (um degrau abaixo); a conta não recoloca sozinha e avisa se ele ficar parado (caso do Gengar Nv 508 da Vortek77)', () => {
   const { X, avisos, pedidos } = extra(1701), agora = Date.now();
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.48.0
+// @version      2.49.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1962,6 +1962,8 @@
     else if (/^\/?coach desligar$/.test(b)) { c.ativa = false; salvar('coachAlvo', c); }
     else if (!/^\/?coach$/.test(b)) return false;
     const ks = Object.keys(c.alvos), g = coachRegra(c), sx = coachSai(g), papelTxt = { frente: 'de frente', atras: 'de trás', qualquer: 'de qualquer papel', mesmo: 'do mesmo papel' }[g.papel] || 'do mesmo papel';
+    /* 2.49.0 (1/12 16h18, print dela: cinco ajustes seguidos devolveram cinco vezes o texto inteiro): ajuste responde com uma linha; o texto completo só sai no "coach" sozinho. */
+    if (!/^\/?coach$/.test(b)) { enviar('🥊 Coach: vaga do ' + (sx ? sx.nome : g.vaga + ' (não achei no time)') + ', ' + papelTxt + ', aguenta ' + coachVez(g.aguenta) + (g.bate > 0 ? ', bate ' + coachVez(g.bate) : '') + ((g.especies || []).length ? ', só ' + g.especies.join(', ') : ', qualquer espécie') + ((g.fora || []).length ? ', menos ' + g.fora.join(', ') : '') + '. Vigia ' + (c.ativa ? 'ligada' : 'desligada') + '.', true); return true; }
     enviar('🥊 Vigia de reforço do Coach: ' + (c.ativa ? 'ligada (compra uma vez e desliga)' : 'desligada') + '.\n' +
       (g.aguenta > 0 ? 'Regra geral: vaga do ' + (sx ? sx.nome + ' Nv ' + sx.level : g.vaga + ' (não achei no time agora)') + '. Entra pokemon ' + papelTxt + ' que aguente ' + coachVez(g.aguenta) + ' o que ele aguenta' + (g.bate > 0 ? ' e bata ' + coachVez(g.bate) : '') +
         ((g.especies || []).length ? '. Só estas espécies: ' + g.especies.join(', ') : '. Qualquer espécie') + ((g.fora || []).length ? ', menos: ' + g.fora.join(', ') : '') + '.' : 'Regra geral desligada ("coach aguenta 1,5" liga).') + '\n' +
