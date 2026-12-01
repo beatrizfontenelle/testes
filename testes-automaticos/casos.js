@@ -244,6 +244,9 @@ caso('1/12 06h26, print dela: com o chat da Twitch recolhido a seta se chama só
   igual(L.botaoQueAbreOChat(tela).nome, 'Expand', 'botão clicado com o chat recolhido');
   igual(L.botaoQueAbreOChat([{ alvo: 'right-column__toggle-collapse-btn', nome: 'Expandir chat' }]).nome, 'Expandir chat', 'botão clicado pelo alvo da Twitch');
   igual(L.botaoQueAbreOChat([{ alvo: 'right-column__toggle-collapse-btn', nome: 'Collapse Chat' }, { alvo: 'side-nav-arrow', nome: 'Expand Side Nav' }]), null, 'com o chat aberto não clica em nada');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-lives.user.js'), 'utf8');
+  contem(fonte, 'if (!visiveis().length) {', '1/12 14h28: abre o chat quando o resumo dos pontos existe mas está escondido (a 1.43 só abria quando ele não existia, e o resgate parou 5 vezes)');
+  contem(fonte, "chat recolhido e sem botão de expandir; botões parecidos: ", 'quando não acha a seta, grava os botões parecidos para o relatório');
 });
 
 caso('1/12 09h55, Vortek77: o anúncio do Larvitar venceu e ele foi reanunciado a 284; a conta não pode avisar "vendeu por 299". Venda só com o histórico de vendas da conta (ideia dela, 11h16)', () => {

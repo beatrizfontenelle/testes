@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.43
+// @version      1.44
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. (1.40, 30/11: limpeza de variáveis sem uso.) O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.43';
+  const VERSAO = '1.44';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -1218,13 +1218,16 @@
         // 1) o botão que abre o menu de pontos
         let botao = null;
         if (plat === 'tw') {
-          let sum = $('[data-test-selector="community-points-summary"]');
-          if (!sum) { /* com o chat recolhido o botão dos pontos some; abre o chat e espera ele aparecer */
-            const abre = botaoQueAbreOChat([...document.querySelectorAll('button')].map((x) => ({ x, alvo: x.getAttribute('data-a-target') || '', nome: x.getAttribute('aria-label') || '' })));
-            if (abre) { abre.x.click(); passos.push('chat recolhido: cliquei em "' + abre.nome + '"'); for (let i = 0; i < 10 && !$('[data-test-selector="community-points-summary"]'); i++) await dorme(1000); sum = $('[data-test-selector="community-points-summary"]'); }
-            else passos.push('chat recolhido e sem botão de expandir');
+          /* 1/12 14h28: com o chat recolhido o resumo dos pontos continua na página, só que escondido, e a 1.43 só abria o chat quando ele não existia. Agora abre sempre que não há botão visível nele. */
+          const resumo = () => $('[data-test-selector="community-points-summary"]');
+          const visiveis = () => { const r = resumo(); return r ? [...r.querySelectorAll('button')].filter(vis) : []; };
+          if (!visiveis().length) {
+            const todos = [...document.querySelectorAll('button')].map((x) => ({ x, alvo: x.getAttribute('data-a-target') || '', nome: x.getAttribute('aria-label') || '' }));
+            const abre = botaoQueAbreOChat(todos);
+            if (abre) { abre.x.click(); passos.push('chat recolhido: cliquei em "' + (abre.nome || abre.alvo) + '"'); for (let i = 0; i < 10 && !visiveis().length; i++) await dorme(1000); }
+            else passos.push('chat recolhido e sem botão de expandir; botões parecidos: ' + (todos.filter((b) => /expand|collapse|chat|recolh|ocultar/i.test(b.nome + ' ' + b.alvo)).map((b) => '"' + b.nome + '" [' + b.alvo + ']').slice(0, 8).join(' ; ') || 'nenhum'));
           }
-          const bs = sum ? [...sum.querySelectorAll('button')].filter(vis) : [];
+          const bs = visiveis();
           passos.push('botões do resumo de pontos: ' + (bs.map(rotulo).join(' ; ') || 'nenhum (chat escondido?)'));
           botao = bs.find((b) => !b.querySelector('.claimable-bonus__icon') && !/b[oô]nus/i.test(b.getAttribute('aria-label') || '')) || null;
         } else {
