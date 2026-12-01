@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.42
+// @version      1.43
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. (1.40, 30/11: limpeza de variáveis sem uso.) O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.42';
+  const VERSAO = '1.43';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -422,7 +422,12 @@
     const ruim = (x) => (falhou && falhou.c === x.c && t - falhou.t < 2 * 3600e3 ? 1 : 0);
     return cs.slice().sort((a, b) => (ruim(a) - ruim(b)) || (!!b.aba - !!a.aba) || (!!b.vivo - !!a.vivo) || b.pts - a.pts);
   }
-  const PURAS = { ordenarCanaisDoResgate, lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
+  /* 1/12: na tela dela a seta que abre o chat recolhido se chama só "Expand"; "Expand Side Nav" (a lista de canais) não serve */
+  function botaoQueAbreOChat(bs) {
+    return bs.find((b) => /right-column__toggle-collapse-btn/.test(b.alvo) && !/collapse|recolher|ocultar/i.test(b.nome))
+      || bs.find((b) => /^(expand|expandir|abrir|mostrar)( o)?( chat)?$/i.test(b.nome.trim())) || null;
+  }
+  const PURAS = { botaoQueAbreOChat, ordenarCanaisDoResgate, lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
   if (typeof window === 'undefined' || typeof GM_getValue === 'undefined') {
     if (typeof module !== 'undefined') module.exports = PURAS;
     return;
@@ -1214,9 +1219,9 @@
         let botao = null;
         if (plat === 'tw') {
           let sum = $('[data-test-selector="community-points-summary"]');
-          if (!sum) { /* 1.41: com o chat recolhido (janela estreita) o botão dos pontos some; abre o chat e espera ele aparecer */
-            const abre = [...document.querySelectorAll('button')].find((x) => /expand chat|expandir chat|expandir o chat|abrir chat|mostrar chat/i.test(x.getAttribute('aria-label') || ''));
-            if (abre) { abre.click(); passos.push('chat recolhido: cliquei em "' + (abre.getAttribute('aria-label') || '') + '"'); for (let i = 0; i < 10 && !$('[data-test-selector="community-points-summary"]'); i++) await dorme(1000); sum = $('[data-test-selector="community-points-summary"]'); }
+          if (!sum) { /* com o chat recolhido o botão dos pontos some; abre o chat e espera ele aparecer */
+            const abre = botaoQueAbreOChat([...document.querySelectorAll('button')].map((x) => ({ x, alvo: x.getAttribute('data-a-target') || '', nome: x.getAttribute('aria-label') || '' })));
+            if (abre) { abre.x.click(); passos.push('chat recolhido: cliquei em "' + abre.nome + '"'); for (let i = 0; i < 10 && !$('[data-test-selector="community-points-summary"]'); i++) await dorme(1000); sum = $('[data-test-selector="community-points-summary"]'); }
             else passos.push('chat recolhido e sem botão de expandir');
           }
           const bs = sum ? [...sum.querySelectorAll('button')].filter(vis) : [];

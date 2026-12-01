@@ -232,6 +232,14 @@ caso('1/12 02h09, resgate da Twitch falhou no surskity11 (chat recolhido): a ten
   igual(L.ordenarCanaisDoResgate([cs[0]], { c: 'surskity11', t }, t)[0].c, 'surskity11', 'único canal que paga continua sendo tentado');
 });
 
+caso('1/12 06h26, print dela: com o chat da Twitch recolhido a seta se chama só "Expand"; o resgate clica nela, e nunca na lista de canais nem na seta que recolhe', () => {
+  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js'));
+  const tela = [{ alvo: 'side-nav-arrow', nome: 'Expand Side Nav' }, { alvo: '', nome: 'Follow' }, { alvo: '', nome: 'Expand' }];
+  igual(L.botaoQueAbreOChat(tela).nome, 'Expand', 'botão clicado com o chat recolhido');
+  igual(L.botaoQueAbreOChat([{ alvo: 'right-column__toggle-collapse-btn', nome: 'Expandir chat' }]).nome, 'Expandir chat', 'botão clicado pelo alvo da Twitch');
+  igual(L.botaoQueAbreOChat([{ alvo: 'right-column__toggle-collapse-btn', nome: 'Collapse Chat' }, { alvo: 'side-nav-arrow', nome: 'Expand Side Nav' }]), null, 'com o chat aberto não clica em nada');
+});
+
 /* ---------- versão nova entra sozinha (30/11, pedido dela para a viagem) ---------- */
 caso('monitor: versão publicada mais nova que a que roda faz recarregar a página, no máximo uma vez por hora; versão igual não faz nada', () => {
   const relogio = { t: 1.7e12 }; let recargas = 0; const esperas = [];
