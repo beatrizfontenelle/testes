@@ -16,7 +16,7 @@ const contem = (texto, pedaco, oQue) => { if (String(texto).indexOf(pedaco) < 0)
 
 /* ---------- trava única de gasto (regra 6) ---------- */
 caso('30/11 15h05, Mega Lucario shiny a 4.500 com 5.231 Gemas: nenhuma regra fora da trilha de shiny gasta 86% do saldo', () => {
-  for (const via of ['regra fixa', 'modelo geral', 'IA', 'base fraca (pessimista)', 'teste (base fraca)', 'item', 'estoque do boss', 'erro em Coins', 'shiny abaixo do piso', 'qualquer nome novo']) {
+  for (const via of ['regra fixa', 'modelo geral', 'IA', 'base fraca (pessimista)', 'teste (base fraca)', 'item', 'estoque do boss', 'estoque de chave', 'erro em Coins', 'shiny abaixo do piso', 'qualquer nome novo']) {
     const { T } = principal(5231);
     T.agendarLance(anuncio(2343954, 'Mega Lucario', 1663, 4500, true), via, 'caso de teste', '', false, null);
     igual(T.lances.size, 0, 'lance marcado pela via "' + via + '"');
@@ -238,6 +238,31 @@ caso('1/12 06h26, print dela: com o chat da Twitch recolhido a seta se chama só
   igual(L.botaoQueAbreOChat(tela).nome, 'Expand', 'botão clicado com o chat recolhido');
   igual(L.botaoQueAbreOChat([{ alvo: 'right-column__toggle-collapse-btn', nome: 'Expandir chat' }]).nome, 'Expandir chat', 'botão clicado pelo alvo da Twitch');
   igual(L.botaoQueAbreOChat([{ alvo: 'right-column__toggle-collapse-btn', nome: 'Collapse Chat' }, { alvo: 'side-nav-arrow', nome: 'Expand Side Nav' }]), null, 'com o chat aberto não clica em nada');
+});
+
+/* ---------- estoque de item para uso dela (token do boss de 20/11; fragmento de chave de 1/12) ---------- */
+caso('1/12 06h45, decisão dela: o teto do fragmento de chave anda com o Mercado (um desconto sobre o menor entre a média e os anúncios mais baratos); o do token do boss continua fixo em 4', () => {
+  const { T } = principal(1156), chave = { desconto: 0.1 };
+  igual(T.tetoDoEstoque({ fixo: 4 }, 6, [5, 6]), 4, 'teto do token do boss');
+  igual(T.tetoDoEstoque(chave, 134, [149, 150, 155]), 120, 'teto com média 134 e anúncios a partir de 149');
+  igual(T.tetoDoEstoque(chave, 134, [110, 112, 115, 118, 120, 149]), 103, 'teto com o Mercado caindo (anúncios típicos a 115)');
+  igual(T.tetoDoEstoque(chave, 134, [180, 185, 190]), 120, 'teto com o Mercado subindo (a média segura)');
+  igual(T.tetoDoEstoque(chave, 134, [95, 149, 150, 152, 155]), 120, 'teto com outro anúncio queimando ao lado (não derruba a referência)');
+  igual(T.tetoDoEstoque({ desconto: 0.22 }, 182, [179, 180, 180, 181, 185]), 140, 'teto com os números do jogo de 1/12 06h20 (média 182, mais barato 179)');
+  igual(T.tetoDoEstoque(chave, 0, []), 0, 'teto sem média nem anúncio');
+});
+caso('1/12 07h21, ela pediu teto perto de 140 com o fragmento a 179 (desconto de 22%): com média 134 entra no de 90 e no de 100, não entra no de 130 nem no de 149, e para em 2 por dia', () => {
+  const { T } = principal(1156);
+  T.entrada(JSON.stringify({ t: 'estado', items: { 70011: 1 } }));
+  T.itemRefs[70011] = { ref: 120, orb: 134, quando: Date.now() };
+  const linha = (id, preco) => ({ id, estado: 'aberto', moeda: 'orb', preco, qtd: 1, vendedor: 'alguem' + id, compravelEm: 0 });
+  T.estoqueNaLista({ itemId: 70011, linhas: [linha(1, 149), linha(2, 130), linha(3, 152), linha(4, 155), linha(5, 150)] });
+  igual(T.lances.size, 0, 'lances com o mais barato a 130');
+  T.estoqueNaLista({ itemId: 70011, linhas: [linha(1, 149), linha(6, 90), linha(7, 100), linha(8, 103), linha(3, 152), linha(4, 155), linha(5, 150)] });
+  igual(T.lances.size, 2, 'lances com promoções a 90, 100 e 103 (limite de 2 por dia)');
+  igual([...T.lances.values()].map((L) => L.via + ' ' + L.r.preco).join(', '), 'estoque de chave 90, estoque de chave 100', 'quais lances');
+  contem(T.textoEstoques(), 'Key Fragment: 1 de 10, a até 22% abaixo', 'linha do relatório');
+  contem(T.textoEstoques(), 'Bronze Boss Token: 0 de 3, a até 4 Gemas', 'linha do token no relatório');
 });
 
 /* ---------- versão nova entra sozinha (30/11, pedido dela para a viagem) ---------- */

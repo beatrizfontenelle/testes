@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.41.0
+// @version      2.42.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1433,6 +1433,9 @@
     if (/^\/?(passe|resgatar passe|resgata o passe|resgate o passe)$/.test(b)) { const r = cuidarDoPasse(true); return enviar(r === 'pedido' ? '🎟️ Pedi o resgate do Passe.' : '🎟️ ' + (r || 'Não deu para pedir agora.') + '.', true); } // 2.11.29
     if (/^\/?(travar|trava|trave) (o )?time\b/.test(b)) return travarTime(true, 'comando');
     if (/^\/?(soltar|solta|solte|destravar|destrava) (o )?time\b/.test(b)) return travarTime(false, 'comando');
+    { const mc = b.match(/^\/?chave(?:\s+(ligar|desligar)|\s+(\d+(?:[.,]\d+)?)\s*%?\s+(\d+))?$/);
+      if (mc) { if (mc[1]) salvar('chaveEstoqueOff', mc[1] === 'desligar'); else if (mc[2]) { const c = est('estoqueCfg', {}); c[CHAVE_ID] = { desconto: Math.min(90, Number(mc[2].replace(',', '.'))) / 100, porDia: Number(mc[3]) }; salvar('estoqueCfg', c); }
+        return enviar('🔑 ' + textoEstoques().split('; ')[1] + '. Para mudar: "chave 10 2" (desconto em % e quantos por dia), "chave desligar" ou "chave ligar".', true); } }
     if (/^\/?lucro m[ií]nimo\b/.test(b)) return enviar('💰 Lucro mínimo da revenda: ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior. Vale para as 4 contas.', true);
     if (/^\/?(recarregar|recarrega|f5)( a)?( pagina| página)?$/.test(b)) { enviar('🔄 Recarregando a página do jogo da principal. Volto em menos de 1 minuto.', true); setTimeout(() => { try { salvar('recarregouEm', Date.now()); location.reload(); } catch (e) {} }, 4000); return; } /* 2.25.0 */
     if (/^\/?coach\b/.test(b) && comandoCoach(b)) return; // 2.14.14
@@ -2508,7 +2511,8 @@
           '4. Reforço do PvP automático (V3): ' + (v3Cfg().reforco ? (v3Cfg().auto ? 'ligado, compra sozinho' : 'ligado, só pergunta') : 'desligado') + '; até ' + pc(v3Cfg().porCompra) + ' do patrimônio por compra e nunca mais que ' + pc(TETO_UNICO) + ' das Gemas livres. Pede a compra por caminho próprio, fora da função central de lance.',
           '5. Coach: ' + (coachCfg().ativa ? 'ligado, uma compra de até ' + fmt(Number(coachCfg().ate) || 0) + ' Gemas' : 'desligado') + '. Espécies raras vigiadas: ' + (Object.keys(coachCfg().raros || {}).join(', ') || 'nenhuma') + '.',
           '6. Vigia manual: o limite que ela digita em cada pedido.',
-          '7. Itens e Bronze Boss Token: estoque de ' + BOSS_ESTOQUE + ' tokens a até ' + BOSS_PRECO_MAX + ' Gemas; item barato pelo lucro por unidade.',
+          '7. Item para revenda: item barato pelo lucro por unidade.',
+          '8. Estoque de item para uso dela (só em Gemas): ' + textoEstoques() + '.',
           'Fora do bot: a extensão Rotom Sniper tem regras próprias, que este script não vê.'); } catch (e) { P.push('', '## Regras de compra ativas', 'não consegui montar: ' + String(e && e.message || e)); }
       try { P.push('', '## Vigia do PvP (2.11.21; por pokemon: anúncio, nome, nível, limite, último preço visto, valor estimado, vendas parecidas, ganho, ganho mínimo, entrou, visto por último)', textoPvpMes(), JSON.stringify(vigiaLimpar())); } catch (e) { P.push('(vigia falhou: ' + e.message + ')'); }
       P.push('', '## Estoque, vagas e planos (2.8)');
@@ -3622,7 +3626,7 @@
     const fE = familia[r.id], outrasFam = famS.filter((n) => n !== 'principal').concat(((fE && fE.entraram) || []).filter((n) => famS.indexOf(n) < 0)), famTxt = outrasFam.length ? ' Da família também entraram: ' + outrasFam.join(', ') + '.' : ''; /* 2.14.20 (28/11, anotação do assistente): dizia "Nenhuma extra entrou" com as três extras no sorteio; a lista do jogo veio vazia. Agora junta o que as extras relataram e, sem informação, não afirma nada. */
     const sorteioTxt = totS > 1 ? ' 🎲 Ganhei o sorteio entre ' + fmt(totS) + ' participantes.' + famTxt : totS === 1 ? ' 🎲 Só eu entrei no sorteio.' : ''; // 2.7.7; 2.11.41: contagem final e família
     const cab = '🤖✅ Principal comprou ' + linha(r) + (pid ? ' (#' + pid + ')' : '') + ' (' + L.via + ').' + sorteioTxt;
-    if (L.via === 'estoque do boss') return avisar(cab + ' Fica no estoque para o boss semanal (a meta é ' + BOSS_ESTOQUE + ').'); // 2.11.55
+    { const eq = Object.keys(ESTOQUES).map(estoqueCfg).find((e) => e.via === L.via); if (eq) return avisar(cab + ' Fica na mochila para ' + eq.para + ' (a meta é ' + eq.alvo + ').'); }
     if (r.tipo === 'item') return compraItem(L, cab);
     if (!pid) return avisar(cab + ' ' + L.revenda);
     const bots = est('compradosPeloBot', {}); bots[pid] = Date.now(); salvar('compradosPeloBot', bots); medidaCache = null;
@@ -4617,44 +4621,68 @@
     const permitido = saldoEmGemas(moeda) * Math.min(0.25, lucro / custo); // 2.7.6: até 25% do saldo por compra, como pokemon
     return custo <= permitido ? { lucro, permitido } : null;
   }
-  // 2.11.55 (pedido dela em 20/11): manter BOSS_ESTOQUE Bronze Boss Token para o boss semanal, comprando só abaixo do preço do Mercado (~6).
-  // O estoque vem do "items" do estado (o jogo manda a bolsa inteira). Só a principal; as extras não entram nesses sorteios. 2.11.56: só em Gemas (pedido dela).
-  const BOSS_TOKEN_ID = 70000, BOSS_ESTOQUE = 3, BOSS_PRECO_MAX = 4; // 2.11.58: teto de 4 (antes 5)
-  const bossPedidoEm = { orb: 0, gold: 0 };
-  function bossTokens() { const o = (itensAoVivo && itensAoVivo.o) || (contaCache && contaCache.e && contaCache.e.items) || null; return o ? Number(o[BOSS_TOKEN_ID] || 0) : null; }
-  function bossEmLance() { let n = 0; for (const L of lances.values()) if (L.via === 'estoque do boss' && !L.fim && (!L.enviado || Date.now() - L.enviadoEm < 3 * 60e3)) n += L.r.qtdCompra || 1; return n; }
-  function bossFalta() { if (est('bossEstoqueOff', false) || est('lancePausado', false)) return 0; const t = bossTokens(); return t === null ? 0 : Math.max(0, BOSS_ESTOQUE - t - bossEmLance()); }
-  function bossNoResumo(resumo) {
-    if (bossFalta() <= 0) return;
-    const r = resumo && resumo[BOSS_TOKEN_ID]; if (!r) return;
-    for (const moeda of ['orb']) {
-      const min = moeda === 'orb' ? r.minOrb : r.minGold; if (!min) continue;
-      const unit = moeda === 'orb' ? min : min / COINS_POR_GEMA;
-      if (unit > BOSS_PRECO_MAX || Date.now() - bossPedidoEm[moeda] < 60e3) continue;
-      bossPedidoEm[moeda] = Date.now(); pedirAoJogo({ t: 'market.item', itemId: BOSS_TOKEN_ID, moeda });
+  /* Estoque de item para uso dela: manter o alvo na mochila, pagando até o teto de cada item. Só a principal, só em Gemas.
+     Bronze Boss Token (20/11): 3 para o boss semanal, teto fixo de 4. Key Fragment (1/12): 10 para fabricar a casa, teto que anda com o Mercado. */
+  const BOSS_TOKEN_ID = 70000, CHAVE_ID = 70011;
+  const ESTOQUES = {
+    [BOSS_TOKEN_ID]: { nome: 'Bronze Boss Token', via: 'estoque do boss', alvo: 3, fixo: 4, para: 'o boss semanal', desliga: 'bossEstoqueOff' },
+    [CHAVE_ID]: { nome: 'Key Fragment', via: 'estoque de chave', alvo: 10, desconto: 0.22, porDia: 2, para: 'fabricar a casa', desliga: 'chaveEstoqueOff' },
+  };
+  const estoqueCfg = (id) => { const e = ESTOQUES[id], c = est('estoqueCfg', {})[id] || {}; return e && Object.assign({}, e, e.fixo ? null : { desconto: c.desconto >= 0 ? c.desconto : e.desconto, porDia: c.porDia >= 0 ? c.porDia : e.porDia }); };
+  /* teto dinâmico (decisão dela em 1/12): desconto sobre o menor entre a média do Mercado e o preço típico dos cinco anúncios abertos mais baratos, sem contar o candidato */
+  function tetoDoEstoque(e, media, outros) {
+    if (e.fixo) return e.fixo;
+    const cinco = (outros || []).filter((x) => x > 0).sort((x, y) => x - y).slice(0, 5), tipico = cinco.length ? quantil(cinco, 0.5) : Infinity;
+    const ref = Math.min(media > 0 ? media : Infinity, tipico);
+    return isFinite(ref) ? Math.floor(ref * (1 - e.desconto)) : 0;
+  }
+  const mediaEmGemas = (id) => (itemRefs[id] && itemRefs[id].orb) || 0; /* só a média das vendas em Gemas: a de Coins convertida puxaria a referência para baixo */
+  function estoqueTem(id) { const o = (itensAoVivo && itensAoVivo.o) || (contaCache && contaCache.e && contaCache.e.items) || null; return o ? Number(o[id] || 0) : null; }
+  function estoqueEmLance(via) { let n = 0; for (const L of lances.values()) if (L.via === via && !L.fim && (!L.enviado || Date.now() - L.enviadoEm < 3 * 60e3)) n += L.r.qtdCompra || 1; return n; }
+  function estoqueCompradoNoDia(via) { return (est('comprasLog', []) || []).filter((c) => c.via === via && Date.now() - c.em < 864e5).reduce((n, c) => n + (c.qtd || 1), 0); }
+  function estoqueFalta(id) {
+    const e = estoqueCfg(id); if (!e || est(e.desliga, false) || est('lancePausado', false)) return 0;
+    const t = estoqueTem(id); if (t === null) return 0;
+    const noDia = e.porDia ? e.porDia - estoqueCompradoNoDia(e.via) - estoqueEmLance(e.via) : Infinity;
+    return Math.max(0, Math.min(e.alvo - t - estoqueEmLance(e.via), noDia));
+  }
+  const estoquePedidoEm = {};
+  function estoqueNoResumo(resumo) {
+    for (const id of Object.keys(ESTOQUES)) {
+      const r = resumo && resumo[id]; if (!r || !r.minOrb || estoqueFalta(id) <= 0) continue;
+      if (r.minOrb > tetoDoEstoque(estoqueCfg(id), mediaEmGemas(id), []) || Date.now() - (estoquePedidoEm[id] || 0) < 60e3) continue;
+      estoquePedidoEm[id] = Date.now(); pedirAoJogo({ t: 'market.item', itemId: Number(id), moeda: 'orb' });
     }
   }
-  function bossNaLista(j) {
-    let resta = bossFalta(); if (resta <= 0) return;
-    const s = ler(), unitDe = (x) => (x.moeda === 'orb' ? x.preco : x.preco / COINS_POR_GEMA);
-    const ls = (j.linhas || []).filter((x) => x.estado === 'aberto' && x.moeda === 'orb' && !(s.nick && String(x.vendedor).toLowerCase() === s.nick.toLowerCase()) && unitDe(x) > 0 && unitDe(x) <= BOSS_PRECO_MAX && !lances.has(x.id)).sort((a, z) => unitDe(a) - unitDe(z));
-    for (const L of ls) {
+  function estoqueNaLista(j) {
+    const id = Number(j.itemId), e = estoqueCfg(id); let resta = estoqueFalta(id); if (resta <= 0) return;
+    const s = ler(), abertos = (j.linhas || []).filter((x) => x.estado === 'aberto' && x.moeda === 'orb' && x.preco > 0 && !(s.nick && String(x.vendedor).toLowerCase() === s.nick.toLowerCase())).sort((a, z) => a.preco - z.preco);
+    for (const L of abertos) {
       if (resta <= 0) break;
-      const n = Math.max(1, Math.min(L.qtd || 1, resta)), u = unitDe(L);
-      const r = { id: L.id, tipo: 'item', itemId: BOSS_TOKEN_ID, ficha: { nome: 'Bronze Boss Token' }, preco: L.preco * n, precoUnit: L.preco, qtdCompra: n, moeda: L.moeda, compravelEm: L.compravelEm || 0 };
-      agendarLance(r, 'estoque do boss', 'Bronze Boss Token a ' + dec(Math.round(u * 100) / 100) + ' Gemas cada' + (L.moeda === 'gold' ? ' em Coins' : '') + '; estoque ' + bossTokens() + ' de ' + BOSS_ESTOQUE, 'Fica no estoque para o boss semanal.', false, null);
+      const teto = tetoDoEstoque(e, mediaEmGemas(id), abertos.filter((x) => x !== L).map((x) => x.preco));
+      if (L.preco > teto) break;
+      if (lances.has(L.id)) continue;
+      const n = Math.max(1, Math.min(L.qtd || 1, resta));
+      const r = { id: L.id, tipo: 'item', itemId: id, ficha: { nome: e.nome }, preco: L.preco * n, precoUnit: L.preco, qtdCompra: n, moeda: L.moeda, compravelEm: L.compravelEm || 0 };
+      const motivo = e.nome + ' a ' + dec(Math.round(L.preco * 100) / 100) + ' Gemas cada (teto ' + fmt(teto) + '); estoque ' + estoqueTem(id) + ' de ' + e.alvo, depois = 'Fica na mochila para ' + e.para + '.';
+      if (id === BOSS_TOKEN_ID) agendarLance(r, 'estoque do boss', motivo, depois, false, null); else agendarLance(r, 'estoque de chave', motivo, depois, false, null);
       resta -= n;
     }
   }
+  function textoEstoques() {
+    return Object.keys(ESTOQUES).map((id) => { const e = estoqueCfg(id), t = estoqueTem(id), m = mediaEmGemas(id);
+      return e.nome + ': ' + (t === null ? '?' : t) + ' de ' + e.alvo + (est(e.desliga, false) ? ', desligado' : e.fixo ? ', a até ' + e.fixo + ' Gemas' :
+        ', a até ' + Math.round(e.desconto * 100) + '% abaixo do menor entre a média do Mercado e os anúncios mais baratos (pela média de hoje, teto ' + fmt(tetoDoEstoque(e, m, [])) + '), no máximo ' + e.porDia + ' por dia'); }).join('; ');
+  }
   function recebeuResumoItens(j) {
-    try { bossNoResumo(j.resumo || {}); } catch (e) { console.warn('[monitor] boss token', e); }
     const medias = j.medias || {}, resumo = j.resumo || {};
     for (const [id, m] of Object.entries(medias)) {
       const o = m.orb && m.orb.unidades >= 20 ? m.orb.media : null, g = m.gold && m.gold.unidades >= 20 ? m.gold.media / COINS_POR_GEMA : null;
       const ref = o !== null && g !== null ? Math.min(o, g) : (o !== null ? o : g);
-      if (ref !== null) itemRefs[id] = { ref, quando: Date.now() };
+      if (ref !== null) itemRefs[id] = { ref, orb: o, quando: Date.now() };
     }
     salvar('itemRefs', itemRefs);
+    try { estoqueNoResumo(resumo); } catch (e) { console.warn('[monitor] estoque de item', e); }
     const agora = Date.now();
     for (const [id, r] of Object.entries(resumo)) {
       const ref = itemRefs[id] && itemRefs[id].ref;
@@ -4685,7 +4713,7 @@
     return { ok: true, ref: (med7 !== null ? Math.min(med, med7) : med) * (emGemas ? 1 : 0.85), mediana: med, med7, vendas: base.length, n7: rec.length, emGemas, min: ps[0], max: ps[ps.length - 1] };
   }
   function recebeuItemMercado(j) {
-    if (Number(j.itemId) === BOSS_TOKEN_ID) { try { bossNaLista(j); } catch (e) { console.warn('[monitor] boss token', e); } return; } // 2.11.55
+    if (ESTOQUES[j.itemId]) { try { estoqueNaLista(j); } catch (e) { console.warn('[monitor] estoque de item', e); } if (Number(j.itemId) === BOSS_TOKEN_ID) return; }
     const refM = itemRefs[j.itemId] && itemRefs[j.itemId].ref;
     if (!refM) return;
     const s = ler();
@@ -8677,5 +8705,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
