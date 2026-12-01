@@ -152,7 +152,13 @@ caso('30/11 18h51, o shiny comprado não vira "SHINY na Coleção"; shiny captur
   X.conferirColecao({ automation: { pokemonTravado: [1, 203990204] }, pokemons: [torchic] });
   igual(avisos.length, 0, 'avisos de Coleção para o shiny comprado');
   X.conferirColecao({ automation: { pokemonTravado: [1, 203990204, 555] }, pokemons: [torchic, Object.assign({}, torchic, { id: 555, nome: 'Larvitar shiny' })] });
-  igual(avisos.length, 1, 'avisos para o shiny capturado'); contem(avisos[0].texto, 'CapivaraZen capturou um SHINY: Larvitar shiny Nv 20', 'texto da captura');
+  igual(avisos.length, 0, 'avisos na hora da captura (1/12 11h24: espera a avaliação da principal)');
+  igual(X.dadosParaPrincipal().cap.map((c) => c.id).join(), '555', 'captura mandada à principal no estado rápido');
+  X.receberSinal({ n: 2301, k: 'aval', c: 'Vortek77', pid: 555, v: 900, pes: 600, q: Date.now() });
+  igual(avisos.length, 0, 'avaliação endereçada a outra conta');
+  X.receberSinal({ n: 2302, k: 'aval', c: 'CapivaraZen', pid: 555, v: 900, pes: 600, q: Date.now() });
+  igual(avisos.length, 1, 'avisos para o shiny capturado');
+  igual(avisos[0].texto, '✨✨ CapivaraZen capturou um SHINY: Larvitar shiny Nv 20 (P1, Q 1,293, nota 5,685) (#555). Vale ~900 Gemas (pessimista ~600).', 'texto da captura de shiny com a avaliação');
 });
 caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato exato do comando', () => {
   const relogio = { t: 1e12 }, ouv = [];
@@ -270,6 +276,22 @@ caso('1/12 11h14, pedido dela: anúncio que venceu e voltou ao Mercado diz "rean
   igual(/Captura sua, sem custo|Você capturou um SHINY|lucro de ~' \+ gemasTxt\(Math\.round\(liquido\(a\.preco\)/.test(mon), false, 'textos antigos da principal ainda no código');
   const { T } = principal(1443);
   igual(T.nomeAnuncio({ ficha: { nome: 'Tyranitar', level: 2025, potencia: 3, quality: 1.5, nota: 3.9 } }) + ' (#7)', 'Tyranitar Nv 2025 (P3, Q 1,5, nota 3,9) (#7)', 'nome do pokemon na venda da principal, igual ao das extras');
+});
+
+caso('1/12 11h24, pedido dela: toda captura que vai para a Coleção sai numa mensagem só, com ficha, código e avaliação, e o texto é o mesmo na principal e nas extras', () => {
+  const { X, avisos } = extra(1626), { T } = principal(1443);
+  const pupitar = { id: 777, nome: 'Pupitar', level: 40, potencia: 4, quality: 1.566, nota: 3.697, shiny: false };
+  const esperado = '📥 CapivaraZen capturou Pupitar Nv 40 (P4, Q 1,566, nota 3,697) (#777). Vale ~200 Gemas no Nv 50 (pessimista ~114).';
+  igual(X.textoCaptura('CapivaraZen', pupitar, 777, { v: 200, pes: 114 }), esperado, 'texto da extra');
+  igual(T.textoCaptura('CapivaraZen', pupitar, 777, { v: 200, pes: 114 }), esperado, 'texto da principal, igual ao da extra');
+  igual(T.textoCaptura('Principal', Object.assign({}, pupitar, { level: 55 }), 777, { v: 0, pes: 0 }), '📥 Principal capturou Pupitar Nv 55 (P4, Q 1,566, nota 3,697) (#777). Sem vendas parecidas para avaliar.', 'sem vendas parecidas');
+  igual(T.textoCaptura('Principal', Object.assign({}, pupitar, { shiny: true }), 777, { v: 3000, pes: 0 }), X.textoCaptura('Principal', Object.assign({}, pupitar, { shiny: true }), 777, { v: 3000, pes: 0 }), 'shiny: mesmo texto nos dois scripts');
+  X.M.colecao = [1];
+  X.conferirColecao({ automation: { pokemonTravado: [1, 777] }, pokemons: [pupitar] });
+  igual(avisos.length, 0, 'aviso na hora da captura');
+  X.M.capPend[0].em = Date.now() - 4 * 60e3; X.capturasSemResposta();
+  igual(avisos.map((a) => a.texto).join('|'), '📥 CapivaraZen capturou Pupitar Nv 40 (P4, Q 1,566, nota 3,697) (#777).', 'sem resposta da principal em 3 min: sai sem a avaliação, uma vez só');
+  igual(X.M.capPend.length, 0, 'capturas pendentes depois do aviso');
 });
 
 /* ---------- estoque de item para uso dela (token do boss de 20/11; fragmento de chave de 1/12) ---------- */

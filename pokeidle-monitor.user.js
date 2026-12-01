@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.43.0
+// @version      2.44.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -2921,6 +2921,23 @@
   }
   document.addEventListener('pokeidle-ponte-fichas', (e) => recebeuFichas(e.detail));
   const nomeCaptura = (p) => descr(Object.assign({}, p, fichaDaConta(p)));
+  /* captura: o mesmo texto nas quatro contas (1/12 11h24, pedido dela): ficha, código e a estimativa da função única de preço */
+  function textoCaptura(nick, f, id, av) {
+    const no50 = !f.shiny && (f.potencia || 1) < 5 && (f.level || 0) < 50;
+    return (f.shiny ? '✨✨ ' + nick + ' capturou um SHINY: ' : '📥 ' + nick + ' capturou ') + nomeAnuncio({ ficha: Object.assign({}, f, { shiny: false }) }) + ' (#' + id + ').' +
+      (av && av.v > 0 ? ' Vale ~' + fmt(Math.round(av.v)) + ' Gemas' + (no50 ? ' no Nv 50' : '') + (av.pes > 0 ? ' (pessimista ~' + fmt(Math.round(av.pes)) + ')' : '') + '.' : av ? ' Sem vendas parecidas para avaliar.' : '');
+  }
+  const paraAvaliar = (f) => (!f.shiny && (f.potencia || 1) < 5 && (f.level || 0) < 50 ? Object.assign({}, f, { level: 50 }) : f);
+  function avaliacaoDe(f, lista) { let u = null; try { u = precoUnico(paraAvaliar(f), lista); } catch (e) { u = null; } return { v: u ? Math.round(u.valor) : 0, pes: u && u.pessimista ? Math.round(u.pessimista) : 0 }; }
+  /* captura de uma extra: ela manda a ficha no estado rápido, a principal avalia e devolve pelo quadro; a mensagem sai da própria extra */
+  const capAvaliadas = new Set();
+  function avaliarCapturasExtra(d) {
+    for (const c of (d && d.cap) || []) {
+      if (!c || !c.id || !c.f || !c.f.nome || capAvaliadas.has(c.id) || Date.now() - Number(c.em) > 10 * 60e3) continue;
+      capAvaliadas.add(c.id); if (capAvaliadas.size > 300) capAvaliadas.delete(capAvaliadas.values().next().value);
+      listaEspecie(c.f.nome, (lista) => { const av = avaliacaoDe(c.f, lista); quadroPublicar({ k: 'aval', c: d.nick, pid: c.id, v: av.v, pes: av.pes, nome: c.f.nome + ' Nv ' + c.f.level }); });
+    }
+  }
   function novaCandidata(p) {
     if (!p || capVistos.has(p.id)) return;
     capVistos.add(p.id); salvarCap();
@@ -2979,11 +2996,12 @@
     if (!(f0.potencia >= 5) && f0.nota < 3.5) { relatorio.push([Date.now(), nome, 'captura sem valor: nota abaixo de 3,5 não vende no Mercado']); salvar('relatorio', relatorio); return fim(); }
     listaEspecie(f.nome, (lista) => {
       try {
+        const cabCap = textoCaptura('Principal', f0, p.id, avaliacaoDe(f0, lista));
         let b = compsFaixa(f, 0.15, lista); if (!b || b.vendas < VENDA_MIN_VENDAS) b = compsFaixa(f, 0.3, lista) || b;
         const ref = b || compsFaixa(f, null, lista);
         if (!ref) {
           relatorio.push([Date.now(), nome, 'captura sem vendas parecidas']); salvar('relatorio', relatorio);
-          if (f0.potencia >= 5) enviar('🎯 Captura P5: ' + nome + ' (#' + p.id + '). Quase não tem venda parecida para comparar: não anuncio sem você. Para ver o que tem: "preço #' + p.id + '".');
+          enviar(cabCap + (f0.potencia >= 5 ? ' É P5 e quase não tem venda parecida: não anuncio sem você.' : ''));
           return fim();
         }
         const valor = ref.mediana, horas = precisaNivel ? horasSubida(f0.level, 50) : 0;
@@ -2991,11 +3009,11 @@
         const base = 'mediana de ' + ref.vendas + ' vendas reais parecidas' + (precisaNivel ? ' no Nv 50' : '') + (b ? '' : ', de qualquer nota: base fraca');
         relatorio.push([Date.now(), nome, 'captura avaliada: ~' + Math.round(valor) + ' (' + base + '); sobra ~' + Math.round(ganho) + ' depois da taxa' + (precisaNivel ? ' e da subida' : '')]);
         salvar('relatorio', relatorio);
-        if (ganho < CAPTURA_GANHO_MIN || !b) return fim(); // não compensa (ou base fraca): fica só no relatório e no "coleção"
-        if (b.vendas < 5) { enviar('🎯 Captura: ' + nome + ' (#' + p.id + '). Base fraca: só ' + b.vendas + ' vendas parecidas, de ' + fmt(Math.round(b.min)) + ' a ' + fmt(Math.round(b.max)) + (precisaNivel ? ' no Nv 50' : '') + '. Não subo nem anuncio sozinho. Para ver: "preço #' + p.id + '".'); return fim(); }
-        if (!precisaNivel) { destino(p.id, 'captura', null, 0, { cab: '🎯 Captura que vale: ' + nome + ' (#' + p.id + '): ~' + fmt(Math.round(valor)) + ' Gemas (' + base + ').', seguir: '↪️ ' + f0.nome + ' (#' + p.id + '):' }); return fim(); }
+        if (ganho < CAPTURA_GANHO_MIN || !b) { enviar(cabCap, true); return fim(); } /* não compensa subir nem anunciar sozinho: só o aviso da captura */
+        if (b.vendas < 5) { enviar(cabCap + ' Base fraca: só ' + b.vendas + ' vendas parecidas. Não subo nem anuncio sozinho.'); return fim(); }
+        if (!precisaNivel) { destino(p.id, 'captura', null, 0, { cab: cabCap, seguir: '↪️ ' + f0.nome + ' (#' + p.id + '):' }); return fim(); }
         const rota = (p.tipos || []).includes('GROUND'), hTxt = '~' + dec(Math.round(horas * 10) / 10) + ' h';
-        const txt = '🎯 Captura que vale: ' + nome + ' (#' + p.id + '): ~' + fmt(Math.round(valor)) + ' Gemas no Nv 50 (' + base + ').';
+        const txt = cabCap;
         if (!rota) { enviar(txt + ' Precisa do Nv 50, mas não tenho rota segura para o tipo dele: suba no jogo e me avise.'); return fim(); }
         /* 2.19.2 (30/11 06h56, ela: "essa subida automática não está funcionando, né? eu preciso fazer na mão"): a subida está desligada desde a 2.12.42 e a mensagem seguia dizendo "vou subir até o 50"; a fila ainda punha o pokemon no time da hunt antes de desistir calada. Agora, com a subida desligada, diz a verdade e não mexe no time. */
         if (!est('v3SubidaOk', false)) { enviar(txt + ' Precisa do Nv 50 (' + hTxt + ' de caça). A subida automática está desligada: suba no jogo e depois mande "anunciar #' + p.id + '".'); return fim(); }
@@ -3919,10 +3937,11 @@
         const velha = Number(p.caughtAt) > 0 && Date.now() + (typeof difServidor === 'number' ? difServidor : 0) - Number(p.caughtAt) > CAPTURA_VELHA_MS; // 2.11.5: evento repetido de uma captura antiga
         const repetido = shinyAvisados.has(p.id) || velha;
         if (!shinyAvisados.has(p.id)) { shinyAvisados.add(p.id); salvar('shinyAvisados', [...shinyAvisados].slice(-300)); }
-        if (!repetido) { const avisarShiny = () => avisar('🏆✨ SHINY capturado: ' + p.nome + ' Nv ' + p.level + ' (Q ' + dec3(p.quality) + ', P' + p.potencia + ', IV ' + Object.values(p.ivs || {}).reduce((a, x) => a + x, 0) + (typeof p.nota === 'number' ? ', nota ' + String(Math.round(p.nota * 100) / 100).replace('.', ',') : '') +
-          ')! Fica na Coleção: shiny eu nunca anuncio.' + potencialNota(p));
-          let foiS = false; const umaVez = () => { if (foiS) return; foiS = true; try { avisarShiny(); } catch (e) { avisar('🏆✨ SHINY capturado: ' + p.nome + ' Nv ' + p.level + '! Fica na Coleção.'); } }; /* 2.12.70: espera a tabela de espécies (até 4 s) para dizer o potencial na evolução final e na Mega */
-          if (especiesBase) umaVez(); else { carregarEspecies(umaVez); setTimeout(umaVez, 4000); } }
+        if (!repetido) { /* uma mensagem, já com a estimativa; se a busca de vendas não responder em 1 minuto, sai sem ela */
+          const fS = fichaDaConta(p); let foiS = false;
+          const manda = (av) => { if (foiS) return; foiS = true; let pot = ''; try { pot = potencialNota(p); } catch (e) { pot = ''; } avisar(textoCaptura('Principal', fS, p.id, av) + pot); };
+          try { if (!especiesBase) carregarEspecies(() => {}); listaEspecie(fS.nome, (lista) => manda(avaliacaoDe(fS, lista))); } catch (e) { manda(null); }
+          setTimeout(() => manda(null), 60e3); }
       }
       if (ev.paraDepot && !p.shiny && !(p.potencia >= 5)) { depotCapturas.set(p.id, Date.now()); while (depotCapturas.size > 3000) depotCapturas.delete(depotCapturas.keys().next().value); }
       if (!ev.paraDepot || p.shiny || p.potencia >= 4) {
@@ -5878,6 +5897,7 @@
     try { v3PreyExtra(nick, d); } catch (e) { console.warn('[monitor] prey da extra', e); }
     try { cuidarAnunciosExtras(nick, d); } catch (e) { console.warn('[monitor] anúncios da extra', e); }
     try { mandarCustosExtra(nick, d); } catch (e) { console.warn('[monitor] custos da extra', e); }
+    try { avaliarCapturasExtra(d); } catch (e) { console.warn('[monitor] captura da extra', e); }
     return d;
   }
   /* 2.14.20 (28/11, anotação do assistente): anúncio de extra sem custo guardado lá (compra de antes da extra 1.50) recebe o custo que a principal tem na medição. Um recado por pokemon, só para extra 1.56 ou mais nova. */
@@ -8707,5 +8727,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

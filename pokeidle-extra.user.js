@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.69
+// @version      1.70
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.69';
+  const VERSAO = '1.70';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -156,6 +156,17 @@
     try { window.postMessage({ pokeidleExtraAviso: Object.assign({ conta: S.nick || '?', texto, quando: Date.now() }, botoes ? { botoes } : {}) }, '*'); } catch (e) {}
   }
   const fichaTxt = (p) => (p.nome || 'pokemon') + ' Nv ' + (p.level || '?') + ' (' + ['P' + (p.potencia || 1), p.quality ? 'Q ' + String(p.quality).replace('.', ',') : '', typeof p.nota === 'number' ? 'nota ' + String(Math.round(p.nota * 1000) / 1000).replace('.', ',') : ''].filter(Boolean).join(', ') + ')';
+  /* captura: o mesmo texto nas quatro contas. A avaliação vem da principal pelo quadro (sinal "aval"); se não chegar em 3 minutos, a mensagem sai sem ela */
+  function textoCaptura(nick, p, id, av) {
+    const no50 = !p.shiny && (p.potencia || 1) < 5 && (p.level || 0) < 50;
+    return (p.shiny ? '✨✨ ' + nick + ' capturou um SHINY: ' : '📥 ' + nick + ' capturou ') + fichaTxt(p) + ' (#' + id + ').' +
+      (av && av.v > 0 ? ' Vale ~' + fmt(Math.round(av.v)) + ' Gemas' + (no50 ? ' no Nv 50' : '') + (av.pes > 0 ? ' (pessimista ~' + fmt(Math.round(av.pes)) + ')' : '') + '.' : av ? ' Sem vendas parecidas para avaliar.' : '');
+  }
+  function capturaAvaliada(pid, av) {
+    const k = (M.capPend || []).findIndex((c) => c.id === pid); if (k < 0) return false;
+    const c = M.capPend.splice(k, 1)[0]; salvar(); avisar(textoCaptura(S.nick, c.p, c.id, av)); return true;
+  }
+  function capturasSemResposta() { for (const c of (M.capPend || []).slice()) if (agora() - c.em > 3 * 60e3) capturaAvaliada(c.id, null); }
   function conferirColecao(e) { // a Coleção é a lista automation.pokemonTravado do jogo: o que entra nela passou no filtro da própria conta
     const lista = e && e.automation && e.automation.pokemonTravado;
     if (!Array.isArray(lista) || !Array.isArray(e.pokemons)) return;
@@ -167,7 +178,7 @@
       const p = porId.get(id);
       if (!p || p.starter) continue;
       if ((() => { try { if ((M.sinais || []).some((x) => x[12] && Number(x[12].pid) === id && agora() - x[0] < 40 * 60e3 && /^pedi/.test(String(x[7])))) return true; return !p.shiny && (!!pendDe(fichaTxt(p)) || (Array.isArray(M.ganhos) ? M.ganhos : []).some((x) => x.nome && agora() - x.t < 40 * 60e3 && fichaTxt(p).indexOf(x.nome) === 0)); } catch (err) { return false; } })()) { /* 1.30: acabou de ser comprado; a mensagem da compra já cobre. 1.64 (30/11, Torchic shiny da CapivaraZen): vale para shiny também, pelo código do pokemon que veio no aviso do sorteio */ }
-      else avisar(p.shiny ? '✨✨ ' + S.nick + ' capturou um SHINY: ' + fichaTxt(p) + ' (#' + id + ')' : '📥 ' + S.nick + ' capturou ' + fichaTxt(p) + ' (#' + id + '). Já está na Coleção.' + ((p.potencia || 1) >= 5 ? ' É P5: pode ser anunciado em qualquer nível ("' + String(S.nick || '').toLowerCase().replace(/zen$|fria$|77$/, '') + ' anunciar #' + id + ' PREÇO").' : (p.level || 0) < 50 ? ' Para vender precisa chegar ao Nv 50: ponha ele em campo numa caça de nível baixo, contra um tipo que não o machuque, e anuncie quando chegar lá.' : ' Já pode ser anunciado.') /* 1.54 (27/11, pedido dela): sem estrela, dizendo que foi captura e o que fazer para vender */);
+      else { if (!Array.isArray(M.capPend)) M.capPend = []; M.capPend.push({ id, em: agora(), p: { nome: p.nome, level: p.level, potencia: p.potencia || 1, quality: p.quality, nota: p.nota, shiny: !!p.shiny, ivTotal: p.ivTotal || Object.values(p.ivs || {}).reduce((a, b) => a + (Number(b) || 0), 0) } }); if (M.capPend.length > 8) M.capPend.shift(); estadoVisto = 0; } /* 1/12 11h24, pedido dela: a captura sai numa mensagem só, já com a avaliação da principal */
     }
     M.colecao = lista.slice(-400); salvar();
   }
@@ -631,6 +642,7 @@
       try { executarComando(s, linha); } catch (e) { linha[7] = 'erro no comando: ' + (e && e.message); salvar(); }
       return;
     }
+    if (s.k === 'aval') { linha[7] = String(s.c || '').toLowerCase() !== String(S.nick || '').toLowerCase() ? 'avaliação para ' + (s.c || '?') : capturaAvaliada(Number(s.pid), { v: Number(s.v) || 0, pes: Number(s.pes) || 0 }) ? 'avaliação da captura recebida' : 'avaliação de captura que já saiu'; salvar(); return; }
     if (s.k !== 'lance') { linha[7] = s.k === 'teste' ? 'teste da ponte recebido' : s.k === 'relatorio' ? 'pedido de relatório' : 'pulso'; salvar(); if (s.k === 'teste') registrar('teste da ponte: chegou em ' + (atraso === null ? '?' : fmt(atraso / 1000)) + ' s'); return; }
     const qtd = inteiro(s.qtd) && s.qtd > 0 ? s.qtd : 1, total = (Number(s.p) || 0) * qtd, folga = typeof s.lib === 'number' ? s.lib - t : null;
     linha[6] = folga;
@@ -991,7 +1003,7 @@
   function subirEstado(t) {
     if (!S.pronto || ehPrincipal() || t - estadoVisto < 10000) return;
     estadoVisto = t;
-    const d = dadosParaPrincipal(), ass = JSON.stringify([d.orbs, d.hunt, (d.pk || []).map((p) => p.id), (d.an || []).map((a) => [a.id, a.preco])]);
+    const d = dadosParaPrincipal(), ass = JSON.stringify([d.orbs, d.hunt, (d.pk || []).map((p) => p.id), (d.an || []).map((a) => [a.id, a.preco]), (d.cap || []).map((c) => c.id)]);
     if (ass === estadoAss && t - estadoEm < 2 * 60e3) return;
     estadoAss = ass; estadoEm = t;
     window.postMessage({ pokeidleExtraEstado: { conta: S.nick, texto: '\nDADOS ' + JSON.stringify(d) + '\n' } }, location.origin);
@@ -1001,7 +1013,7 @@
     const vend = S.pk ? [...S.pk.values()].filter((p) => p && !p.starter && (p.shiny || (p.potencia || 1) >= 5 || ((p.level || 0) >= 50 && (p.nota || 0) >= 3.5))).slice(0, 60).map(fic) : [];
     const an = (S.meus || []).slice(0, 30).map((l) => Object.assign({ id: l.id, pid: pidDe(l) || null, item: l.tipo === 'pokemon' ? null : (S.nomesItem[l.itemId] || String(l.itemId || '')), qtd: l.qtd || 1, preco: Number(l.preco) || 0, moeda: l.moeda || null, criado: l.criadoEm || null, expira: l.expiraEm || null, c: (M.custos || {})[pidDe(l)] ? 1 : 0 },
       l.tipo === 'pokemon' && l.ficha ? { f: fic(Object.assign({}, l.ficha, { id: pidDe(l) })) } : {}));
-    return { v: 1, nick: S.nick, em: agora(), versao: VERSAO, orbs: S.orbs, gold: Math.round(S.gold || 0), hunt: S.huntSlug, nivel: S.level || 0, tipoAtivo: S.tipo || null, xpH: (() => { try { return Math.round(taxaXp(agora() - 20 * 60e3, agora()) || 0); } catch (err) { return 0; } })(), prey: (() => { try { const c = preyC0(); return c && Array.isArray(c.lista) ? { dia: diaPrey(), lista: c.lista, pk: c.pk || null, bonus: c.bonus, est: c.est } : null; } catch (err) { return null; } })(), huntFixa: M.huntFixa || null, sorteios: !M.sorteioDesligado, meusEm: S.meusEm || 0, pk: vend, an };
+    return { v: 1, nick: S.nick, em: agora(), versao: VERSAO, cap: (M.capPend || []).map((c) => ({ id: c.id, em: c.em, f: Object.assign({ id: c.id }, c.p) })), orbs: S.orbs, gold: Math.round(S.gold || 0), hunt: S.huntSlug, nivel: S.level || 0, tipoAtivo: S.tipo || null, xpH: (() => { try { return Math.round(taxaXp(agora() - 20 * 60e3, agora()) || 0); } catch (err) { return 0; } })(), prey: (() => { try { const c = preyC0(); return c && Array.isArray(c.lista) ? { dia: diaPrey(), lista: c.lista, pk: c.pk || null, bonus: c.bonus, est: c.est } : null; } catch (err) { return null; } })(), huntFixa: M.huntFixa || null, sorteios: !M.sorteioDesligado, meusEm: S.meusEm || 0, pk: vend, an };
   }
 
   window.addEventListener('message', (e) => {
@@ -1056,7 +1068,7 @@
       try { if (agora() - ultimoComercio > 3 * 60e3 && agora() - prontoEm > 40e3) { ultimoComercio = agora(); mandar({ t: 'comercio.info' }); } } catch (e) {} // 1.22
       try { if (agora() - ultimoDepot > 60 * 60e3 && agora() - prontoEm > 12 * 60e3) { ultimoDepot = agora(); venderDepotExtra(); } } catch (e) {} // 1.22
       passoTroca(); passoSorteio(); amostrar();
-      try { if (agora() - Math.max(S.meusEm || 0, ultimoPedidoMeus) > 10 * 60e3) { ultimoPedidoMeus = agora(); mandar({ t: 'market.meus' }); } conferirSumidos(); } catch (e) { /* nada */ } // 1.20
+      try { if (agora() - Math.max(S.meusEm || 0, ultimoPedidoMeus) > 10 * 60e3) { ultimoPedidoMeus = agora(); mandar({ t: 'market.meus' }); } conferirSumidos(); } catch (e) { /* nada */ } try { capturasSemResposta(); } catch (e) { /* nada */ } // 1.20
       if (!religar()) { repor(); escada(); }
       pintar();
     } catch (e) {}
@@ -1327,5 +1339,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta });
 })();
