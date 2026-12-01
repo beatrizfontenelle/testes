@@ -164,6 +164,24 @@ caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato ex
   igual(aviso('comprou C', [[{ text: 'x', callback_data: 'ok:123' }]]).reply_markup, undefined, 'botão de outro tipo');
 });
 
+/* ---------- aba travada volta sozinha (1/12, pedido dela para a viagem) ---------- */
+caso('1/12, jogo sem mandar nada há mais de 6 minutos: recarrega só se o site do jogo responde, uma vez a cada 15 minutos (principal e extras)', () => {
+  const montar = (arquivo, guardado) => {
+    const relogio = { t: 1.7e12 }, est = { recargas: 0, site: 200 };
+    const c = carregar(path.join(RAIZ, arquivo), { tela: { '#tr-gemas': '857', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado,
+      antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.location.reload = () => { est.recargas++; }; j.fetch = () => ({ then(f) { if (est.site) f({ status: est.site }); return { catch() {} }; } }); } });
+    return { relogio, est, socorro: c.T ? c.T.socorroDaAba : c.exportado.socorroDaAba };
+  };
+  for (const [nome, arquivo, guardado] of [['principal', 'pokeidle-monitor.user.js', { tgChat: '1' }], ['extra', 'pokeidle-extra-ponte.user.js', { tgToken: 'tokendeteste', tgChat: '1' }]]) {
+    const m = montar(arquivo, guardado);
+    m.relogio.t += 5 * 60e3; m.socorro(); igual(m.est.recargas, 0, nome + ': recarga com 5 minutos de silêncio');
+    m.relogio.t += 2 * 60e3; m.est.site = 0; m.socorro(); igual(m.est.recargas, 0, nome + ': recarga sem internet');
+    m.est.site = 200; m.socorro(); igual(m.est.recargas, 1, nome + ': recarga com o site respondendo');
+    m.relogio.t += 10 * 60e3; m.socorro(); igual(m.est.recargas, 1, nome + ': segunda recarga antes de 15 minutos');
+    m.relogio.t += 6 * 60e3; m.socorro(); igual(m.est.recargas, 2, nome + ': segunda recarga depois de 15 minutos');
+  }
+});
+
 /* ---------- estado rápido das extras (1/12, pedido dela: informação entre as contas quase instantânea; extra parada avisada em 5 a 10 minutos) ---------- */
 caso('1/12, estado da extra: chega pelo arquivo pequeno, dado mais velho não passa por cima, e conta sem sinal há mais de 7 minutos gera um aviso só e a marca sai na volta', () => {
   const relogio = { t: 1.7e12 };

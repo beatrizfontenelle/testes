@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: ponte das extras
 // @namespace    biafontenelle.pokeidle
-// @version      1.17
+// @version      1.18
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @description  Ponte das contas extras do PokeIdle da Bia: Telegram, GitHub e sinal de vida. O histórico das versões fica no git.
@@ -18,7 +18,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.17';
+  const VERSAO = '1.18';
 
   const TOKEN_DO_ARQUIVO = 'COLE_AQUI_O_TOKEN', CHAT_DO_ARQUIVO = '1451127393';
   // 1.3: o token e o chat ficam guardados no Tampermonkey deste perfil. Se o arquivo vier sem eles (cópia do Projeto), usa os guardados; se vier com eles, guarda.
@@ -289,6 +289,23 @@
     } catch (e) {}
   }
   setTimeout(versaoConferir, 6 * 60e3); setInterval(versaoConferir, 15 * 60e3);
+  /* 1.18 (1/12, pedido dela para a viagem): se a página da conta extra está aberta mas o jogo não dá pulso há 6 minutos (aba travada, tela em branco, conexão do jogo que não voltou), confere se o site do jogo responde e, respondendo, recarrega a página. Não recarrega sem internet nem com o aviso de sessão tomada na tela. No máximo uma recarga a cada 15 minutos e 3 em 2 horas. O aviso a ela é o da principal ("NICK parou de dar sinal"), que sai aos 7 minutos. */
+  const cargaEm = Date.now();
+  function socorroDaAba() {
+    try {
+      const t = Date.now(), parada = t - Math.max(ultimoPulsoPagina, cargaEm);
+      if (parada < 6 * 60e3 || t - Number(GM_getValue('recarregouEm', 0)) < 15 * 60e3) return;
+      const st = document.querySelector('#sessao-tomada'); if (st && st.offsetParent !== null) return;
+      let so = GM_getValue('socorroAba', null); if (!so || t - so.t > 2 * 3600e3) so = { n: 0, t: 0 };
+      if (so.n >= 3 || typeof fetch !== 'function') return;
+      fetch(location.origin + '/?socorro=' + t, { method: 'HEAD', cache: 'no-store' }).then((r) => {
+        if (!r || !(r.status >= 200 && r.status < 400)) return;
+        GM_setValue('socorroAba', { n: so.n + 1, t: Date.now() }); GM_setValue('recarregouEm', Date.now());
+        location.reload();
+      }).catch(() => {});
+    } catch (e) {}
+  }
+  setInterval(socorroDaAba, 60e3);
   setInterval(lerQuadro, 15000); // reserva, para quando a página não manda pulso
   // 1.3: vigia de fora (opcional). Enquanto o jogo desta conta manda mensagem, um sinal de vida a cada 5 minutos para o link colado no menu.
   // Se o PC, a internet, o Chrome ou a aba pararem, o sinal para e o serviço avisa no Telegram.
@@ -319,5 +336,5 @@
     });
   }
   if (!CONFIGURADO) { erro = 'falta colar o token e o chat do Telegram (menu do Tampermonkey)'; console.warn('[ponte das extras] falta o token ou o chat do Telegram: use o menu do Tampermonkey'); situacao(); }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { lerQuadroTexto, versaoConferir };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { lerQuadroTexto, versaoConferir, socorroDaAba };
 })();

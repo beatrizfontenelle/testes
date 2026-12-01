@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.41
+// @version      1.42
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. (1.40, 30/11: limpeza de variáveis sem uso.) O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.41';
+  const VERSAO = '1.42';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -1641,9 +1641,16 @@
     }
     // Abre ou reabre as abas que faltam, só nos 3 min depois de um clique seu em Ligar ou +1.
     // Abrir aba sozinha, com você no jogo, puxaria o foco do jogo.
+    /* 1.42 (1/12, pedido dela para a viagem; em 30/11 uma aba de live ficou na tela de erro do Chrome depois de 6 minutos sem internet e só voltou com ela recarregando na mão): aba que já existia e está sem sinal há mais de 10 minutos é reaberta sozinha, fora desses 3 minutos, desde que a central esteja com internet (leu a versão publicada nos últimos 12 minutos) e no máximo 3 vezes em 6 horas por aba. */
     let abrindo = false;
+    const podeReabrirSozinha = (id, a) => {
+      if (!a || a.abrindo || agora() - a.t < 10 * MIN) return false;
+      const vr = ler('versao_repo', null); if (!vr || agora() - vr.t > 12 * MIN) return false;
+      const h = (ler('reabriu_' + id, []) || []).filter((t) => agora() - t < 6 * H);
+      return h.length < 3;
+    };
     async function abrirAbas(c0) {
-      if (abrindo || agora() > ler('pode_abrir_ate', 0)) return;
+      if (abrindo) return;
       abrindo = true;
       try {
         let algumaAbriu = false;
@@ -1656,7 +1663,10 @@
             const a = ler('aba_' + id, null);
             if (a && agora() - a.t < 4 * MIN) continue;
             if (agora() - ler('t_abriu_' + id, 0) < 5 * MIN) continue;
-            if (agora() > ler('pode_abrir_ate', 0) || !cfg().ativo) return;
+            if (!cfg().ativo) return;
+            const sozinha = agora() > ler('pode_abrir_ate', 0);
+            if (sozinha && !podeReabrirSozinha(id, a)) continue;
+            if (sozinha) { gravar('reabriu_' + id, (ler('reabriu_' + id, []) || []).filter((t) => agora() - t < 6 * H).concat([agora()])); logar('Aba ' + id + ' sem sinal há ' + Math.round((agora() - a.t) / MIN) + ' min: reabro sozinha'); }
             gravar('t_abriu_' + id, agora());
             const vivos = ler('vivos_' + p, {});
             const ocupados = new Set(abasDe(p).filter((x) => x && x.id !== id && agora() - x.t < 3 * MIN).map((x) => x.canal));

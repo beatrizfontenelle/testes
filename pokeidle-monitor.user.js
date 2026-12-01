@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.40.0
+// @version      2.41.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -5743,6 +5743,8 @@
   function naoVendeuA(pid, preco) { const nv = est('naoVendeu', {}) || {}; const o = nv[pid]; if (!o || preco < o.p || Date.now() - o.t > 7 * 864e5) nv[pid] = { p: preco, t: Date.now() }; else o.t = Date.now(); const ks = Object.keys(nv); if (ks.length > 300) delete nv[ks[0]]; salvar('naoVendeu', nv); } // 2.11.45
   function anunciarNaExtra(nick, b, opc, d, ap) {
     const quem = '📨 ' + nick + ': ';
+    /* 2.41.0 (1/12; prints dela de 30/11 18h58 e 21h03): um comando de anunciar gerava até quatro mensagens (preço, "pedi o anúncio" com a escada inteira, e a confirmação). Agora a única mensagem é a confirmação da própria extra ("NICK anunciou X por P. Custo C, lucro ~L."). O pedido e a escada ficam só no relatório; se o anúncio não entrar, o pedido é repetido e depois vira aviso (2.36.0). */
+    const anotarPedido = (texto) => { relatorio.push([Date.now(), nick, 'pedi o anúncio do ' + texto]); salvar('relatorio', relatorio); };
     const m = b.match(/^anunciar(?:\s+(#?\d+|[a-z][a-z .'-]*?))?(?:\s+(?:por\s+)?(\d+))?(?:\s+(\d+)\s*dias?)?\s*$/);
     if (!m) return enviar('Escreva assim: "' + ap + ' anunciar #código" (eu calculo o preço) ou "' + ap + ' anunciar #código 580".');
     const q = (m[1] || '').trim(), precoDado = m[2] ? Number(m[2]) : null, dias = Math.max(1, Math.min(30, m[3] ? Number(m[3]) : 3));
@@ -5751,7 +5753,7 @@
     if (!cands.length && pidQ && precoDado) { // pokemon que ainda não chegou no relatório: com o preço dado, a extra confere sozinha
       publicarComando(nick, { a: 'anunciar', pid: pidQ, p: precoDado, d: dias });
       novoPlanoExtra(nick, pidQ, null, precoDado);
-      return enviar(quem + 'pedi o anúncio do #' + pidQ + ' por ' + fmt(precoDado) + ' Gemas (você recebe ~' + fmt(liquido(precoDado)) + '). A confirmação chega em até 1 minuto.', true);
+      return anotarPedido('#' + pidQ + ' por ' + fmt(precoDado) + ' Gemas');
     }
     if (!cands.length) {
       if (!opc.repetido && (pidQ || q)) { // a ficha ainda não chegou: pede o relatório dela e tenta de novo em ~1 min
@@ -5768,10 +5770,11 @@
     if (precoDado) {
       publicarComando(nick, { a: 'anunciar', pid: p.id, p: precoDado, d: dias });
       novoPlanoExtra(nick, p.id, f, precoDado);
-      return enviar(quem + 'pedi o anúncio do ' + p.nome + ' Nv ' + p.level + ' (#' + p.id + ') por ' + fmt(precoDado) + ' Gemas (você recebe ~' + fmt(liquido(precoDado)) + '). A escada desce sozinha deste preço até a revenda esperada. A confirmação chega em até 1 minuto.', true);
+      return anotarPedido(p.nome + ' Nv ' + p.level + ' (#' + p.id + ') por ' + fmt(precoDado) + ' Gemas, preço dela');
     }
+    v3CaladoAte = Math.max(v3CaladoAte, Date.now() + 25e3);
     responderPreco(f, (r) => {
-      if (!r) return enviar('Sem preço seguro para o ' + p.nome + ' da ' + nick + '. Se quiser anunciar: "' + ap + ' anunciar #' + p.id + ' PREÇO".');
+      if (!r) return enviar('⚠️ Sem preço seguro para o ' + p.nome + ' da ' + nick + '. Se quiser anunciar: "' + ap + ' anunciar #' + p.id + ' PREÇO".');
       const pl = r.mediana ? montarPlano(f, { mediana: r.mediana, esperado: r.esperado, justo: r.justo, conf: r.conf, modelo: r.modelo, baixo: r.baixo, tabelado: r.tabelado, alto: r.alto, vendas: r.vendas, ingenua: r.ingenua }, p.id, custoExtra(p.id)) : null;
       let comeco = Math.round(pl ? comecoDe(pl, r.abertoMin) : Math.max(r.topo || 0, r.sugerido || 0));
       { const nv = (est('naoVendeu', {}) || {})[p.id]; // 2.11.45: já ficou anunciado sem vender: começa abaixo daquele preço
@@ -5780,10 +5783,10 @@
           if (pl) { const sa = Math.max(1, Math.round(nv.p * 0.85)); Object.assign(pl, { ancora: comeco, justo: Math.min(pl.justo, comeco), saida: Math.min(pl.saida, sa), piso: Math.min(pl.piso, sa), giro: false }); pl.passo = Math.max(1, Math.ceil((pl.justo - pl.saida) / VENDA_DEGRAUS)); }
           r.base = (r.base ? r.base + '; ' : '') + 'já ficou anunciado a ' + nv.p + ' sem vender';
         } }
-      if (!(comeco > 0)) return enviar('Sem preço seguro para o ' + p.nome + ' da ' + nick + '. Se quiser anunciar: "' + ap + ' anunciar #' + p.id + ' PREÇO".');
+      if (!(comeco > 0)) return enviar('⚠️ Sem preço seguro para o ' + p.nome + ' da ' + nick + '. Se quiser anunciar: "' + ap + ' anunciar #' + p.id + ' PREÇO".');
       publicarComando(nick, { a: 'anunciar', pid: p.id, p: comeco, d: dias });
       novoPlanoExtra(nick, p.id, f, comeco, pl);
-      enviar(quem + 'pedi o anúncio do ' + p.nome + ' Nv ' + p.level + ' (#' + p.id + '): ' + (pl ? escadaPlano(comeco, pl) : 'começar a ' + fmt(comeco) + ' (' + (r.base || 'estimativa') + '); sem vendas parecidas para a escada, a descida fica com você') + '. A confirmação chega em até 1 minuto.', true);
+      anotarPedido(p.nome + ' Nv ' + p.level + ' (#' + p.id + '): ' + (pl ? escadaPlano(comeco, pl) : 'começar a ' + fmt(comeco) + ' (' + (r.base || 'estimativa') + '); sem vendas parecidas para a escada, a descida fica com ela'));
     });
   }
   function pidDaExtra(d, q) { // "#123", "123", nome de anúncio aberto ou de pokemon da extra
@@ -5887,7 +5890,7 @@
       }
       /* 2.36.0 (30/11, Lucario Nv 838 da CoxinhaFria): o pedido de anunciar (o primeiro ou o de anúncio vencido) pode se perder no caminho; em 30/11 17h27 ele saiu com as extras sem ler os avisos, o plano foi apagado na leitura seguinte e o pokemon ficou parado na Coleção sem aviso. Agora o pedido é repetido até 3 vezes e, se nem assim o anúncio aparecer, ela é avisada uma vez, com o comando pronto. */
       if (voltou && x.pedido && x.pedido.criar && !x.fixo) {
-        if (agora - x.pedido.em < 10 * 60e3) continue;
+        if (agora - x.pedido.em < (Number(d.versao) >= 1.67 ? 3 : 10) * 60e3) continue; /* 2.41.0: com o estado rápido da extra (1.67) dá para saber em 3 minutos que o anúncio não entrou */
         if ((x.repetiuCriar || 0) < 3) {
           publicarComando(nick, { a: 'anunciar', pid: x.pid, p: x.pedido.p, d: 3 });
           Object.assign(x, { criado: agora, ultimaMudanca: agora, pedido: { p: x.pedido.p, em: agora, criar: true }, repetiuCriar: (x.repetiuCriar || 0) + 1 });
@@ -6099,6 +6102,25 @@
   function versaoTexto() { return 'Versão: rodando a ' + (versaoRodando() || '?') + '; publicada ' + (versaoEst.publicada ? versaoEst.publicada + ' (conferida há ' + Math.round((Date.now() - versaoEst.em) / 60e3) + ' min)' : 'ainda não conferida') + (versaoEst.erro ? '; último erro: ' + versaoEst.erro : '') + '.'; }
   function versaoEntrou() { const rodando = versaoRodando(), antes = String(est('versaoVista', '') || ''); if (!rodando || rodando === antes) return; salvar('versaoVista', rodando); if (antes) enviar('🔄 Monitor da principal atualizado: agora na ' + rodando + ' (era ' + antes + ').', true); }
   setTimeout(versaoEntrou, 60e3); setTimeout(versaoConferir, 5 * 60e3); setInterval(versaoConferir, 15 * 60e3);
+  /* 2.41.0 (1/12, pedido dela para a viagem: o que dá para resolver sozinho tem de se resolver): se a página está aberta mas o jogo não manda nada há 6 minutos (aba travada, tela em branco, conexão do jogo que não voltou), o monitor confere se o site do jogo responde e, respondendo, recarrega a página. Não recarrega sem internet (a recarga cairia na tela de erro do Chrome, onde nenhum script roda), nem com o aviso de sessão tomada na tela (ela está jogando em outro aparelho). No máximo uma recarga a cada 15 minutos e 3 em 2 horas; depois disso avisa uma vez que precisa dela. Quando a recarga resolve, avisa uma vez. */
+  const cargaEm = Date.now();
+  function socorroDaAba() {
+    try {
+      const t = Date.now(), parada = t - Math.max(ultimaEntradaEm, cargaEm);
+      if (parada < 6 * 60e3 || visivel($('#sessao-tomada')) || t - (Number(est('recarregouEm', 0)) || 0) < 15 * 60e3) return;
+      let so = est('socorroAba', null); if (!so || t - so.t > 2 * 3600e3) so = { n: 0, t: 0 };
+      if (so.n >= 3) { if (!so.avisou) { salvar('socorroAba', Object.assign(so, { avisou: true })); enviar('⚠️ A aba do jogo da principal não recebe nada do jogo há ' + Math.round(parada / 60e3) + ' min e 3 recargas não resolveram. Precisa de você (login ou sessão).'); } return; }
+      if (typeof fetch !== 'function') return;
+      fetch(location.origin + '/?socorro=' + t, { method: 'HEAD', cache: 'no-store' }).then((r) => {
+        if (!r || !(r.status >= 200 && r.status < 400)) return;
+        salvar('socorroAba', { n: so.n + 1, t: Date.now() }); salvar('recarregouEm', Date.now());
+        relatorio.push([Date.now(), 'monitor', 'jogo sem mandar nada há ' + Math.round(parada / 60e3) + ' min com o site respondendo: recarrego a página (' + (so.n + 1) + ' de 3)']); salvar('relatorio', relatorio);
+        location.reload();
+      }).catch(() => {});
+    } catch (e) { console.warn('[monitor] socorro da aba', e); }
+  }
+  setInterval(socorroDaAba, 60e3);
+  setTimeout(() => { try { const so = est('socorroAba', null); if (so && so.n > 0 && !so.contou && Date.now() - so.t < 5 * 60e3 && ultimaEntradaEm > cargaEm) { salvar('socorroAba', Object.assign(so, { contou: true })); enviar('🔄 A aba da principal tinha parado de receber o jogo. Recarreguei a página e voltou.', true); } } catch (e) {} }, 90e3);
   /* 2.20.0: conta extra que para sozinha (aba travada, fechada, sessão tomada) não tinha aviso: a ponte dela morre junto. 2.40.0 (1/12, ela: aviso em 5 a 10 minutos no máximo): com o estado de cada extra chegando a cada 2 minutos, a principal avisa quando o último estado de uma conta tem mais de EXTRA_MUDA_MIN (eram 45, pelo relatório de 15 minutos), uma vez, e avisa de novo quando ela volta. Só acusa se a própria principal está lendo o GitHub (leitura boa no último minuto) e está aberta há esse tempo. Extra ainda sem o arquivo de estado (versão antiga) segue pela regra dos 45 minutos. */
   const EXTRA_MUDA_MIN = 7, EXTRA_MUDA_ANTIGA_MIN = 45, vigiaExtrasDesde = Date.now();
   function vigiaExtras() {
@@ -7247,6 +7269,7 @@
   // conhecido (comprar, favoritar...) ou (b) sai até 5 s depois de um clique seu, com a resposta do servidor.
   // Serve para o Claude aprender pedidos novos: vão no arquivo do menu "Baixar arquivo para o Claude".
   const contagem = new Map();                // forma -> quantas vezes saiu nesta sessão (rotina sai o tempo todo)
+  let ultimaEntradaEm = 0;
   const entradas = [];                       // [quando, texto] das respostas pequenas do servidor (últimos 30 s)
   const formatos = est('formatos', {});      // forma do pedido -> { exemplo, resposta, vezes, primeira, anuncio, avisado }
   const mascarar = (t) => String(t).replace(/[A-Za-z0-9_\-.]{28,}/g, (x) => x.slice(0, 4) + '…');
@@ -7334,7 +7357,7 @@
     try { guardarTorneio(texto); } catch (e) {}
     try { anotarCaptura(texto); } catch (e) {}
     try { lerEstadoConta(texto); contarBatalha(texto); lerPvp(texto); lerCampo(texto); if (subida && texto.includes('"pkMud"')) conferirSubida(); } catch (e) {}
-    entradas.push([agora, texto]);
+    entradas.push([agora, texto]); ultimaEntradaEm = agora;
     while (entradas.length && (agora - entradas[0][0] > 30e3 || entradas.length > 600)) entradas.shift();
     const gm = texto.match(/"gold":(\d+)/);
     if (gm) ultimoGold = Number(gm[1]);
@@ -8654,5 +8677,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
