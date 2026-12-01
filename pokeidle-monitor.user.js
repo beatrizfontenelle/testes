@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.42.0
+// @version      2.43.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -981,6 +981,7 @@
   const liquido = (p) => Math.max(0, Math.floor(p) - taxaPokemon(p)); // 2.7: a conta exata do jogo (12 → 10, 55 → 47, 875 → 772)
   const liquidoItem = (p) => Math.max(0, Math.floor(p) - Math.min(Math.floor(p), Math.ceil(Math.floor(p) * 0.15)));
   const gemasTxt = (n) => (Math.abs(n) === 1 ? n + ' Gema' : fmt(n) + ' Gemas');
+  const lucroCurto = (x) => (x >= 0 ? 'lucro ~' : 'prejuízo ~') + fmt(Math.abs(Math.round(x))); /* o mesmo texto nas quatro contas */
   const lucroOuPrejuizo = (x) => (Math.round(x) === 0 ? 'sem lucro nem prejuízo' : x > 0 ? 'lucro de ~' + gemasTxt(Math.round(x)) : 'prejuízo de ~' + gemasTxt(Math.round(-x)));
   const fichaTxt = (f) => f.nome + (f.shiny ? ' shiny' : '') + ' Nv ' + (f.nvOriginal ? f.nvOriginal + ' (conta como Nv ' + f.level + ')' : fmt(f.level)) + ', P' + f.potencia + (f.quality ? ', Q ' + dec3(f.quality) : '') +
     (f.ivTotal ? ', IV ' + f.ivTotal : '') + (f.semNota ? '' : ', nota ' + dec3(f.nota));
@@ -4939,9 +4940,11 @@
     const pid = a.pokemonId || (a.ficha && a.ficha.id), extra = pid && textoAuto[pid];
     if (extra) delete textoAuto[pid];
     if (pid && a.expiraEm) { const oa = est('origemAuto', {}); if (oa[pid]) { oa[pid].expira = a.expiraEm; salvar('origemAuto', oa); } }
-    if (extra && extra.auto) { relatorio.push([Date.now(), nomeDoAnuncio(a), 'anunciado sozinho por ' + a.preco + '.' + extra.t]); salvar('relatorio', relatorio); return; } // 2.6: anúncio automático não manda mensagem
-    let clA = ''; try { const cP = pid && comprasPorPokemon[pid]; if (cP && a.moeda === 'orb' && !cP.familia) { const cG = cP.moeda === 'orb' ? cP.bruto : cP.bruto / COINS_POR_GEMA; clA = ' Custo ' + fmt(Math.round(cG)) + ', ' + lucroOuPrejuizo(liquido(a.preco) - cG) + '.'; } } catch (e) {}
-    enviar('✅ Principal anunciou ' + nomeDoAnuncio(a) + (pid ? ' (#' + pid + ')' : '') + ' por ' + fmt(a.preco) + (a.moeda === 'orb' ? ' Gemas' : ' Coins') + '.' + clA, !!(extra && extra.auto)); /* 2.14.22 (29/11, pedido dela): enxuta, sem a escada por extenso */
+    if (extra && extra.auto) { relatorio.push([Date.now(), nomeDoAnuncio(a), 'anunciado sozinho por ' + a.preco + '.' + extra.t]); salvar('relatorio', relatorio);
+      /* anúncio automático não manda mensagem; a exceção é o que venceu e voltou ao Mercado (1/12, pedido dela: dizer "reanunciou"), igual nas quatro contas */
+      if (pid && a.moeda === 'orb' && (est('origemAuto', {})[pid] || {}).venceu) enviar('🔁 Principal reanunciou ' + nomeDoAnuncio(a) + ' (#' + pid + ') por ' + fmt(a.preco) + ' Gemas: o anúncio anterior venceu.' + custoEnxuto(pid, a.preco), true);
+      return; }
+    enviar('✅ Principal anunciou ' + nomeDoAnuncio(a) + (pid ? ' (#' + pid + ')' : '') + ' por ' + fmt(a.preco) + (a.moeda === 'orb' ? ' Gemas' : ' Coins') + '.' + (a.moeda === 'orb' ? custoEnxuto(pid, a.preco) : ''), false);
   }
   let cancelando = null;
   function conferirCancelado() {
@@ -5129,7 +5132,7 @@
       const p = contaCache && contaCache.todos && contaCache.todos.get(pid), o = pid && origemDe(pid, p ? p.caughtBy : undefined);
       if (!o) return '';
       if (o.tipo === 'captura' || o.tipo === 'ovo') return ' Captura desta conta, sem custo.';
-      return o.custo > 0 ? ' Custo ' + fmt(Math.round(o.custo)) + (preco ? ', lucro ~' + fmt(Math.round(liquido(preco) - o.custo)) : '') + '.' : '';
+      return o.custo > 0 ? ' Custo ' + fmt(Math.round(o.custo)) + (preco ? ', ' + lucroCurto(liquido(preco) - o.custo) : '') + '.' : '';
     } catch (e) { return ''; }
   }
   function custoCurto(pid, preco) { // 2.11.48 (pedido dela): quanto custou (e o lucro naquele preço) ou se foi captura
@@ -5373,7 +5376,7 @@
       const gemas = l.moeda === 'orb', v = (x) => (gemas ? fmt(x) + ' Gemas' : fmtCoins(x) + ' Coins');
       const paraFam = ehFamilia(l.comprador || l.compradorNick || l.para) ? nomeFamilia(l.comprador || l.compradorNick || l.para) : null; // 2.11.37
       let txt = paraFam ? '👪 Transferência da família: ' + (l.descricao || 'item') + ' foi para a ' + paraFam + ' por ' + v(l.bruto) + ' (a principal recebe ' + v(l.valor) + '). Não conta como venda nem lucro.'
-        : '💰 Principal vendeu ' + (l.descricao || 'item') + ' por ' + v(l.bruto) + '.'; /* 2.14.22: enxuta */
+        : '💰 Principal vendeu ' + (l.pokemonId && l.ficha && l.ficha.level ? nomeAnuncio(l) + ' (#' + l.pokemonId + ')' : l.descricao || 'item') + ' por ' + v(l.bruto) + '.'; /* 2.43.0: o mesmo molde das extras */
       if (paraFam) anotarFamilia({ id: l.id, em: l.em || Date.now(), sentido: 'recebeu', nick: paraFam, desc: String(l.descricao || 'item'), gemas: Math.round((gemas ? l.valor : l.valor / COINS_POR_GEMA) * 100) / 100, moeda: l.moeda, bruto: l.bruto });
       if (l.pokemonId) try { negociacaoVendida(l); } catch (e) { console.warn('[monitor] negociação', e); }
       if (l.pokemonId) {
@@ -5381,9 +5384,8 @@
         const emG = (x, m) => (m === 'orb' ? x : x / COINS_POR_GEMA);
         if (paraFam) { /* 2.11.37: transferência da família, sem conta de lucro */ }
         else if (c && c.familia) txt += ' Origem: veio da ' + c.familia + ' por ' + (c.moeda === 'orb' ? gemasTxt(c.bruto) : fmtCoins(c.bruto) + ' Coins') + ' (transferência da família).';
-        else if (c && c.moeda === l.moeda && l.moeda === 'orb') txt += ' Custo ' + gemasTxt(c.bruto) + ', ' + lucroOuPrejuizo(l.valor - c.bruto) + '.';
-        else if (c) txt += ' Custo ' + (c.moeda === 'orb' ? gemasTxt(c.bruto) : fmtCoins(c.bruto) + ' Coins') + ', ' + lucroOuPrejuizo(emG(l.valor, l.moeda) - emG(c.bruto, c.moeda)) + '.';
-        else if (capt) txt += ' Captura sua, sem custo.';
+        else if (c) txt += ' Custo ' + (c.moeda === 'orb' ? fmt(Math.round(c.bruto)) : fmtCoins(c.bruto) + ' Coins (~' + fmt(Math.round(emG(c.bruto, c.moeda))) + ' Gemas)') + ', ' + lucroCurto(emG(l.valor, l.moeda) - emG(c.bruto, c.moeda)) + '.';
+        else if (capt) txt += ' Captura desta conta, sem custo.';
         else txt += '';
         const pvpUso = (est('comprasPvp', {}) || {})[l.pokemonId];
         const plv = planos[l.pokemonId], degrau = !plv || !plv.mediana || l.moeda !== 'orb' ? null : l.bruto >= plv.ancora && plv.ancora > (plv.justo || plv.mediana) ? 'começo' : l.bruto >= (plv.justo || plv.mediana) ? 'justo' : l.bruto > plv.piso ? 'descida' : l.bruto === plv.piso ? 'saída' : 'abaixo da saída';
@@ -8523,7 +8525,7 @@
         if (est('ultimoShiny', '') !== chave) {
           salvar('ultimoShiny', chave);
           ultimoShinyAnuncio = agora;
-          if (Date.now() - shinyAvisadoEm > 600e3) avisar('🏆✨ Você capturou um SHINY ' + (s.anuncioPoke || '') + '! Fica na Coleção: shiny eu nunca anuncio.');
+          if (Date.now() - shinyAvisadoEm > 600e3) avisar('✨✨ Principal capturou um SHINY: ' + (s.anuncioPoke || 'pokemon') + '.'); /* o mesmo molde das extras */
         }
       }
     }

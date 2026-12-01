@@ -240,7 +240,7 @@ caso('1/12 06h26, print dela: com o chat da Twitch recolhido a seta se chama só
   igual(L.botaoQueAbreOChat([{ alvo: 'right-column__toggle-collapse-btn', nome: 'Collapse Chat' }, { alvo: 'side-nav-arrow', nome: 'Expand Side Nav' }]), null, 'com o chat aberto não clica em nada');
 });
 
-caso('1/12 09h55, Vortek77: o anúncio do Larvitar venceu e ele foi reanunciado a 284; a conta não pode avisar "vendeu por 299"', () => {
+caso('1/12 09h55, Vortek77: o anúncio do Larvitar venceu e ele foi reanunciado a 284; a conta não pode avisar "vendeu por 299". Venda só com o histórico de vendas da conta (ideia dela, 11h16)', () => {
   const { X, avisos } = extra(1626), agora = Date.now();
   X.M.sumidos = [{ pid: 232902037, nome: 'Larvitar Nv 51 (P4, Q 1,8, nota 3,624)', preco: 299, moeda: 'orb', em: agora - 12 * 60e3, venceu: true }];
   X.S.pk = new Map(); X.S.pkEm = agora;
@@ -248,10 +248,28 @@ caso('1/12 09h55, Vortek77: o anúncio do Larvitar venceu e ele foi reanunciado 
   X.conferirSumidos();
   igual(avisos.filter((a) => /vendeu/.test(a.texto || a)).length, 0, 'avisos de venda com o pokemon anunciado de novo');
   igual(X.M.sumidos.length, 0, 'pendências depois de conferir');
-  X.M.sumidos = [{ pid: 232902037, nome: 'Larvitar Nv 51 (P4, Q 1,8, nota 3,624)', preco: 284, moeda: 'orb', em: agora - 12 * 60e3, venceu: false }];
+  X.M.sumidos = [{ pid: 232902037, nome: 'Larvitar Nv 51 (P4, Q 1,8, nota 3,624)', preco: 299, moeda: 'orb', em: agora - 12 * 60e3, venceu: false }];
   X.S.meus = []; X.S.meusEm = agora - 60e3;
   X.conferirSumidos();
-  igual(avisos.filter((a) => /vendeu Larvitar Nv 51.*por 284 Gemas/.test(a.texto || a)).length, 1, 'aviso de venda quando ele saiu do anúncio e da conta');
+  igual(avisos.filter((a) => /vendeu/.test(a.texto || a)).length, 0, 'aviso de venda só porque o pokemon saiu da conta (antes de olhar o histórico de vendas)');
+  X.vendasDaConta([{ id: 1, pokemonId: 999, bruto: 50, moeda: 'orb', em: agora }]);
+  igual(avisos.filter((a) => /vendeu/.test(a.texto || a)).length, 0, 'aviso de venda com o histórico sem esse pokemon');
+  X.vendasDaConta([{ id: 2, pokemonId: 232902037, bruto: 284, moeda: 'orb', em: agora - 60e3 }]);
+  igual(avisos.filter((a) => /vendeu Larvitar Nv 51.*por 284 Gemas/.test(a.texto || a)).length, 1, 'aviso de venda confirmado pelo histórico da conta, com o preço real');
+  igual(X.M.sumidos.length, 0, 'pendências depois da venda confirmada');
+});
+
+caso('1/12 11h14, pedido dela: anúncio que venceu e voltou ao Mercado diz "reanunciou", e venda, anúncio e custo saem no mesmo molde na principal e nas extras', () => {
+  const fs = require('fs'), mon = fs.readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8'), ext = fs.readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
+  for (const [nome, txt] of [['monitor', mon], ['extra', ext]]) {
+    contem(txt, " reanunciou ", nome + ': mensagem de reanúncio');
+    contem(txt, "Gemas: o anúncio anterior venceu.", nome + ': motivo do reanúncio');
+    contem(txt, "' Captura desta conta, sem custo.'", nome + ': texto de captura');
+    contem(txt, "capturou um SHINY: ", nome + ': captura de shiny');
+  }
+  igual(/Captura sua, sem custo|Você capturou um SHINY|lucro de ~' \+ gemasTxt\(Math\.round\(liquido\(a\.preco\)/.test(mon), false, 'textos antigos da principal ainda no código');
+  const { T } = principal(1443);
+  igual(T.nomeAnuncio({ ficha: { nome: 'Tyranitar', level: 2025, potencia: 3, quality: 1.5, nota: 3.9 } }) + ' (#7)', 'Tyranitar Nv 2025 (P3, Q 1,5, nota 3,9) (#7)', 'nome do pokemon na venda da principal, igual ao das extras');
 });
 
 /* ---------- estoque de item para uso dela (token do boss de 20/11; fragmento de chave de 1/12) ---------- */

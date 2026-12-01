@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.68
+// @version      1.69
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.68';
+  const VERSAO = '1.69';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -249,6 +249,7 @@
     if (!primeiraMsg) primeiraMsg = agora();
     try { receber2(txt); } catch (e) {}
     try { if (txt.startsWith('{"t":"market"') && txt.slice(0, 60).indexOf('"aba":"meus"') >= 0) meusAnuncios(txt); } catch (e) {}
+    try { if (txt.startsWith('{"t":"market"') && txt.slice(0, 60).indexOf('"aba":"historico"') >= 0 && !ehPrincipal()) vendasDaConta(JSON.parse(txt).linhas || []); } catch (e) {}
     try { const t = agora(); if (S.pronto && !pediuNaCarga) { pediuNaCarga = true; pedirMeusEm = t + 15000; } if (pedirMeusEm && t >= pedirMeusEm && !ehPrincipal()) { pedirMeusEm = 0; mandar({ t: 'market.meus' }); } } catch (e) {}
     try { if (pendentes.length) passoSorteio(); } catch (e) {}
     try { if (cmdResposta && agora() < cmdResposta.ate && txt.length < 800 && txt.indexOf('"k":"aviso"') >= 0) { const m = txt.match(/"msg":"([^"]{1,160})"/); if (m && cmdResposta.msgs.length < 4) cmdResposta.msgs.push(m[1]); } } catch (e) {} // 1.20
@@ -812,6 +813,7 @@
     if (!Array.isArray(M.sumidos)) M.sumidos = [];
     if (M.sumidos.some((x) => x.pid === pid)) return;
     if (M.vendidosJa && M.vendidosJa[pid]) return; // 1.25: essa venda já foi avisada na hora
+    if (Number(l.expiraEm) > 0 && agora() >= Number(l.expiraEm) - 10 * 60e3) { if (!M.venceuEm || typeof M.venceuEm !== 'object') M.venceuEm = {}; M.venceuEm[pid] = agora(); const kv = Object.keys(M.venceuEm); if (kv.length > 60) delete M.venceuEm[kv[0]]; }
     M.sumidos.push({ pid, nome: l.ficha ? fichaTxt(l.ficha) : 'pokemon', preco: Number(l.preco) || 0, moeda: l.moeda, em: agora(), venceu: !!(Number(l.expiraEm) > 0 && agora() >= Number(l.expiraEm) - 10 * 60e3) /* 1.53: só anúncio que VENCEU volta sozinho; o que ela cancelou à mão não */ }); salvar();
   }
   // 1.25 (V3): o jogo avisa a venda na hora ({k:"marketVendido", descricao, valor, bruto, moeda}). O aviso sai já; o anúncio que casa com ela não é avisado de novo.
@@ -842,7 +844,28 @@
           if (x.venceu && x.moeda !== 'gold' && x.preco >= 1 && !(S.meus || []).some((l) => pidDe(l) === x.pid) && t - (M.reanuncio[x.pid] || 0) > 6 * 3600e3 && S.gold - 3 * 100000 >= RESERVA_OURO) {
             M.reanuncio[x.pid] = t; const ks = Object.keys(M.reanuncio); if (ks.length > 100) delete M.reanuncio[ks[0]];
             if (mandar({ t: 'market.criar', tipo: 'pokemon', pokemonId: x.pid, casaId: null, bicicletaId: null, qtd: 1, preco: Math.round(x.preco), moeda: 'orb', dias: 3 })) registrar('reanunciei ' + x.nome + ' por ' + x.preco + ' Gemas (o anúncio tinha vencido)'); } } catch (eR) { /* nada */ } }
-      else avisar('💰 ' + S.nick + ' vendeu ' + x.nome + ' (#' + x.pid + ') por ' + fmt(x.preco) + (x.moeda === 'gold' ? ' Coins.' : ' Gemas.') + (x.moeda === 'gold' ? '' : origemExtra(x.pid, x.preco)));
+      else { /* 1/12 11h16, ideia dela: quem diz se vendeu é o histórico de vendas da própria conta, não a ausência do pokemon */
+        x.semHist = x.semHist || 0;
+        if (t - x.em > 60 * 60e3) { registrar('anúncio de ' + x.nome + ' saiu e em 1 h o histórico de vendas não confirmou: não aviso venda'); continue; }
+        if (x.semHist >= 3) { registrar('anúncio de ' + x.nome + ' saiu, ele não está na conta e não aparece no histórico de vendas: não aviso venda'); continue; }
+        resta.push(x);
+        if (t - pediuVendasEm > 30e3 && mandar({ t: 'market.historico', pagina: 0, seq: Math.floor(t / 1000) % 100000 })) pediuVendasEm = t;
+      }
+    }
+    M.sumidos = resta; salvar();
+  }
+  let pediuVendasEm = 0;
+  function vendasDaConta(linhas) {
+    if (!Array.isArray(M.sumidos) || !M.sumidos.length) return;
+    const resta = [];
+    for (const x of M.sumidos) {
+      const l = linhas.find((v) => v && Number(v.pokemonId) === Number(x.pid) && (!v.em || v.em >= x.em - 3 * 864e5));
+      if (!l) { if (S.pk && !S.pk.has(x.pid) && pediuVendasEm > x.em) x.semHist = (x.semHist || 0) + 1; resta.push(x); continue; }
+      if (M.vendidosJa && M.vendidosJa[x.pid]) continue;
+      if (!M.vendidosJa) M.vendidosJa = {}; M.vendidosJa[x.pid] = agora();
+      const gemas = l.moeda !== 'gold', bruto = Number(l.bruto) || x.preco;
+      avisar('💰 ' + S.nick + ' vendeu ' + x.nome + ' (#' + x.pid + ') por ' + fmt(bruto) + (gemas ? ' Gemas.' : ' Coins.') + (gemas ? origemExtra(x.pid, bruto) : ''));
+      registrar('venda confirmada no histórico da conta: ' + x.nome + ' por ' + bruto);
     }
     M.sumidos = resta; salvar();
   }
@@ -922,7 +945,8 @@
       if (l) { const pc = pendDe(fichaTxt(p));
         if (pc) { M.pendCompras = M.pendCompras.filter((y) => y !== pc); salvar(); const rc = liquidoPk(l.preco);
           const cg = typeof pc.custoG === 'number' ? pc.custoG : pc.preco; fim('anunciado a ' + l.preco, '🎉 ' + nome + ' comprou ' + nomeCompra(p) + ' (#' + pid + ') por ' + (pc.txt || fmt(pc.preco) + ' Gemas') + sortTxt(pc) + ' e já anunciou por ' + fmt(l.preco) + ' Gemas (' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ').'); }
-        else fim('anunciado a ' + l.preco, '✅ ' + nome + ' anunciou ' + fichaTxt(p) + ' (#' + pid + ') por ' + fmt(l.preco) + ' Gemas.' + origemExtra(pid, l.preco) + (s.nota ? ' ' + String(s.nota).slice(0, 700) : ''));
+        else { const voltou = M.venceuEm && agora() - (M.venceuEm[pid] || 0) < 24 * 3600e3; if (voltou) { delete M.venceuEm[pid]; salvar(); } /* 1/12, pedido dela: anúncio que venceu e voltou diz "reanunciou" */
+          fim('anunciado a ' + l.preco, (voltou ? '🔁 ' + nome + ' reanunciou ' : '✅ ' + nome + ' anunciou ') + fichaTxt(p) + ' (#' + pid + ') por ' + fmt(l.preco) + (voltou ? ' Gemas: o anúncio anterior venceu.' : ' Gemas.') + origemExtra(pid, l.preco) + (s.nota ? ' ' + String(s.nota).slice(0, 700) : '')); }
         setTimeout(subirRelatorio, 1500); }
       else fim('o anúncio não apareceu' + textoJogo(), '⚠️ ' + nome + ': pedi o anúncio de ' + fichaTxt(p) + ' por ' + fmt(preco) + ' Gemas, mas ele não apareceu nos anúncios da conta' + textoJogo() + '.');
     }), 3500);
@@ -1062,7 +1086,7 @@
   function origemExtra(pid, preco) {
     try {
       const c = (M.custos || {})[pid], p = S.pk && S.pk.get(Number(pid));
-      if (c) return ' Custo ' + (c.coins > 0 ? fmt(c.coins) + ' Coins (~' + fmt(c.v) + ' Gemas)' : fmt(c.v) + (c.moeda === 'orb' ? '' : ' Coins')) + (preco && c.moeda === 'orb' ? ', lucro ~' + fmt(Math.round(liquidoPk(preco) - c.v)) : '') + '.'; /* 1.57: enxuta */
+      if (c) return ' Custo ' + (c.coins > 0 ? fmt(c.coins) + ' Coins (~' + fmt(c.v) + ' Gemas)' : fmt(c.v) + (c.moeda === 'orb' ? '' : ' Coins')) + (preco && c.moeda === 'orb' ? (liquidoPk(preco) >= c.v ? ', lucro ~' : ', prejuízo ~') + fmt(Math.abs(Math.round(liquidoPk(preco) - c.v))) : '') + '.'; /* o mesmo texto nas quatro contas */
       if (minhaCapturaExtra(p)) return ' Captura desta conta, sem custo.';
     } catch (e) { /* nada */ }
     return '';
@@ -1303,5 +1327,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta });
 })();
