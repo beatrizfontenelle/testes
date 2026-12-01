@@ -332,6 +332,19 @@ caso('1/12 16h18, print dela: ajuste do Coach ("coach vaga", "coach bate"...) re
   igual(i > 0 && j > i, true, 'a resposta curta dos ajustes vem antes do texto completo e encerra o comando');
 });
 
+caso('1/12 16h50, pedido dela (limpar o que é regra antiga de PvP): a vigia antiga do PvP, o registro "candidato ao PvP", a regra aposentada com o orçamento de 750 e as três sementes de uma vez só não existem mais no monitor', () => {
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  for (const resto of ['pvpRegra', 'textoPvpMes', 'PVPM_ORCAMENTO', 'PVPJ_', 'PVPV_', 'vigiaPvp', 'textoVigia', 'vigiaVendeu', 'anotarCandidatoPvp', 'ganhoMinReforco', 'vigiaSemente21121', 'coachSemente21414', 'v3GarchTroca1', 'aposentada']) {
+    igual(fonte.indexOf(resto), -1, 'resto de regra antiga de PvP no monitor (' + resto + ')');
+  }
+  contem(fonte, "return comandoVigiar('vigiar');", 'o comando "vigia" mostra a vigia manual, a única que existe');
+});
+
+caso('1/12 16h50: numa instalação limpa (o Lenovo, se perder os dados do Tampermonkey) o Coach nasce desligado e sem lista de espécies', () => {
+  const { T } = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), {});
+  igual(T.est('coachAlvo', null), null, 'nenhuma configuração do Coach é criada sozinha');
+});
+
 caso('1/12 15h26, decisão dela: anúncio vencido de extra volta ao Mercado só pelo caminho da principal (um degrau abaixo); a conta não recoloca sozinha e avisa se ele ficar parado (caso do Gengar Nv 508 da Vortek77)', () => {
   const { X, avisos, pedidos } = extra(1701), agora = Date.now();
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');

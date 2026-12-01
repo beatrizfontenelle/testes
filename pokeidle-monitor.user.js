@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.49.0
+// @version      2.50.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -673,7 +673,6 @@
         vendasMarcaIds.add(l.id); if (vendasMarca.length > 4000) vendasMarca = vendasMarca.slice(-4000); salvar('vendasMarca', vendasMarca); }
       return;
     }
-    try { if (!vendasIds.has(l.id)) vigiaVendeu(l.pokemonId, l.bruto, l.em || Date.now()); } catch (e) {}
     const transf = nomesParecidos(l.vendedor || l.vendedorNick || l.de, l.comprador || l.compradorNick || l.para) ? 1 : 0;
     if (vendasIds.has(l.id)) { // já guardada (antes da 2.3.5 sem os nomes): só completa a marca
       const velho = vendas.find((v) => v[0] === l.id);
@@ -1418,7 +1417,7 @@
     if (/^\/?(pvp tipos?|tipos? (do )?pvp|tipos? prioritarios?)$/.test(b)) return enviar(textoTiposPvp()); // 2.11.11
     if (/^\/?pvp tipos? auto(matico)?$/.test(b)) { salvar('pvpTiposManual', null); return enviar('✅ Tipos do PvP de volta ao automático.\n\n' + textoTiposPvp()); }
     { const mt2 = b.match(/^\/?pvp tipos? (\+|-|mais|menos|tirar|tira|sem|com|adicionar|adiciona|priorizar) ?([a-z]+)(?: (?:na |no |em )?(frente|corpo|atras|tras|longe|distancia))?$/); if (mt2) return mudarTiposPvp(/^(\+|mais|com|adicion|prioriz)/.test(mt2[1]) ? '+' : '-', mt2[2], mt2[3]); }
-    if (/^\/?(vigia|vigias|vigiando|vigia do pvp|vigia pvp)$/.test(b)) return enviar(textoVigia());
+    if (/^\/?(vigia|vigias|vigiando|vigia do pvp|vigia pvp)$/.test(b)) return comandoVigiar('vigiar');
     { const me = String(b || '').match(/^\/?estoque teto(?: (\d{2}))?$/); // 2.12.51
       if (me) { if (me[1]) salvar('estoqueTetoPct', Number(me[1]) / 100); const e = folgaEstoque(); return enviar('📦 Teto do estoque de revenda da principal: ' + Math.round(estoqueTetoPct() * 100) + '% do total (livres + parado). Hoje: ' + fmt(Math.round(e.parado)) + ' paradas de ' + fmt(Math.round(e.teto)) + ' permitidas; cabem mais ' + fmt(Math.max(0, Math.round(e.folga))) + '. Mudar: "estoque teto 50".', true); } }
     if (/^\/?bola ligar$/.test(b)) { salvar('v3BolaDeixar', false); return enviar(v3BolaLigar('pedido seu') ? '🎯 Pedi ao jogo: "Lançar sem Parar" ligado na principal (e "Lançar até Capturar" desligado).' : '🎯 Não tenho a configuração do Auto desta sessão para religar daqui. Ligue "Lançar sem Parar" no painel de Automações.', true); }
@@ -1680,8 +1679,6 @@
   const lucroMinimo = (custo) => Math.max(LUCRO_MIN_FIXO, Math.ceil(LUCRO_MIN_CUSTO * custo));
   const pessimistaMinimo = (custo) => Math.ceil(lucroMinimo(custo) / 2);
   const REV_FOLGA_VENDAS = 9, REV_FOLGA_LUCRO = 30, REV_FOLGA_PES = 5; // 2.11.32 (aprovado por ela em 18/11 17h): base boa e lucro esperado bom aceitam sobra de 5 no pessimista
-  const PVPJ_PECHINCHA = 0.6, PVPJ_PECHINCHA_GANHO = 0.10; // 2.11.32 (aprovado por ela em 18/11 17h): reforço a até 60% do valor (5+ vendas) pede 10% de ganho no mesmo papel
-  function ganhoMinReforco(mt, cand, custo, justoP, vendasP) { const g = ganhoMinCompra(mt, cand); return justoP && vendasP >= PVPJ_VENDAS_MIN && custo <= PVPJ_PECHINCHA * justoP && g <= PVP_GANHO_MESMO_PAPEL ? Math.min(g, PVPJ_PECHINCHA_GANHO) : g; }
   const classeCompra = (vezes, conf) => ((conf || 0) >= CLASSE_CONF_MIN && vezes >= ABSURDA_VEZES ? 'absurda' : (conf || 0) >= CLASSE_CONF_MIN && vezes >= BOA_VEZES ? 'boa' : 'comum');
   const TETO_CLASSE = { absurda: 1, boa: 0.5, comum: 0.25 };
   // Absurda de verdade pede também base forte: 7+ vendas parecidas e nenhuma delas pelo preço do anúncio ou menos. Senão cai para "boa" (e respeita o teto de estoque).
@@ -1723,7 +1720,6 @@
   function classificar(r) {
     const f = r.ficha;
     const custo = emGemas(r), ref = basePrecoModelo(f) || compsFaixa(f, null), min = lucroMinimo(custo); // 2.11.37: com o modelo novo
-    try { anotarCandidatoPvp(r, f, custo, ref); } catch (e) {}
     try { olharAlvoCoach(r, f, custo, ref); } catch (e) { console.warn('[monitor] coach', e); }
     const pvp = ALVOS_PVP.includes(f.nome) && f.level >= PVP_NIVEL_MIN && f.quality >= PVP_QUALIDADE_MIN && r.moeda === 'orb' && custo <= orcamentoPvp(f).teto;
     if (ref && liquido(ref.esperado) - custo >= 0.8 * min && liquido(ref.pessimista) - custo >= 0) return { faixa: 'conferir', ref, pvp, porque: 'pelas vendas guardadas, custa ' + pctTxt(Math.round(custo / ref.mediana * 100)) + ' da mediana' };
@@ -1732,42 +1728,13 @@
     if (pvp) return { faixa: 'conferir', porque: 'candidato ao time de PvP', ref, pvp };
     return null;
   }
-  // 2.9.7: SÓ REGISTRO, não compra nada. Anota no relatório os anúncios em Gemas que subiriam a força do time em 10% ou mais e cabem em 40% do saldo livre,
-  // com o preço e o valor pelas vendas parecidas. Serve para testar, com dados reais, a regra de comprar reforço de PvP a preço justo (pedido dela em 16/11) antes de ligar.
-  const vistosPvp = new Set();
-  const PVPJ_VENDAS_MIN = 5, PVPJ_ACIMA = 1.15, PVPJ_SEM_VENDAS_GANHO = 0.25, PVPJ_SEM_VENDAS_TETO = 150, PVPJ_TETO = 300; // 2.11.17: sem limite por dia; cada reforço até 300 Gemas (ela, em 16/11: até metade do prêmio do top 2.000 num pokemon)
-  // 2.11.47 (decidido por ela em 20/11, pelo prêmio do PvP Mensal): orçamento LÍQUIDO do mês para reforço = o que paga menos o que o pokemon que sai
-  // do time rende vendido (revenda esperada, depois da taxa). Até 750 Gemas no mês e até 400 num reforço só (para não pôr tudo num pokemon).
-  const PVPM_ORCAMENTO = 750, PVPM_POR_COMPRA = 400;
   // 2.11.57 (jogo 1.459.5, 20/11): o mês do PvP vai até o último sábado do mês, 23:59 de Brasília (novembro: 28/11). Vale o que vier antes: isso ou o fimEm do servidor.
   function fimMesPvp(mes) {
     const m = /^(\d{4})-(\d{2})$/.exec(String(mes || '')); if (!m) return Infinity;
     const y = Number(m[1]), mo = Number(m[2]), ult = new Date(Date.UTC(y, mo, 0)), dia = ult.getUTCDate() - ((ult.getUTCDay() + 1) % 7);
     return Date.UTC(y, mo - 1, dia, 26, 59, 59, 999); // 23:59:59 em Brasília (UTC-3)
   }
-  function pvpRegra() {
-    return { ativa: false, segura: true, motivo: 'regra antiga aposentada na 2.12.35; o reforço do PvP é só o da V3 ("reforco")' };
-  }
-  const mesPvp = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7);
-  function pvpMes() { const m = est('pvpMes', null); return m && m.mes === mesPvp() ? m : { mes: mesPvp(), compras: [] }; }
-  const pvpMesGasto = () => pvpMes().compras.reduce((t, x) => t + Math.max(0, (x[2] || 0) - (x[3] || 0)), 0);
   function valorDeSaida(p) { try { if (!p) return 0; const b = basePrecoModelo(fichaDaConta(p)); return b ? Math.round(liquido(b.esperado > 0 ? b.esperado : 0.85 * b.mediana)) : 0; } catch (e) { return 0; } }
-  function textoPvpMes() { const m = pvpMes(), rg = pvpRegra(); return 'Reforço do PvP (' + (rg.ativa ? 'ligado até ' + new Date(rg.fim).toLocaleString('pt-BR').slice(0, 17) + '; ' + rg.motivo : 'parado: ' + rg.motivo) + '). Orçamento de ' + m.mes + ': ' + fmt(pvpMesGasto()) + ' de ' + PVPM_ORCAMENTO + ' Gemas a mais no time (o que paga menos o que o que sai rende vendido)' + (m.compras.length ? ' (' + m.compras.map((x) => x[1] + ' por ' + fmt(x[2]) + (x[4] ? ', sai ' + x[4] + ' que rende ~' + fmt(x[3]) : '')).join('; ') + ')' : '') + '; até ' + PVPM_POR_COMPRA + ' num reforço só.'; }
-  // 2.11.21 (aprovado por ela em 18/11 08:44): vigia do PvP.
-  // Acima de 150 Gemas com poucas vendas parecidas (2 a 4): compra se sobe 30%+ e custa até 115% do valor estimado; mais caro que isso fica na vigia até o preço cair.
-  const PVPV_GANHO = 0.30, PVPV_VENDAS_MIN = 2, PVPV_HORAS = 72, PVPV_MAX = 12;
-  const limiteVigia = (justoP) => (justoP > 0 ? Math.floor(Math.min(PVPJ_ACIMA * justoP, PVPJ_TETO) + 1e-6) : 0);
-  const vigiaPvp = () => est('vigiaPvp', {}) || {};
-  function vigiar(r, f, custo, justoP, vendasP, ganho, gmin) {
-    const pid = r.pokemonId || (f && f.id), lim = limiteVigia(justoP); if (!pid || !(lim > 0) || custo <= lim) return false;
-    const V = vigiaPvp(), t = Date.now(), novo = !V[pid];
-    V[pid] = { id: r.id || 0, nome: f.nome, level: f.level, limite: lim, preco: custo, justoP: Math.round(justoP), vendasP, ganho: Math.round(ganho * 1000) / 1000, gmin, em: novo ? t : V[pid].em, vistoEm: t };
-    const ks = Object.keys(V).sort((x, y) => (V[x].vistoEm || V[x].em) - (V[y].vistoEm || V[y].em)); while (ks.length > PVPV_MAX) delete V[ks.shift()];
-    salvar('vigiaPvp', V); return novo;
-  }
-  function vigiaLimpar() { const V = vigiaPvp(), t = Date.now(); let m = false; for (const k of Object.keys(V)) if (t - (V[k].vistoEm || V[k].em) > PVPV_HORAS * 3600e3) { delete V[k]; m = true; } if (m) salvar('vigiaPvp', V); return V; }
-  function vigiaVendeu(pid, bruto, quando) { const V = vigiaPvp(), v = pid && V[pid]; if (!v || !(quando > v.em)) return; // venda antiga que só agora chegou na tabela não tira da vigia
-    delete V[pid]; salvar('vigiaPvp', V); relatorio.push([Date.now(), 'vigia', 'saiu da vigia do PvP: ' + v.nome + ' Nv ' + v.level + ' foi vendido' + (bruto ? ' a ' + dec(bruto) : '') + ' (eu comprava até ' + dec(v.limite) + ')']); salvar('relatorio', relatorio); }
   // 2.12.76 (25/11, pedido dela: "tem algum comando que dê pra deixar marcado esse anúncio e se cair pra baixo de tanto ele pode comprar?")
   // "vigiar tyranitar 1689 ate 950": quando um anúncio em Gemas dessa espécie e desse nível aparecer por até esse preço, o bot dá o lance (só a principal, sem as extras).
   // "vigiar" mostra a lista; "vigiar tirar tyranitar 1689" tira. Vale por 7 dias. Sai da lista quando o lance é dado.
@@ -1816,24 +1783,6 @@
     }
     enviar('Escreva assim: "vigiar tyranitar 1689 ate 950" ou "vigiar #código ate 950". "vigiar" mostra a lista e "vigiar tirar tyranitar 1689" tira.', true);
   }
-  // chamado para todo anúncio que o jogo manda, mesmo os já vistos: é aqui que a queda de preço é percebida (mesmo anúncio com preço novo, ou o mesmo pokemon anunciado de novo)
-  function olharVigia(r) {
-    try { olharVigiaManual(r); } catch (e) { console.warn('[monitor] vigia manual', e); }
-    if (!r || r.moeda !== 'orb' || !r.ficha) return;
-    const pid = r.pokemonId || r.ficha.id, V = vigiaPvp(), v = pid && V[pid]; if (!v) return;
-    const custo = emGemas(r), t = Date.now(), mudou = v.preco !== custo || (r.id && v.id !== r.id);
-    if (mudou) { registrar(r, 'vigia do PvP: preço foi de ' + dec(v.preco) + ' para ' + dec(custo) + ' (compro até ' + dec(v.limite) + ')'); v.preco = custo; v.id = r.id || v.id; }
-    if (mudou || t - (v.vistoEm || 0) > 10 * 60e3) { v.vistoEm = t; v.level = r.ficha.level || v.level; salvar('vigiaPvp', V); }
-    if (custo > v.limite || v.chegou) return;
-    v.chegou = t; salvar('vigiaPvp', V); registrar(r, 'vigia do PvP: o preço chegou ao limite (' + dec(custo) + ' de até ' + dec(v.limite) + '); esta vigia só registra, a compra de reforço é pelo Coach e pela V3');
-  }
-  function textoVigia() {
-    const V = vigiaLimpar(), ks = Object.keys(V).sort((x, y) => V[x].preco / V[x].limite - V[y].preco / V[y].limite);
-    if (!ks.length) return '👀 Vigia do PvP: nada na lista agora.\n' + textoPvpMes();
-    return '👀 Vigia do PvP (só registra; a compra de reforço é pelo Coach e pela V3):\n' + ks.map((k) => { const v = V[k]; return '• ' + v.nome + ' Nv ' + v.level + ': está a ' + fmt(v.preco) + ', limite ' + fmt(v.limite) + ' (+' + dec(Math.round(v.ganho * 1000) / 10) + '% no time)'; }).join('\n');
-  }
-  // o Magnezone Nv 1247 que ela mandou vigiar em 18/11 (visto às 07:38 a 275; vale ~220 por 3 vendas; +37,9% no lugar do Blastoise)
-  try { if (!est('vigiaSemente21121', 0)) { salvar('vigiaSemente21121', Date.now()); const V = vigiaPvp(); if (!V[56587065]) { V[56587065] = { id: 0, nome: 'Magnezone', level: 1247, limite: 253, preco: 275, justoP: 220, vendasP: 3, ganho: 0.379, gmin: PVPV_GANHO, em: Date.now(), vistoEm: Date.now() }; salvar('vigiaPvp', V); } } } catch (e) {}
   /* ---------- 2.14.14 (28/11, pedido dela): vigia de reforço do Coach do PvP ----------
      Ela escolhe à mão as opções (espécie e força mínima da ficha, saídas do laboratório); o bot fica olhando o Mercado e compra UMA vez, sem perguntar,
      quando aparece uma delas no valor justo. Acima do justo só 5%; uma ficha bem mais forte que a mínima ganha folga extra (metade do quanto ela passa da mínima, até 20 pontos).
@@ -1874,9 +1823,10 @@
     if (!(fa >= g.aguenta) || (g.bate > 0 && !(fb >= g.bate))) return null;
     return { sai, fa, fb, g };
   }
+  const COACH_VENDAS_MIN = 5; /* vendas parecidas a partir das quais o valor justo do Coach vale pelas vendas */
   function coachValor(r, f, ref) { /* valor de revenda de um candidato a reforço: um número só, usado no teto do Coach, no aviso e no scout */
     /* 2.18.2 (29/11 17h10, pedido dela: o valor de revenda justo, o mesmo em toda mensagem): fora de shiny, o valor é o do preço único (justo do bot: parecidas com o modelo; sem parecidas, o modelo), não mais a mediana sozinha. */
-    let justo = ref && ref.mediana > 0 && ((ref.vendas || 0) >= PVPJ_VENDAS_MIN || ref.sintetico) ? (!ref.tabelado && ref.justo > 0 ? ref.justo : ref.mediana) : 0;
+    let justo = ref && ref.mediana > 0 && ((ref.vendas || 0) >= COACH_VENDAS_MIN || ref.sintetico) ? (!ref.tabelado && ref.justo > 0 ? ref.justo : ref.mediana) : 0;
     /* 2.18.1 (29/11 17h08, reclamação dela: o aviso do Abomasnow shiny Nv 1826 a 1.950 dizia "Bot ~3.350" pela mediana das parecidas, e a trilha de shiny do mesmo bot dava IA 2.800, pessimista 2.000 e modelo 3.124).
        Em shiny, o Coach passa a usar o mesmo valor da trilha de shiny caro: o menor entre a IA com dossiê e o modelo de shiny; sem a leitura da IA, o menor entre o modelo de shiny e a mediana. E o aviso mostra o pessimista e as vendas parecidas. */
     let valTxt = '';
@@ -2037,32 +1987,6 @@
     scout = { teto, pag: pag0, ate: pag0 + SCOUT_PAGINAS, n: 0, paginas: 0, total: 0, menor: 0, ids: new Set(), achados: [], fora: [], pagIds: null, sai: sx.nome, pedidoEm: 0, recebida: false, tentou: -1, fim: 0 };
     if (!quieto) enviar('🔎 Scout: procurando no Mercado quem aguenta ' + coachVez(g.aguenta) + ' o ' + sx.nome + (g.bate > 0 ? ' e bate ' + coachVez(g.bate) : '') + ', até ' + fmt(teto) + ' Gemas' + (continua ? ' (continuando)' : '') + '. Leva até ' + Math.round(SCOUT_PAGINAS * SCOUT_MS / 60000) + ' min; mando uma mensagem só no fim.', true);
     scoutPedir(); return true;
-  }
-  try { if (!est('coachSemente21414', 0)) { salvar('coachSemente21414', Date.now()); if (!est('coachAlvo', null)) salvar('coachAlvo', { ativa: true, acima: 0.05, alvos: { rhyperior: 9, metagross: 9, slaking: 9, druddigon: 8.3 } }); } } catch (e) { console.warn('[monitor] coach semente', e); }
-  function anotarCandidatoPvp(r, f, custo, ref) {
-    if (!r || r.moeda !== 'orb' || !f || f.shiny || vistosPvp.has(r.id) || !(custo >= 20)) return;
-    // 2.11.10: com o time travado ele também compra; depois pergunta antes de trocar (destino). Sem limite de nível no PvP.
-    const c = contaCache;
-    if (!c || !c.todos || (est('timePvp', []) || []).length < 5) return;
-    if (custo > PVPM_ORCAMENTO + 1500) return; // 2.11.47: o teto agora é o orçamento líquido do mês (abaixo)
-    const cand = Object.assign({}, f, { id: r.pokemonId || f.id });
-    const mt = melhorTroca(c, cand);
-    if (!(mt.sai && mt.ganho >= 0.08)) return; // abaixo de 8% nem anota o candidato
-    vistosPvp.add(r.id); if (vistosPvp.size > 5000) vistosPvp.clear();
-    // 2.10.0 (aprovado por ela em 16/11, 15h): compra o reforço quando está no preço justo ou abaixo
-    const justoP = ref && ref.mediana, vendasP = (ref && ref.vendas) || 0, gm = ganhoMinReforco(mt, cand, custo, justoP, vendasP), pri = prioridadeDe(cand);
-    const comModelo = !!(ref && ref.sintetico && ref.mediana > 0); // 2.11.47: sem vendas parecidas, o modelo de preço dá o valor justo
-    const valorSai = valorDeSaida(mt.sai), liq = Math.max(0, Math.round(custo - valorSai)); // 2.11.47: custo líquido do reforço
-    const comBase = (!!justoP && vendasP >= PVPJ_VENDAS_MIN) || comModelo, semBaseOk = !comBase && mt.ganho >= PVPJ_SEM_VENDAS_GANHO && custo <= PVPJ_SEM_VENDAS_TETO; // 2.11.13
-    const poucaBase = !comBase && !semBaseOk && !!justoP && vendasP >= PVPV_VENDAS_MIN && mt.ganho >= Math.max(PVPV_GANHO, gm), poucaOk = poucaBase && custo <= limiteVigia(justoP); // 2.11.21
-    const falta = !comBase && !semBaseOk && !poucaOk ? (poucaBase ? 'poucas vendas parecidas (' + vendasP + '): só compro até ' + dec(limiteVigia(justoP)) + ' (115% de ~' + dec(Math.round(justoP)) + '); fica na vigia' : mt.ganho >= PVPJ_SEM_VENDAS_GANHO ? 'poucas vendas parecidas (' + vendasP + ') e custa mais de ' + PVPJ_SEM_VENDAS_TETO : 'faltam vendas parecidas (' + vendasP + ' de ' + PVPJ_VENDAS_MIN + '; sem elas, só compro se subir ' + Math.round(PVPJ_SEM_VENDAS_GANHO * 100) + '% ou mais)') :
-      comBase && custo > PVPJ_ACIMA * justoP ? 'custa mais que 115% do valor justo (~' + dec(Math.round(justoP)) + ')' : mt.ganho < gm ? 'sobe menos de ' + Math.round(gm * 100) + '% (' + mt.troca + ')' :
-      pvpRegra().motivo;
-    const quem = ' no lugar do ' + mt.sai.nome + ' Nv ' + mt.sai.level + ' (' + mt.troca + '; time fica ' + formaTxt(mt.forma) + (pri ? '; tipo prioritário: ' + tipoPt(pri) : '') + ')';
-    // 2.11.21: barrado só pelo preço (poucas vendas e acima do limite, ou vendas suficientes e acima de 115% do justo): fica na vigia
-    try { if ((poucaBase && !poucaOk) || (comBase && custo > PVPJ_ACIMA * justoP && mt.ganho >= gm)) vigiar(r, cand, custo, justoP, vendasP, mt.ganho, poucaBase ? PVPV_GANHO : 0); } catch (e) {}
-    registrar(r, 'candidato ao PvP (não comprei: ' + falta + '): subiria a força do time em ' + dec(Math.round(mt.ganho * 1000) / 10) + '%' + quem +
-      (ref && ref.mediana ? '; ' + (comModelo ? 'pelo modelo de preço' : 'pelas vendas parecidas') + ' vale ~' + dec(Math.round(ref.mediana)) + ' (custa ' + pctTxt(Math.round(custo / ref.mediana * 100)) + ' disso, ' + (ref.vendas || 0) + ' vendas)' : '; sem vendas parecidas') + '; líquido ~' + liq + ' (o que sai rende ~' + valorSai + ')');
   }
   const conferindo = new Set();
   // 2.7.8 (o Tyranitar #59014660 de 14/11: o bot disse ~149, e esse mesmo pokemon tinha vendido a 50 no mesmo nível 6 dias antes):
@@ -2523,7 +2447,6 @@
           '7. Item para revenda: item barato pelo lucro por unidade.',
           '8. Estoque de item para uso dela (só em Gemas): ' + textoEstoques() + '.',
           'Fora do bot: a extensão Rotom Sniper tem regras próprias, que este script não vê.'); } catch (e) { P.push('', '## Regras de compra ativas', 'não consegui montar: ' + String(e && e.message || e)); }
-      try { P.push('', '## Vigia do PvP (2.11.21; por pokemon: anúncio, nome, nível, limite, último preço visto, valor estimado, vendas parecidas, ganho, ganho mínimo, entrou, visto por último)', textoPvpMes(), JSON.stringify(vigiaLimpar())); } catch (e) { P.push('(vigia falhou: ' + e.message + ')'); }
       P.push('', '## Estoque, vagas e planos (2.8)');
       try { P.push('Estoque: ' + JSON.stringify(folgaEstoque()), 'Vagas: ' + JSON.stringify((() => { const v = vagas(); return { livres: v.livres, fraco: v.fraco ? { id: v.fraco.r.pokemonId, lucro: v.fraco.lucro } : null }; })()), 'Planos: ' + JSON.stringify(planos)); } catch (e) { P.push('(falhou: ' + e.message + ')'); }
       { const pb = est('preyBruto', null), pp = est('preyPedidos', {}); // 2.11.58
@@ -6476,13 +6399,6 @@
     return { r, pid, cand, custo, poder, porMil, mt, P, L, porPp, limPp, acao, falta };
   }
   let v3VarrerAte = 0;
-  setTimeout(() => { try { // 2.12.48: uma vez só, o Garchomp Nv 1902 comprado em 23/11 entra no time no lugar do Weavile
-    if (est('v3GarchTroca1', 0)) return; salvar('v3GarchTroca1', Date.now());
-    lerConta((c) => { try {
-      const t2 = est('timePvp', []) || [], p = c && c.todos.get(13728784), sx = c && t2.map((id) => c.todos.get(id)).find((x) => x && x.nome === 'Weavile');
-      if (p && sx && !t2.includes(p.id)) trocarPvp(p, sx, c, 'compra', null, null, true);
-    } catch (e) {} });
-  } catch (e) {} }, 90e3);
   function v3OlharReforco(r) {
     const a = v3Reforco(r); if (!a) return;
     const vistosR = est('v3ReforcoVisto', {}) || {}, chave = a.pid + ':' + a.custo, t = Date.now();
@@ -7282,7 +7198,7 @@
         if (!vistosMarca.has(r.id)) { vistosMarca.add(r.id); if (vistosMarca.size > 3000) vistosMarca.clear(); registrar(r, 'marca Desmoralizado (veio do Leilão dos Banidos, 10% menos dano para sempre): fora de toda compra automática até haver vendas de marcados para medir o desconto'); }
         continue;
       }
-      try { olharVigia(r); } catch (e) { console.warn('[monitor] vigia', e); }
+      try { olharVigiaManual(r); } catch (e) { console.warn('[monitor] vigia', e); }
       try { simShinyOlhar(r); } catch (e) { console.warn('[monitor] simulação de shiny', e); }
       try { v3OlharReforco(r); } catch (e) { console.warn('[monitor] v3 reforço', e); }
       try { scoutOlhar(r); } catch (e) { console.warn('[monitor] scout', e); }
