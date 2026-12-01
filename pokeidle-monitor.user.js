@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.46.0
+// @version      2.47.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -3346,7 +3346,13 @@
       let p = c && c.todos.get(id), daFicha = false;
       if (!p && rel && rel.fichaCompra && c) { p = rel.fichaCompra; daFicha = true; }
       if (!p) { if ((tentativa || 0) < 8) setTimeout(() => destino(id, origem, info, (tentativa || 0) + 1, rel), rel && rel.junto && !rel.feito && (tentativa || 0) < 5 ? 6e3 : 2 * 60e3); return; } /* 2.12.60: compra recém-feita tenta de novo em 6 s; 2.12.71: cinco vezes */
-      if (p.shiny || ehLendario(p.nome)) return relatarMsg(rel, ((rel && rel.aval) || '') + 'Fica na Coleção: shiny e lendário eu não anuncio sozinho.');
+      if (p.shiny || ehLendario(p.nome)) {
+        /* 1/12 15h15, pedido dela (Charmander shiny de 1.115): shiny comprado chega numa mensagem só, com o que vale e a oferta de anúncio, igual às extras. O valor é a avaliação que justificou a compra. */
+        const av = p.shiny && origem === 'compra' ? simLista().filter((x) => x.pid === p.id && x.ia > 0 && Date.now() - x.t < 6 * 3600e3).pop() : null;
+        if (av) return relatarMsg(rel, 'Vale ~' + fmt(av.ia) + (av.pes > 0 && av.pes < av.ia ? ' (pessimista ~' + fmt(av.pes) + ')' : '') + '. Posso anunciar a ' + fmt(av.ia) + '? Você recebe ~' + fmt(Math.round(liquido(av.ia))) + '. Para outro preço: "anunciar #' + p.id + ' PREÇO".',
+          () => tgComando('anunciar #' + p.id + ' ' + av.ia, {}));
+        return relatarMsg(rel, ((rel && rel.aval) || '') + 'Fica na Coleção: shiny e lendário eu não anuncio sozinho.');
+      }
       const time = est('timePvp', []) || [];
       if (!time.includes(p.id)) {
         const cabe = time.length < 5, mt = p.poder ? melhorTroca(c, p) : null; // 2.11.10: pelo papel, sem limite de nível
@@ -6271,7 +6277,7 @@
       const doShinyCaro = /^shiny caro/.test(String(L.via || '')); /* 2.12.93 */
       if (L.paraPvp && !doShinyCaro && L.r.moeda === 'orb') salvar('gastoPvp', gastoPvp() + L.r.preco);
       if (doShinyCaro) { try { const sc = est('simCompras', []) || []; sc.push([Date.now(), L.r.preco, L.r.id]); while (sc.length > 60) sc.shift(); salvar('simCompras', sc);
-        enviar('🎯 Levei o shiny caro: ' + linha(L.r) + '. Não anunciei. Diga o preço quando quiser vender (a estimativa está na mensagem do lance).', true); } catch (e) {} }
+        } catch (e) {} } /* a mensagem da compra, com o valor e a oferta de anúncio, sai de destino(): uma por evento */
       { const cl = est('comprasLog', []), cn = L.conta || {}; cl.push({ em: Date.now(), nome: linha(L.r), custoG: emGemas(L.r), pvp: !!L.paraPvp, item: L.r.tipo === 'item',
           pid: L.r.pokemonId || (L.r.ficha && L.r.ficha.id) || 0, via: L.via, saidaPrev: cn.saida > 0 && isFinite(cn.saida) ? Math.round(cn.saida * 10) / 10 : null, // 2.7.6: para medir depois
           medPrev: cn.b && cn.b.mediana ? Math.round(cn.b.mediana * 10) / 10 : null, base: cn.b ? cn.b.vendas : null, participantes: L.total || null,

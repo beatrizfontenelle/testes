@@ -307,6 +307,13 @@ caso('1/12 11h56, print dela: seis comandos de coach e scout colados numa mensag
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de coach, scout e chave');
 });
 
+caso('1/12 15h14, Charmander shiny de 1.115 Gemas: shiny comprado pela principal avisa uma vez só, com o valor e a oferta de anúncio', () => {
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  igual(/Levei o shiny caro/.test(fonte), false, 'a segunda mensagem ("Levei o shiny caro... Diga o preço") ainda existe');
+  contem(fonte, "'. Posso anunciar a ' + fmt(av.ia) + '? Você recebe ~'", 'oferta de anúncio na mensagem de compra do shiny, como nas extras');
+  contem(fonte, "() => tgComando('anunciar #' + p.id + ' ' + av.ia, {})", 'o botão manda o comando de anunciar pelo valor que justificou a compra');
+});
+
 /* ---------- estoque de item para uso dela (token do boss de 20/11; fragmento de chave de 1/12) ---------- */
 caso('1/12 06h45, decisão dela: o teto do fragmento de chave anda com o Mercado (um desconto sobre o menor entre a média e os anúncios mais baratos); o do token do boss continua fixo em 4', () => {
   const { T } = principal(1156), chave = { desconto: 0.1 };
