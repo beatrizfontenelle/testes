@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.38.0
+// @version      2.39.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -2485,7 +2485,7 @@
       try { const gR = Number(ler().gemas) || 0, pc = (x) => Math.round(100 * x) + '%';
         P.push('', '## Regras de compra ativas (2.29.0; toda porta por onde o bot gasta sozinho, com o teto de cada uma; regra nova só entra se aparecer aqui)',
           'Trava única: fora da trilha de shiny caro, da vigia manual e do Coach, nenhuma compra em Gemas passa de ' + pc(TETO_UNICO) + ' das Gemas livres (hoje ' + fmt(Math.round(TETO_UNICO * gR)) + ').',
-          '1. Shiny em Gemas, regra única (qualquer preço; com estimativa abaixo de ' + fmt(SIM_BARATO) + ' só compra sozinho até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' dela; modelo de shiny e IA com dossiê; confiança não baixa; IA e modelo a no máximo 1,6 vez um do outro; sem parecido mais barato na vitrine): até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa usa ' + pc(SIM_AUTO_SALDO_FORTE) + ' do saldo, ou 100% se o pessimista paga ' + SIM_TUDO_MULT + ' vezes; até ' + pc(SIM_AUTO_FRACAO) + ' usa ' + pc(SIM_AUTO_SALDO) + ', ou 100% se o pessimista paga ' + SIM_TUDO_MULT_40 + ' vez; de ' + pc(SIM_AUTO_FRACAO) + ' a ' + pc(SIM_FAIXA_50) + ' só com o pessimista pagando ' + SIM_TUDO_MULT_40 + ' vez, com ' + pc(SIM_AUTO_SALDO) + '. Aprovado por ela em 28, 29 e 30/11. Compra automática: ' + (est('simAuto', true) !== false ? 'ligada' : 'desligada') + '.',
+          '1. Shiny em Gemas, regra única (qualquer preço; com estimativa abaixo de ' + fmt(SIM_BARATO) + ' só compra sozinho até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' dela; modelo de shiny e IA com dossiê; confiança não baixa; IA e modelo a no máximo 1,6 vez um do outro, exigência que não vale para preço de até ' + pc(SIM_ERRO_FRACAO) + ' da menor estimativa (erro de anúncio); sem parecido mais barato na vitrine): até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa usa ' + pc(SIM_AUTO_SALDO_FORTE) + ' do saldo, ou 100% se o pessimista paga ' + SIM_TUDO_MULT + ' vezes; até ' + pc(SIM_AUTO_FRACAO) + ' usa ' + pc(SIM_AUTO_SALDO) + ', ou 100% se o pessimista paga ' + SIM_TUDO_MULT_40 + ' vez; de ' + pc(SIM_AUTO_FRACAO) + ' a ' + pc(SIM_FAIXA_50) + ' só com o pessimista pagando ' + SIM_TUDO_MULT_40 + ' vez, com ' + pc(SIM_AUTO_SALDO) + '. Aprovado por ela em 28, 29 e 30/11. Compra automática: ' + (est('simAuto', true) !== false ? 'ligada' : 'desligada') + '.',
           '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior; classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.',
           '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + COINS_REVENDA_MIN + ' Gemas ou mais, ou sem avaliação nenhuma.',
           '4. Reforço do PvP automático (V3): ' + (v3Cfg().reforco ? (v3Cfg().auto ? 'ligado, compra sozinho' : 'ligado, só pergunta') : 'desligado') + '; até ' + pc(v3Cfg().porCompra) + ' do patrimônio por compra e nunca mais que ' + pc(TETO_UNICO) + ' das Gemas livres. Pede a compra por caminho próprio, fora da função central de lance.',
@@ -6524,6 +6524,15 @@
   /* 2.12.97 (26/11 06:09, ela aprovou): limites pelo saldo de 25% e 50% para 50% e 70%, e o do dia de 50% para 70%. O Numel shiny a 999 (31% da estimativa) ficou de fora em 25/11 por passar dos 25% das Gemas livres. O limite de 40% do preço não mudou. */
   const SIM_AUTO_FRACAO = 0.4, SIM_AUTO_FRACAO_FORTE = 0.25, SIM_AUTO_SALDO = 0.5, SIM_AUTO_SALDO_FORTE = 0.7, SIM_AUTO_DIA = 0.7;
   const SIM_TUDO_MULT = 3; /* 2.14.17 (28/11 13h41, pedido dela: "é all-in"): caso forte a até 25% da estimativa em que até o pessimista da IA, já sem a taxa, paga 3 vezes o preço pode usar 100% das Gemas livres da principal, sem o limite por dia. De 25 a 28/11 seriam 6 dos 10 casos fortes; o único que muda de alcance é o Mega Gengar a 3.209 (pessimista 16.000). */
+  /* Caso forte da trilha de shiny, num lugar só. O preço tem de estar na faixa (até 40% da menor estimativa, ou até 50% quando o pessimista, sem a taxa, paga 1,5 vez o preço; porcentagem arredondada desde a 2.14.9, pelo Larvitar shiny a 1.000 de 27/11, que dava 40,05%), o pessimista sem a taxa tem de pagar o preço, e a IA e o modelo têm de concordar entre si (até 1,6 vez).
+     2.39.0 (1/12 05h49, ok dela depois da conta nas 600 avaliações desde 25/11): a exigência de concordância não vale quando o preço é até 10% da menor das três estimativas (IA, modelo e pessimista). Era ela que barrava erro de digitação: Leafeon shiny a 15 Gemas em 29/11 (pessimista 4.800) e Kabutops shiny a 8 Gemas em 30/11 (pessimista 4.500). Os três outros barrados por ela no período (dois Sceptile e um Staravia, a 34% a 39% do pessimista) continuam barrados. */
+  const SIM_ERRO_FRACAO = 0.1;
+  function shinyForte(compraria, preco, ia, modelo, pes) {
+    const ref = Math.min(ia, modelo), pct = Math.round(100 * preco / ref);
+    const naFaixa = pct <= 40 || (pct <= Math.round(100 * SIM_FAIXA_50) && liquido(pes) >= SIM_TUDO_MULT_40 * preco);
+    const concordam = Math.max(ia, modelo) <= 1.6 * ref, erroDeAnuncio = preco <= SIM_ERRO_FRACAO * Math.min(ia, modelo, pes);
+    return !!compraria && naFaixa && (concordam || erroDeAnuncio) && liquido(pes) >= preco;
+  }
   const SIM_FAIXA_50 = 0.5, SIM_TUDO_MULT_40 = 1.5; /* 2.16.0 (29/11 16h20, ela aprovou depois do estudo 17): caso forte a até 40% da estimativa em que o pessimista da IA, já sem a taxa, paga 1,5 vez o preço também pode usar 100% das Gemas livres. Nos 56 shiny válidos do teste cego: comprando a 36% da estimativa, 1 prejuízo em 54 (pior: 18% do custo); a 40%, 2 em 43 (pior: 26%); lucro típico de 1,2 a 1,5 vez o custo. Era a faixa em que a pergunta com botão não chegava a tempo (Pupitar shiny a 3.000 em 29/11, vendido em 2 minutos). */
   const SIM_BARATO = 1500; /* 2.32.0 (30/11 16h16, decisão dela: "pode colocar o corte em 1.500, de 25%"): com estimativa abaixo de 1.500 a função só compra sozinha até 25% dela. Base: 171 shiny avaliados de 25 a 30/11 que venderam depois; abaixo de 1.500 há só 20 casos, e a 25% nenhum deu prejuízo. */
   const simDegrau = (fr, pesLiq, preco, ref) => (ref > 0 && ref < SIM_BARATO && fr > SIM_AUTO_FRACAO_FORTE ? 0 : fr <= SIM_AUTO_FRACAO_FORTE && pesLiq >= SIM_TUDO_MULT * preco ? 1 : (!SIM_TRANSICAO_META && fr <= SIM_AUTO_FRACAO && pesLiq >= SIM_TUDO_MULT_40 * preco) ? 1 : fr <= SIM_AUTO_FRACAO_FORTE ? SIM_AUTO_SALDO_FORTE : (!SIM_TRANSICAO_META && fr <= SIM_AUTO_FRACAO) ? SIM_AUTO_SALDO : (!SIM_TRANSICAO_META && fr <= SIM_FAIXA_50 + 0.005 && pesLiq >= SIM_TUDO_MULT_40 * preco) ? SIM_AUTO_SALDO : 0);
@@ -6685,7 +6694,7 @@
         /* 2.12.82 (25/11, pedido dela: "eu preciso que seja uma compra realmente boa" e "poder escolher ainda na simulação"): além de registrar, PERGUNTA com botão quando o caso é forte nos cinco pontos:
            preço até 40% do menor entre a IA e o modelo (no teste: 1 prejuízo em 70 e lucro médio de 164%); IA e modelo a no máximo 1,6 vez um do outro; mesmo no pessimista da IA a revenda, já com a taxa, paga a compra;
            confiança não baixa; cabe no teto dela ("simulacao teto 1500") e no saldo. Só compra se ela apertar o botão. */
-        reg.forte = compraria && (Math.round(100 * it.preco / ref) <= 40 || (Math.round(100 * it.preco / ref) <= Math.round(100 * SIM_FAIXA_50) && liquido(reg.pes) >= SIM_TUDO_MULT_40 * it.preco)) /* 2.14.9: porcentagem arredondada; em 27/11 um Larvitar shiny a 1.000 ficou fora por dar 40,05% (vendeu a 1.000; parecidos a 3.200 a 5.500) */ && Math.max(ia, it.m.valor) <= 1.6 * Math.min(ia, it.m.valor) && liquido(reg.pes) >= it.preco;
+        reg.forte = shinyForte(compraria, it.preco, ia, it.m.valor, reg.pes);
         if (!compraria) return fim();
         let feito = false; const fechar = () => { if (feito) return; feito = true; fim(); };
         setTimeout(fechar, 9000);
@@ -8624,5 +8633,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

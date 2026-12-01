@@ -164,6 +164,19 @@ caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato ex
   igual(aviso('comprou C', [[{ text: 'x', callback_data: 'ok:123' }]]).reply_markup, undefined, 'botão de outro tipo');
 });
 
+/* ---------- shiny com erro de digitação no preço (29/11 Leafeon a 15, 30/11 Kabutops a 8) ---------- */
+caso('1/12, decisão dela: shiny a até 10% da menor estimativa é caso forte mesmo com a IA e o modelo discordando; acima disso a discordância continua barrando', () => {
+  const { T } = principal(1165);
+  igual(T.shinyForte(true, 8, 6000, 12132, 4500), true, 'Kabutops shiny a 8 Gemas (30/11 22h54)');
+  igual(T.shinyForte(true, 15, 7000, 15737, 4800), true, 'Leafeon shiny a 15 Gemas (29/11 11h43)');
+  igual(T.shinyForte(true, 1090, 4800, 2233, 2800), false, 'Sceptile shiny a 1.090 (28/11), 39% do pessimista');
+  igual(T.shinyForte(true, 820, 3600, 2067, 2400), false, 'Staravia shiny a 820 (29/11), 34% do pessimista');
+  igual(T.shinyForte(true, 80, 3800, 4527, 2700), true, 'Numel shiny a 80 (30/11 23h56), já era caso forte');
+  igual(T.shinyForte(true, 2000, 6500, 9265, 4800), true, 'Rhyperior shiny a 2.000 (1/12 00h07), já era caso forte');
+  igual(T.shinyForte(false, 8, 6000, 12132, 4500), false, 'sem o "compraria" da IA não é caso forte');
+  igual(T.shinyForte(true, 451, 6000, 12132, 4500), false, 'logo acima de 10% do pessimista, com discordância');
+});
+
 /* ---------- mensagens iguais nas quatro contas (1/12 05h47: "as extras mostram uma coisa e a principal outra") ---------- */
 caso('1/12, nome do pokemon nas mensagens: mesmo molde na principal e nas extras, e shiny aparece escrito', () => {
   const { T } = principal(857), { X } = extra(1500);
