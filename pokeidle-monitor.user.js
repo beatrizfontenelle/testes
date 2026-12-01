@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.37.0
+// @version      2.38.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -3565,7 +3565,7 @@
         comeco = Math.max(Math.round(comeco), pisoMin); piso = Math.max(Math.round(piso), pisoMin);
         if (opc.venceu) comeco = Math.max(piso, Math.min(comeco, Math.round(piso * 1.3)));
         if (pisoVenceu && piso < Math.round(pl.mediana)) { const pb = est('pisoBaixo', {}); pb[p.id] = piso; salvar('pisoBaixo', pb); }
-        const t = rel && rel.junto && !rel.feito && !opc.venceu ? 'e já anunciei por ' + fmt(comeco) + ' Gemas (recebe ~' + fmt(Math.round(liquido(comeco))) + (custo ? ', lucro ~' + fmt(Math.round(liquido(comeco) - custo)) + ' neste preço' : '') + '). Desce até ' + fmt(piso) + ' se não vender.' : 'Revenda: ' + (opc.venceu ? 'o anúncio venceu, anunciei de novo a ' : 'anunciado a ') + fmt(comeco) + ', desce até ' + fmt(piso) + ' se não vender.' + resultadoTxt(comeco, piso, custo) +
+        const t = rel && rel.junto && !rel.feito && !opc.venceu ? 'e já anunciou por ' + fmt(comeco) + ' Gemas (' + (custo ? (liquido(comeco) >= custo ? 'lucro ~' + fmt(Math.round(liquido(comeco) - custo)) : 'prejuízo ~' + fmt(Math.round(custo - liquido(comeco)))) : 'recebe ~' + fmt(Math.round(liquido(comeco)))) + ').' : 'Revenda: ' + (opc.venceu ? 'o anúncio venceu, anunciei de novo a ' : 'anunciado a ') + fmt(comeco) + ', desce até ' + fmt(piso) + ' se não vender.' + resultadoTxt(comeco, piso, custo) +
           (pl && pl.sintetico ? ' Preço pelo modelo novo (sem vendas parecidas).' : pl && pl.vendas < 5 ? ' Base fraca: só ' + pl.vendas + ' vendas parecidas.' : !pl ? ' Sem vendas parecidas: preço pela IA.' : ''); // 2.7.7: curto (o porquê fica no relatório)
         relatorio.push([Date.now(), nome, 'anunciado a ' + comeco + ', piso ' + piso + (pl ? ' (mediana ' + Math.round(pl.mediana) + ', revenda esperada ' + Math.round(pl.esperado || 0) + ', ' + pl.vendas + ' vendas)' : '') + (info ? '; ' + info : '') + (motivo ? '; ' + motivo : '')]); salvar('relatorio', relatorio);
         const oa = est('origemAuto', {}); oa[p.id] = { origem, em: Date.now(), venceu: opc.venceu || 0 }; salvar('origemAuto', oa);
@@ -3611,7 +3611,8 @@
     const bots = est('compradosPeloBot', {}); bots[pid] = Date.now(); salvar('compradosPeloBot', bots); medidaCache = null;
     if (!comprasPorPokemon[pid]) { comprasPorPokemon[pid] = { bruto: r.preco, moeda: r.moeda, em: Date.now() }; salvar('comprasPorPokemon', comprasPorPokemon); }
     /* 2.12.60 (24/11, pedido dela): uma mensagem só, igual à das extras: "Comprei X por Y (sorteio com N) e já anunciei por Z (recebe, lucro)". Se for para o time de PvP, a mesma mensagem diz isso. Se em 90 s o destino não saiu, vai a mensagem antiga. */
-    const rel = { cab: '🤖✅ Principal comprou ' + linha(r) + ' (#' + pid + ')' + (totS > 1 ? ' (sorteio ' + (outrasFam.length || totS <= 50 ? (1 + outrasFam.length) + '/' + fmt(totS) : 'com ' + fmt(totS)) + ')' : '') /* 2.14.23: acima de ~50 o jogo não manda os nomes (Kleavor de 29/11: as quatro entraram e cada conta só via a si mesma) */, seguir: '↪️ ' + ((r.ficha && r.ficha.nome) || '') + ' (#' + pid + '):', feito: false, junto: true };
+    /* 2.38.0 (1/12): a compra da principal sai no mesmo molde das extras: "NICK comprou X Nv N (#código) por P (sorteio a/b) e já anunciou por Z Gemas (lucro ~L)." */
+    const rel = { cab: '🎉 ' + (ler().nick || 'principal') + ' comprou ' + ((r.ficha && r.ficha.nome) || 'pokemon') + (r.ficha && r.ficha.shiny ? ' shiny' : '') + (r.ficha && r.ficha.level ? ' Nv ' + r.ficha.level : '') + ' (#' + pid + ') por ' + precoTxt(r) + (totS > 1 ? ' (sorteio ' + (outrasFam.length || totS <= 50 ? (1 + outrasFam.length) + '/' + fmt(totS) : 'com ' + fmt(totS)) + ')' : ''), seguir: '↪️ ' + ((r.ficha && r.ficha.nome) || '') + ' (#' + pid + '):', feito: false, junto: true };
     try { const jb = L.conta && L.conta.b && (L.conta.b.justo || L.conta.b.mediana), ps = L.conta && (L.conta.pes || L.conta.saida); rel.aval = jb > 0 ? 'Vale ~' + fmt(Math.round(jb)) + (ps > 0 ? ' (pessimista ~' + fmt(Math.round(ps)) + ')' : '') + '. ' : ''; } catch (e) { rel.aval = ''; } /* 2.14.22 */
     let cal = ''; // 2.12.8: previsão calibrada nas revendas medidas (a escada não usa este número)
     try { const med = L.conta && L.conta.b && L.conta.b.mediana, cg = emGemas(r), espC = L.conta && L.conta.saida > 0 ? L.conta.saida : Infinity; if (med > 0 && !L.paraPvp && !(r.ficha && r.ficha.shiny) && V3_REVENDA_REAL * med < espC) { const pv = Math.max(1, Math.round(V3_REVENDA_REAL * med)), rc = liquido(pv); cal = ' Pelo que as revendas vêm rendendo, costuma sair por ~' + fmt(pv) + ' (você recebe ~' + fmt(rc) + ', ' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ').'; } } catch (e) {}
@@ -4875,7 +4876,8 @@
     if (/^#?\d+$/.test(q)) { const n = Number(q.replace('#', '')); return linhas.filter((r) => r.pokemonId === n || r.id === n); }
     return linhas.filter((r) => semAcento(r.ficha.nome.toLowerCase()).startsWith(q));
   }
-  const nomeAnuncio = (r) => r.ficha.nome + ' Nv ' + r.ficha.level + ' (P' + r.ficha.potencia + ', nota ' + dec3(r.ficha.nota) + ')';
+  /* 2.38.0 (1/12, ela: "as extras mostram uma coisa e a principal outra"): o nome do pokemon nas mensagens de anúncio é o mesmo molde das extras (potência, qualidade e nota) e diz quando é shiny. */
+  const nomeAnuncio = (r) => r.ficha.nome + (r.ficha.shiny ? ' shiny' : '') + ' Nv ' + r.ficha.level + ' (' + ['P' + (r.ficha.potencia || 1), r.ficha.quality ? 'Q ' + String(r.ficha.quality).replace('.', ',') : '', 'nota ' + dec3(r.ficha.nota)].filter(Boolean).join(', ') + ')';
   function criarAnuncio(p, preco, dias, plano) {
     acaoMercado = { quando: Date.now(), texto: 'anunciar ' + p.nome };
     pedirAoJogo({ t: 'market.criar', tipo: 'pokemon', pokemonId: p.id, casaId: null, bicicletaId: null, qtd: 1, preco, moeda: 'orb', dias });
@@ -4920,7 +4922,7 @@
       pedirAoJogo(Object.assign({}, tpl, { id: r.id, preco: novo }));
       const pl = planos[r.pokemonId] || (planos[r.pokemonId] = { piso: novo, passo: 0.1 });
       pl.ultimaMudanca = Date.now(); pl.ultimaProposta = 0; salvarPlanos();
-      setTimeout(() => meusAgora((ls) => { const x = ls.find((y) => y.id === r.id); enviar(x && x.preco === novo ? '✅ ' + (ler().nick || 'principal') + ': ' + nomeAnuncio(x) + ' #' + r.pokemonId + ' agora a ' + fmt(novo) + ' Gemas (você recebe ~' + fmt(liquido(novo)) + ').' + custoCurto(r.pokemonId, novo) /* 2.14.9: mesmo formato das extras */ : '⚠️ Não confirmei a mudança de preço do ' + r.ficha.nome + '. Confira no jogo.'); }), 3000);
+      setTimeout(() => meusAgora((ls) => { const x = ls.find((y) => y.id === r.id); enviar(x && x.preco === novo ? '✅ ' + (ler().nick || 'principal') + ': ' + nomeAnuncio(x) + ' #' + r.pokemonId + ' agora a ' + fmt(novo) + ' Gemas (você recebe ~' + fmt(liquido(novo)) + ').' + custoEnxuto(r.pokemonId, novo) : '⚠️ Não confirmei a mudança de preço do ' + r.ficha.nome + '. Confira no jogo.'); }), 3000);
     });
   }
   function comandoAnunciar(b, direto) {
@@ -5077,6 +5079,14 @@
       (f.semNota || a.nota >= f.nota - 0.1)).map((a) => a.preco).sort((x, y) => x - y);
   }
   // Origem de um pokemon seu: captura, compra do bot ou compra sua (para o preço e para o aviso de venda)
+  function custoEnxuto(pid, preco) { /* 2.38.0: o mesmo texto das extras na confirmação de mudança de preço: " Custo C, lucro ~L." */
+    try {
+      const p = contaCache && contaCache.todos && contaCache.todos.get(pid), o = pid && origemDe(pid, p ? p.caughtBy : undefined);
+      if (!o) return '';
+      if (o.tipo === 'captura' || o.tipo === 'ovo') return ' Captura desta conta, sem custo.';
+      return o.custo > 0 ? ' Custo ' + fmt(Math.round(o.custo)) + (preco ? ', lucro ~' + fmt(Math.round(liquido(preco) - o.custo)) : '') + '.' : '';
+    } catch (e) { return ''; }
+  }
   function custoCurto(pid, preco) { // 2.11.48 (pedido dela): quanto custou (e o lucro naquele preço) ou se foi captura
     try {
       if (!pid) return '';
@@ -5777,8 +5787,8 @@
     const novo = Number(m[2]), x = planosExtras[pid];
     publicarComando(nick, { a: 'mudar', pid, p: novo, tpl });
     if (x) { x.seguraAte = Date.now() + 6 * 3600e3; x.pedido = { p: novo, em: Date.now() }; x.ultimaMudanca = Date.now(); salvarPlanosExtras(); }
-    /* 2.14.9 (27/11 13:53, pedido dela): uma mensagem só por mudança. O "pedi para mudar" saiu; a confirmação vem da extra. Se ela não vier em 4 min, aviso. */
-    setTimeout(() => { const y = planosExtras[pid]; if (y && y.pedido && y.pedido.p === novo) enviar('⚠️ ' + nick + ': ainda não confirmei a mudança do #' + pid + ' para ' + fmt(novo) + ' Gemas. Confira se a aba dela está aberta.', true); }, 240e3);
+    /* 2.14.9 (27/11 13:53, pedido dela): uma mensagem só por mudança; a confirmação vem da extra. 2.38.0 (1/12): o aviso de "não confirmei" saía em 4 minutos, mas a principal só fica sabendo do preço novo quando lê o relatório da extra, o que leva até uns 30 minutos; em 1/12 05h45 ele saiu 4 minutos depois de a CapivaraZen confirmar o Torchic a 3.999. Agora espera 35 minutos, tempo de chegar um relatório novo. */
+    setTimeout(() => { const y = planosExtras[pid]; if (y && y.pedido && y.pedido.p === novo) enviar('⚠️ ' + nick + ': o #' + pid + ' ainda não aparece a ' + fmt(novo) + ' Gemas no relatório dela, 35 minutos depois do pedido. Confira se a aba dela está aberta.', true); }, 35 * 60e3);
   }
   function cancelarNaExtra(nick, b, d, ap) {
     const q = b.replace(/^cancelar\s*/, '').trim();
@@ -8614,5 +8624,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

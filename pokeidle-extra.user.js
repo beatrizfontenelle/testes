@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.65
+// @version      1.66
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.65';
+  const VERSAO = '1.66';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -738,7 +738,7 @@
           const l = ls && ls.find((x) => pidDe(x) === pid);
           if (!l) { if (n < 3) anunciarNaHora(info, nomeC, pc, linha, n + 1); else naFila(); return; }
           M.pendCompras = M.pendCompras.filter((y) => y !== pc); salvar();
-          const rc = liquidoPk(l.preco), p = S.pk && S.pk.get(pid), nomeTxt = p ? fichaTxt(p) : nomeC;
+          const rc = liquidoPk(l.preco), p = S.pk && S.pk.get(pid), nomeTxt = nomeCompra(p, nomeC, shinyDoSinal(linha));
           linha[7] = 'anunciado na hora a ' + l.preco; salvar();
           if (!pc.avisouFila) { const cg = typeof pc.custoG === 'number' ? pc.custoG : pc.preco; avisar('🎉 ' + S.nick + ' comprou ' + nomeTxt + ' (#' + pid + ') por ' + (pc.txt || fmt(pc.preco) + ' Gemas') + sortTxt(pc) + ' e já anunciou por ' + fmt(l.preco) + ' Gemas (' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ').'); }
           setTimeout(subirRelatorio, 1500);
@@ -787,7 +787,8 @@
   const semAcentoX = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const taxaPk = (t0) => { const t = Math.floor(t0); if (t <= 0) return 0; let piso = 0, bp = 0; for (const [ate, b] of [[500, 1300], [5000, 1000], [Infinity, 750]]) { const teto = Math.min(t, ate); if (teto <= piso) break; bp += (teto - piso) * b; piso = teto; } return Math.min(t, Math.ceil(bp / 10000)); };
   const liquidoPk = (p) => Math.max(0, Math.floor(p) - taxaPk(p)); // a mesma conta do jogo que a principal usa
-  const descAn = (l) => (l.tipo === 'pokemon' && l.ficha ? fichaTxt(l.ficha) + ' #' + pidDe(l) : (S.nomesItem[l.itemId] || 'item ' + l.itemId) + ((l.qtd || 1) > 1 ? ' ×' + l.qtd : ''));
+  const nomeCompra = (p, reserva, shiny) => (p ? (p.nome || 'pokemon') + (p.shiny || shiny ? ' shiny' : '') + ' Nv ' + (p.level || '?') : String(reserva || 'pokemon').replace(/\s*\(.*$/, '')); /* 1.66 (1/12): um molde só para o nome na mensagem de compra, nas quatro contas: espécie, shiny quando for, e nível */
+  const descAn = (l) => (l.tipo === 'pokemon' && l.ficha ? fichaTxt(l.ficha).replace(/ Nv /, l.ficha.shiny ? ' shiny Nv ' : ' Nv ') + ' #' + pidDe(l) : (S.nomesItem[l.itemId] || 'item ' + l.itemId) + ((l.qtd || 1) > 1 ? ' ×' + l.qtd : ''));
   const moedaTxt = (m) => (m === 'gold' ? ' Coins' : ' Gemas');
   const esperaMeus = [];
   let ultimoPedidoMeus = 0;
@@ -918,7 +919,7 @@
       const l = ls && ls.find((x) => pidDe(x) === pid);
       if (l) { const pc = pendDe(fichaTxt(p));
         if (pc) { M.pendCompras = M.pendCompras.filter((y) => y !== pc); salvar(); const rc = liquidoPk(l.preco);
-          const cg = typeof pc.custoG === 'number' ? pc.custoG : pc.preco; fim('anunciado a ' + l.preco, '🎉 ' + nome + ' comprou ' + fichaTxt(p) + ' (#' + pid + ') por ' + (pc.txt || fmt(pc.preco) + ' Gemas') + sortTxt(pc) + ' e já anunciou por ' + fmt(l.preco) + ' Gemas (' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ').'); }
+          const cg = typeof pc.custoG === 'number' ? pc.custoG : pc.preco; fim('anunciado a ' + l.preco, '🎉 ' + nome + ' comprou ' + nomeCompra(p) + ' (#' + pid + ') por ' + (pc.txt || fmt(pc.preco) + ' Gemas') + sortTxt(pc) + ' e já anunciou por ' + fmt(l.preco) + ' Gemas (' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ').'); }
         else fim('anunciado a ' + l.preco, '✅ ' + nome + ' anunciou ' + fichaTxt(p) + ' (#' + pid + ') por ' + fmt(l.preco) + ' Gemas.' + origemExtra(pid, l.preco) + (s.nota ? ' ' + String(s.nota).slice(0, 700) : ''));
         setTimeout(subirRelatorio, 1500); }
       else fim('o anúncio não apareceu' + textoJogo(), '⚠️ ' + nome + ': pedi o anúncio de ' + fichaTxt(p) + ' por ' + fmt(preco) + ' Gemas, mas ele não apareceu nos anúncios da conta' + textoJogo() + '.');
@@ -1290,5 +1291,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos });
 })();

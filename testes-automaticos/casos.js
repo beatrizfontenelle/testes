@@ -164,6 +164,17 @@ caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato ex
   igual(aviso('comprou C', [[{ text: 'x', callback_data: 'ok:123' }]]).reply_markup, undefined, 'botão de outro tipo');
 });
 
+/* ---------- mensagens iguais nas quatro contas (1/12 05h47: "as extras mostram uma coisa e a principal outra") ---------- */
+caso('1/12, nome do pokemon nas mensagens: mesmo molde na principal e nas extras, e shiny aparece escrito', () => {
+  const { T } = principal(857), { X } = extra(1500);
+  const torchic = { id: 203990204, nome: 'Torchic', level: 20, potencia: 1, quality: 1.293, nota: 5.685, shiny: true };
+  igual(T.nomeAnuncio({ ficha: torchic }), 'Torchic shiny Nv 20 (P1, Q 1,293, nota 5,685)', 'nome no anúncio da principal');
+  igual(X.descAn({ tipo: 'pokemon', ficha: torchic, pokemonId: 203990204 }).replace(/ #\d+$/, ''), 'Torchic shiny Nv 20 (P1, Q 1,293, nota 5,685)', 'nome no anúncio da extra');
+  igual(X.nomeCompra(torchic), 'Torchic shiny Nv 20', 'nome na compra, com a ficha');
+  igual(X.nomeCompra(null, 'Roserade Nv 1594 (P1, Q 1,2)'), 'Roserade Nv 1594', 'nome na compra, sem a ficha');
+  igual(T.nomeAnuncio({ ficha: { nome: 'Lucario', level: 838, potencia: 2, quality: 1.8, nota: 3.663 } }), 'Lucario Nv 838 (P2, Q 1,8, nota 3,663)', 'pokemon comum');
+});
+
 /* ---------- lives: resgate de XP que falha sempre na mesma aba (1/12, Twitch sem XP das 02h35 às 05h30) ---------- */
 caso('1/12 02h09, resgate da Twitch falhou no surskity11 (chat recolhido): a tentativa seguinte vai para outro canal que paga, e depois de 2 horas a ordem volta ao normal', () => {
   const L = require(path.join(RAIZ, 'pokeidle-lives.user.js')), t = 1.7e12;
