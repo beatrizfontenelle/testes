@@ -314,6 +314,18 @@ caso('1/12 15h14, Charmander shiny de 1.115 Gemas: shiny comprado pela principal
   contem(fonte, "() => tgComando('anunciar #' + p.id + ' ' + av.ia, {})", 'o botão manda o comando de anunciar pelo valor que justificou a compra');
 });
 
+caso('1/12 16h17, pedido dela: mensagem privada de amigo vira aviso no Telegram com o texto (conversa com o yetz sobre o Charmander shiny); a mensagem dela mesma não avisa', () => {
+  const { T } = principal(491);
+  igual(T.textoDm('biafontenelle', 'yetz', 'quanto?', 0), '✉️ biafontenelle: mensagem privada de yetz\n"quanto?"', 'texto do aviso');
+  contem(T.textoDm('biafontenelle', 'yetz', JSON.stringify({ pokemonId: 176128009, nome: 'Charmander', level: 20, shiny: true }), 2), 'mostrou um pokemon: Charmander shiny Nv 20 (#176128009)', 'ficha compartilhada');
+  T.amigoEvento(JSON.stringify({ t: 'amigos', dm: { id: 1146292, de: 'biafontenelle', deId: 108877, para: 'yetz', texto: 'tem interesse de comprar ?', ts: 1796149324868 } }));
+  igual(T.est('dmVisto', {}).yetz, 1796149324868, 'a mensagem dela só marca a conversa como vista');
+  T.amigoEvento(JSON.stringify({ t: 'amigos', dm: { id: 1146300, de: 'yetz', deId: 16659, para: 'biafontenelle', texto: 'quanto?', ts: 1796149999000 } }));
+  igual(T.est('dmVisto', {}).yetz, 1796149999000, 'a resposta dele foi tratada');
+  T.amigoEvento(JSON.stringify({ t: 'amigos', lista: [{ id: 16659, nick: 'yetz', naoLidas: 1, ultimaDm: 1796149999000 }] }));
+  igual(T.est('dmVisto', {}).yetz, 1796149999000, 'a lista com a mesma mensagem não avisa de novo');
+});
+
 caso('1/12 15h26, decisão dela: anúncio vencido de extra volta ao Mercado só pelo caminho da principal (um degrau abaixo); a conta não recoloca sozinha e avisa se ele ficar parado (caso do Gengar Nv 508 da Vortek77)', () => {
   const { X, avisos, pedidos } = extra(1701), agora = Date.now();
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');

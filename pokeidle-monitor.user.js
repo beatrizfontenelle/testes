@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.47.0
+// @version      2.48.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -4088,6 +4088,31 @@
       comercioVisto[o.conversa.id] = Math.max(comercioVisto[o.conversa.id] || 0, ult); salvar('comercioVisto', comercioVisto);
     }
   }
+  /* 2.48.0 (1/12 16h17, pedido dela: "pode deixar o Telegram avisando a mensagem privada, e só"): mensagem privada de amigo vira um aviso com o texto. O bot só avisa, nunca responde.
+     Dois caminhos dentro da mesma função: a mensagem que chega na hora (o.dm) e a lista de amigos com não lidas (o.lista), para a que chegou com a aba fechada. */
+  const dmVisto = est('dmVisto', {});
+  function textoDm(conta, de, texto, tipo) {
+    let corpo = '"' + String(texto || '').slice(0, 400) + '"';
+    if (tipo === 2) { try { const f = JSON.parse(texto); corpo = 'mostrou um pokemon: ' + (f.nome || '?') + (f.shiny ? ' shiny' : '') + (f.level ? ' Nv ' + f.level : '') + (f.pokemonId ? ' (#' + f.pokemonId + ')' : ''); } catch (e) {} }
+    return '✉️ ' + conta + ': mensagem privada de ' + de + '\n' + corpo;
+  }
+  function amigoEvento(texto) {
+    const o = JSON.parse(texto), conta = ler().nick || 'principal', eu = conta.toLowerCase();
+    const m = o.dm;
+    if (m && m.de && String(m.de).toLowerCase() !== eu) {
+      const k = String(m.de).toLowerCase(), ts = Number(m.ts) || Date.now();
+      if ((dmVisto[k] || 0) >= ts) return;
+      dmVisto[k] = ts; salvar('dmVisto', dmVisto);
+      return enviar(textoDm(conta, m.de, m.texto, m.tipo));
+    }
+    if (m && m.para) { const k = String(m.para).toLowerCase(); dmVisto[k] = Math.max(dmVisto[k] || 0, Number(m.ts) || 0); salvar('dmVisto', dmVisto); return; }
+    for (const a of (Array.isArray(o.lista) ? o.lista : [])) {
+      const k = String(a.nick || '').toLowerCase(), ts = Number(a.ultimaDm) || 0;
+      if (!k || !(a.naoLidas > 0) || (dmVisto[k] || 0) >= ts) continue;
+      dmVisto[k] = ts; salvar('dmVisto', dmVisto);
+      enviar('✉️ ' + conta + ': ' + a.naoLidas + ' mensagem(ns) privada(s) de ' + a.nick + ' sem ler. Abra a aba de amigos para ver.');
+    }
+  }
   setTimeout(() => pedirAoJogo({ t: 'comercio.info' }), 50e3);
   setInterval(() => pedirAoJogo({ t: 'comercio.info' }), 3 * 60e3);
 
@@ -7410,6 +7435,7 @@
     if (texto.includes('"k":"mktSorteio"')) { try { sorteioEvento(texto); } catch (e) {} }
     if (texto.includes('"k":"marketVendido"')) { try { setTimeout(pedirVendas, 1500); } catch (e) {} } // 2.12.6 (V3): venda avisada na hora
     if (texto.startsWith('{"t":"comercio"')) { try { comercioEvento(texto); } catch (e) { console.warn('[monitor] comércio', e); } }
+    if (texto.startsWith('{"t":"amigos"')) { try { amigoEvento(texto); } catch (e) { console.warn('[monitor] amigos', e); } }
     if (texto.includes('"k":"venda"') || texto.includes('"k":"colecao"')) { try { depotEvento(texto); } catch (e) {} }
     if (texto.startsWith('{"t":"pvp"') && texto.includes('"timeSalvo"')) { pvpSalvoEm = Date.now(); /* 2.12.5: troca à mão não trava mais o time */ setTimeout(() => { sincEm = 0; sincronizarTimes(); }, 20e3); } // 2.8.1: time do PvP mudou (pelo bot ou por você): a Raid acompanha
     if (texto.startsWith('{"t":"pvp"') && texto.includes('"casas')) { const cm = texto.match(/"casas(?:Salvas)?":(\{[^{}]*\})/); if (cm) { try { salvar('casasPvp', JSON.parse(cm[1])); } catch (e) {} } }
@@ -8739,5 +8765,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
