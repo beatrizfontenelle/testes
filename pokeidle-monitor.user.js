@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.36.0
+// @version      2.37.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6045,6 +6045,31 @@
     } catch (e) { return ''; }
   }
   setTimeout(vigiaSinal, 90e3); setInterval(vigiaSinal, 5 * 60e3);
+  /* 2.37.0 (30/11, pedido dela: versão nova tem de entrar sem ela ir ao computador): o Tampermonkey busca e instala a versão nova sozinho, no intervalo configurado nele, mas a página só passa a rodá-la depois de recarregar. A cada 15 minutos o monitor lê a versão publicada (versoes.json do repositório dos scripts) e, se ela for mais nova que a que está rodando, recarrega a página, no máximo uma vez por hora e 12 vezes por versão. Avisa uma vez quando a versão nova entrou, e uma vez se em 12 tentativas o Tampermonkey não a instalou. */
+  const VERSOES_URL = 'https://api.github.com/repos/beatrizfontenelle/testes/contents/versoes.json?ref=scripts';
+  const versaoRodando = () => String((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '');
+  const versaoMaior = (a, b) => { const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
+  const versaoEst = { publicada: '', em: 0, erro: '' };
+  function versaoConferir() {
+    const rodando = versaoRodando(); if (!rodando) return;
+    GM_xmlhttpRequest({ method: 'GET', url: VERSOES_URL, timeout: 20000, nocache: true, headers: { Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      onload: (r) => {
+        let pub = ''; try { pub = String(JSON.parse(r.responseText).monitor || ''); } catch (e) {}
+        if (r.status !== 200 || !/^\d+(\.\d+)+$/.test(pub)) { versaoEst.erro = 'o GitHub respondeu ' + r.status; return; }
+        Object.assign(versaoEst, { publicada: pub, em: Date.now(), erro: '' });
+        if (!versaoMaior(pub, rodando)) return;
+        const t = est('versaoTentativas', null), n = t && t.v === pub ? t.n : 0;
+        if (Date.now() - (Number(est('recarregouEm', 0)) || 0) < 60 * 60e3) return;
+        if (n >= 12) { if (!(t && t.avisou)) { salvar('versaoTentativas', { v: pub, n, avisou: true }); enviar('⚠️ A versão ' + pub + ' do monitor está publicada, mas o Tampermonkey da principal não instalou depois de 12 recargas. Atualize na mão quando puder.'); } return; }
+        salvar('versaoTentativas', { v: pub, n: n + 1 }); salvar('recarregouEm', Date.now());
+        relatorio.push([Date.now(), 'monitor', 'versão ' + pub + ' publicada e a ' + rodando + ' rodando: recarrego a página (tentativa ' + (n + 1) + ' de 12)']); salvar('relatorio', relatorio);
+        setTimeout(() => { try { location.reload(); } catch (e) {} }, 4000);
+      },
+      onerror: () => { versaoEst.erro = 'sem resposta do GitHub'; }, ontimeout: () => { versaoEst.erro = 'o GitHub demorou'; } });
+  }
+  function versaoTexto() { return 'Versão: rodando a ' + (versaoRodando() || '?') + '; publicada ' + (versaoEst.publicada ? versaoEst.publicada + ' (conferida há ' + Math.round((Date.now() - versaoEst.em) / 60e3) + ' min)' : 'ainda não conferida') + (versaoEst.erro ? '; último erro: ' + versaoEst.erro : '') + '.'; }
+  function versaoEntrou() { const rodando = versaoRodando(), antes = String(est('versaoVista', '') || ''); if (!rodando || rodando === antes) return; salvar('versaoVista', rodando); if (antes) enviar('🔄 Monitor da principal atualizado: agora na ' + rodando + ' (era ' + antes + ').', true); }
+  setTimeout(versaoEntrou, 60e3); setTimeout(versaoConferir, 5 * 60e3); setInterval(versaoConferir, 15 * 60e3);
   /* 2.20.0: conta extra que para sozinha (aba travada, fechada, sessão tomada) não tinha aviso: a ponte dela morre junto. A principal já lê o relatório de cada extra no GitHub a cada 15 min; se o arquivo foi lido agora e a hora que a extra gravou nele tem mais de EXTRA_MUDA_MIN, avisa uma vez e avisa de novo quando voltar. Espera a principal estar aberta há esse tempo, para não acusar ninguém logo depois de o PC religar. */
   const EXTRA_MUDA_MIN = 45, vigiaExtrasDesde = Date.now();
   function vigiaExtras() {
@@ -7934,7 +7959,7 @@
     L.push('Lance automático: ' + (est('lancePausado', false) ? 'PAUSADO' : 'ligado') + ', ' + lancesN + ' lances e ' + compras + ' compras no relatório, ' +
       fmt(gastoGemas24h()) + ' Gemas gastas nas últimas 24 h' + (ORCAMENTO_DIA_GEMAS > 0 ? ' (teto ' + ORCAMENTO_DIA_GEMAS + ')' : ' (sem teto)') +
       (() => { const e = folgaEstoque(), v = vagas(); return '. Estoque de revenda: ' + fmt(Math.round(e.parado)) + ' de ' + fmt(Math.round(e.teto)) + ' Gemas (teto de ' + Math.round(estoqueTetoPct() * 100) + '% do total de ' + fmt(Math.round(e.total)) + '); lucro mínimo por compra: ' + lucroMinimo(0) + ' (pessimista ' + pessimistaMinimo(0) + '); fila de anúncio: ' + filaAnuncio().length + (v.conhecido ? '; vagas de anúncio livres: ' + v.livres + ' de ' + VAGAS_MERCADO : ''); })() + '. IA: ' +
-      (iaLigada() ? 'ligada' : 'parada') + ', ' + usd(g.usd) + ' em ' + g.chamadas + ' consulta(s) no mês. Vendas guardadas: ' + fmt(vendas.length) + '.' + (() => { try { const hk = Math.floor(Date.now() / 3600e3), a = []; for (let k = hk - 11; k <= hk; k++) a.push(mercadoPorHora[k] || 0); return ' Listas do Mercado por hora (12 h, a última é a hora corrente): ' + a.join(', ') + '. Leitura própria: ' + (v3Cfg().feed ? 'ligada' : 'desligada') + '. ' + vigiaTexto() + ' Consultas de shiny caro hoje: ' + ((est('simIADia', {}) || {}).n || 0) + ' de ' + SIM_IA_DIA + '.' +
+      (iaLigada() ? 'ligada' : 'parada') + ', ' + usd(g.usd) + ' em ' + g.chamadas + ' consulta(s) no mês. Vendas guardadas: ' + fmt(vendas.length) + '.' + (() => { try { const hk = Math.floor(Date.now() / 3600e3), a = []; for (let k = hk - 11; k <= hk; k++) a.push(mercadoPorHora[k] || 0); return ' Listas do Mercado por hora (12 h, a última é a hora corrente): ' + a.join(', ') + '. Leitura própria: ' + (v3Cfg().feed ? 'ligada' : 'desligada') + '. ' + vigiaTexto() + ' ' + versaoTexto() + ' Consultas de shiny caro hoje: ' + ((est('simIADia', {}) || {}).n || 0) + ' de ' + SIM_IA_DIA + '.' +
         ' Anúncio novo em Gemas pela leitura contínua: ' + (Date.now() - fluxo.gemaEm > FLUXO_GEMAS_MIN * 60e3 ? 'PARADA há ' + Math.round((Date.now() - fluxo.gemaEm) / 60e3) + ' min (desde ' + horaCurta(fluxo.gemaEm) + '): o bot está quase cego para compras' : 'ok, o último há ' + Math.round((Date.now() - fluxo.gemaEm) / 1000) + ' s') + '.' +
         ' Socorro em Gemas: ' + (v3SocorroPedidos ? fmt(v3SocorroPedidos) + ' pedidos desde que a página abriu, o último há ' + Math.round((Date.now() - v3SocorroEm) / 1000) + ' s' + (v3SocorroDesde ? ' (ATIVO desde ' + horaCurta(v3SocorroDesde) + ')' : '') : 'não precisou') + '.' + (fluxo.ult ? ' Última lista contínua: ordem ' + fluxo.ult.ordem + ', total ' + fluxo.ult.total + ', página ' + fluxo.ult.pagina + ', ' + fluxo.ult.orb + ' em Gemas e ' + fluxo.ult.gold + ' em Coins, há ' + Math.round((Date.now() - fluxo.ult.quando) / 1000) + ' s.' : ' Nenhuma lista contínua desde que a página abriu.'); } catch (e) { return ''; } })());
     L.push(mochilaTexto(conta || contaCache));
@@ -8589,5 +8614,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

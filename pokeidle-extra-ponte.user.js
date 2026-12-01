@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: ponte das extras
 // @namespace    biafontenelle.pokeidle
-// @version      1.15
+// @version      1.16
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @description  Ponte das contas extras do PokeIdle da Bia: Telegram, GitHub e sinal de vida. O histórico das versões fica no git.
@@ -18,7 +18,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.15';
+  const VERSAO = '1.16';
 
   const TOKEN_DO_ARQUIVO = 'COLE_AQUI_O_TOKEN', CHAT_DO_ARQUIVO = '1451127393';
   // 1.3: o token e o chat ficam guardados no Tampermonkey deste perfil. Se o arquivo vier sem eles (cópia do Projeto), usa os guardados; se vier com eles, guarda.
@@ -246,7 +246,7 @@
   }
   window.addEventListener('message', (e) => {
     const d = e && e.data; if (!d) return;
-    if (d.pokeidleExtraPulso) { ultimoPulsoPagina = Date.now(); if (d.pokeidleExtraPulso.conta) conta = String(d.pokeidleExtraPulso.conta); lerQuadro(); return; }
+    if (d.pokeidleExtraPulso) { ultimoPulsoPagina = Date.now(); if (d.pokeidleExtraPulso.conta) conta = String(d.pokeidleExtraPulso.conta); if (d.pokeidleExtraPulso.versao) versaoExtra = String(d.pokeidleExtraPulso.versao); lerQuadro(); return; }
     const rel = d.pokeidleExtraRelatorio; // 1.2
     if (rel) { if (e.origin === location.origin && typeof rel.texto === 'string' && rel.texto.length < 5e6 && String(rel.conta || '').toLowerCase() !== CONTA_PRINCIPAL) { if (rel.conta && !conta) conta = String(rel.conta); relatorioChegou(rel.nome, rel.texto, !!rel.soGitHub); } return; }
     const a = d.pokeidleExtraAviso;
@@ -259,6 +259,27 @@
     const teclado = bt && typeof bt.text === 'string' && bt.text.length <= 40 && /^cmd:[a-z0-9]+ anunciar #\d+ \d+$/.test(String(bt.callback_data || '')) && String(bt.callback_data).length <= 64 ? [[{ text: bt.text, callback_data: bt.callback_data }]] : null;
     mandar(a.texto, false, undefined, undefined, teclado);
   });
+  /* 1.16 (30/11, pedido dela: versão nova tem de entrar sem ela ir ao computador): a cada 15 minutos lê a versão publicada da extra e da ponte (versoes.json do repositório dos scripts); se uma delas for mais nova que a que está rodando, recarrega a página do jogo, no máximo uma vez por hora e 12 vezes por versão. O Tampermonkey instala a versão nova no intervalo configurado nele; a recarga só faz a página passar a rodá-la. */
+  const VERSOES_URL = 'https://api.github.com/repos/beatrizfontenelle/testes/contents/versoes.json?ref=scripts';
+  let versaoExtra = '';
+  const versaoMaior = (a, b) => { const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
+  function versaoConferir() {
+    if (!conta || conta.toLowerCase() === CONTA_PRINCIPAL || Date.now() - ultimoPulsoPagina > 2 * 60e3) return;
+    try {
+      GM_xmlhttpRequest({ method: 'GET', url: VERSOES_URL, timeout: 20000, nocache: true, headers: { Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        onload: (r) => {
+          let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
+          const ok = (v) => /^\d+(\.\d+)+$/.test(String(v || ''));
+          if (r.status !== 200 || !j || !ok(j.ponte) || !ok(j.extra)) return;
+          if (!versaoMaior(j.ponte, VERSAO) && !(versaoExtra && versaoMaior(j.extra, versaoExtra))) return;
+          const alvo = j.extra + '+' + j.ponte, t = GM_getValue('versaoTentativas', null), n = t && t.v === alvo ? t.n : 0;
+          if (n >= 12 || Date.now() - Number(GM_getValue('recarregouEm', 0)) < 60 * 60e3) return;
+          GM_setValue('versaoTentativas', { v: alvo, n: n + 1 }); GM_setValue('recarregouEm', Date.now());
+          setTimeout(() => { try { location.reload(); } catch (e) {} }, 4000);
+        } });
+    } catch (e) {}
+  }
+  setTimeout(versaoConferir, 6 * 60e3); setInterval(versaoConferir, 15 * 60e3);
   setInterval(lerQuadro, 15000); // reserva, para quando a página não manda pulso
   // 1.3: vigia de fora (opcional). Enquanto o jogo desta conta manda mensagem, um sinal de vida a cada 5 minutos para o link colado no menu.
   // Se o PC, a internet, o Chrome ou a aba pararem, o sinal para e o serviço avisa no Telegram.
@@ -289,5 +310,5 @@
     });
   }
   if (!CONFIGURADO) { erro = 'falta colar o token e o chat do Telegram (menu do Tampermonkey)'; console.warn('[ponte das extras] falta o token ou o chat do Telegram: use o menu do Tampermonkey'); situacao(); }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { lerQuadroTexto };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { lerQuadroTexto, versaoConferir };
 })();

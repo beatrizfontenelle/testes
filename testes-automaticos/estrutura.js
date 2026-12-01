@@ -55,6 +55,10 @@ caso('versão: script que mudou tem @version nova, e a versão de dentro bate co
     if (pub !== null && pub !== t && campo(t, 'version') === campo(pub, 'version')) throw new Error(f + ' mudou e a @version continua ' + campo(t, 'version'));
     const dentro = t.match(/const VERSAO = '([^']+)'/); if (dentro && dentro[1] !== campo(t, 'version')) throw new Error(f + ': VERSAO ' + dentro[1] + ' diferente da @version ' + campo(t, 'version')); }
 });
+caso('versoes.json: as versões publicadas para a recarga automática são as do cabeçalho de cada script', () => {
+  const v = JSON.parse(ler('versoes.json')), de = { monitor: 'pokeidle-monitor.user.js', extra: 'pokeidle-extra.user.js', ponte: 'pokeidle-extra-ponte.user.js', lives: 'pokeidle-lives.user.js' };
+  for (const k of Object.keys(de)) if (v[k] !== campo(ler(de[k]), 'version')) throw new Error('versoes.json diz ' + k + ' ' + v[k] + ' e o cabeçalho diz ' + campo(ler(de[k]), 'version'));
+});
 caso('comentários: nenhum comentário novo de linha única com // (o motivo de cada regra mora no protocolo e no commit)', () => {
   const linhas = (t) => t.split('\n').filter((l) => /^\s*\/\/(?! [@=])/.test(l) || /[;{})]\s*\/\/ /.test(l)).length;
   for (const f of SCRIPTS) { const pub = publicado(f); if (pub === null) continue; const a = linhas(pub), b = linhas(ler(f)); if (b > a) throw new Error(f + ': ' + (b - a) + ' comentário(s) novo(s) com //'); }

@@ -164,6 +164,20 @@ caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato ex
   igual(aviso('comprou C', [[{ text: 'x', callback_data: 'ok:123' }]]).reply_markup, undefined, 'botão de outro tipo');
 });
 
+/* ---------- versão nova entra sozinha (30/11, pedido dela para a viagem) ---------- */
+caso('monitor: versão publicada mais nova que a que roda faz recarregar a página, no máximo uma vez por hora; versão igual não faz nada', () => {
+  const relogio = { t: 1.7e12 }; let recargas = 0; const esperas = [];
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '857', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado: { tgChat: '1' },
+    antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.GM_info = { script: { version: '2.36.0' } }; j.location.reload = () => { recargas++; }; j.setTimeout = (fn, ms) => { esperas.push([fn, ms]); return 0; }; } });
+  const conferir = (publicada) => { c.T.versaoConferir(); const p = c.pedidos.filter((x) => /versoes\.json/.test(x.url)).pop(); p.onload({ status: 200, responseText: JSON.stringify({ monitor: publicada }) }); relogio.t += 5000; const bomba = esperas.splice(0).pop(); if (bomba) bomba[0](); }; /* o monitor tem fila própria de temporizadores: anda 5 s e toca a fila */
+  conferir('2.36.0'); igual(recargas, 0, 'recargas com a mesma versão');
+  conferir('2.35.9'); igual(recargas, 0, 'recargas com versão publicada mais velha');
+  conferir('2.37.0'); igual(recargas, 1, 'recarga com versão nova');
+  relogio.t += 20 * 60e3; conferir('2.37.0'); igual(recargas, 1, 'segunda recarga antes de uma hora');
+  relogio.t += 45 * 60e3; conferir('2.37.0'); igual(recargas, 2, 'recarga depois de uma hora');
+  igual(c.T.versaoMaior('2.10.0', '2.9.9'), true, 'comparação de versões por número');
+});
+
 /* ---------- anúncio vencido de uma extra (30/11 17h12, Lucario Nv 838 da CoxinhaFria, #104604376) ---------- */
 caso('30/11 17h27, pedido de anunciar de novo que se perdeu: é repetido até 3 vezes e depois vira um aviso com o comando, em vez de o plano sumir calado', () => {
   const relogio = { t: 1.7e12 };
