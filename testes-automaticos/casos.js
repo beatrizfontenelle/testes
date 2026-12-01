@@ -300,7 +300,7 @@ caso('1/12 11h56, print dela: seis comandos de coach e scout colados numa mensag
   T.tgComando('coach vaga garchomp\ncoach papel frente\ncoach especies todas\ncoach aguenta 2\ncoach bate 0\nscout 500', {});
   igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, '/^\\/?(coach|scout|chave|trocar)\\b/', 'regra das várias linhas de comando');
+  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(coach|scout|chave|trocar|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral)');
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de coach, scout e chave');
 });
 

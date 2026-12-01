@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.45.0
+// @version      2.46.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1401,6 +1401,8 @@
     } catch (e) {}
     setTimeout(() => fim(null), 4000);
   }
+  /* 1/12 12h02, pedido dela: vários comandos numa mensagem só, executados de cima para baixo (4 s entre eles). Só quando TODAS as linhas começam por um comando conhecido; texto livre de várias linhas segue como antes. */
+  const COMANDO_DE_LINHA = /^\/?(coach|scout|chave|trocar|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\b/;
   function tgComando(texto, opc) {
     opc = opc || {};
     let t = String(texto || '').trim(), b = semAcento(t.toLowerCase());
@@ -1409,7 +1411,7 @@
       if (ls.length > 1 && ls.length <= 12 && !opc.lote && ls.every((x) => /(^|\s)mudar\s/.test(semAcento(x.toLowerCase())))) { ls.forEach((x, i) => setTimeout(() => { try { tgComando(x, Object.assign({}, opc, { lote: true })); } catch (e) { console.warn('[monitor] mudar em lote', e); } }, i * 6000)); return; } }
     /* 1/12 11h56, print dela: seis comandos de coach e scout colados numa mensagem só caíram na IA, que respondeu que "não existem no bot". Várias linhas que são comandos de regra viram um comando por linha, em ordem, com 2 s entre elas. */
     { const ls = t.split(/\n+/).map((x) => x.trim()).filter(Boolean);
-      if (ls.length > 1 && ls.length <= 12 && !opc.lote && ls.every((x) => /^\/?(coach|scout|chave|trocar)\b/.test(semAcento(x.toLowerCase())))) { ls.forEach((x, i) => setTimeout(() => { try { tgComando(x, Object.assign({}, opc, { lote: true })); } catch (e) { console.warn('[monitor] comandos em lote', e); } }, i * 2000)); return; } }
+      if (ls.length > 1 && ls.length <= 12 && !opc.lote && ls.every((x) => COMANDO_DE_LINHA.test(semAcento(x.toLowerCase())))) { ls.forEach((x, i) => setTimeout(() => { try { tgComando(x, Object.assign({}, opc, { lote: true })); } catch (e) { console.warn('[monitor] comandos em lote', e); } }, i * 4000)); return; } }
     { const rx = rotaExtra(t, b, opc); if (rx) return comandoExtra(rx.nick, rx.resto, opc); } // 2.11.41: comando para uma extra
     if (/^\/?resgat/.test(b)) return pedirLives(t.replace(/^\//, ''), (r) => enviar(r && r.texto ? r.texto : r ? 'O script das lives respondeu sem texto: confira se as lives estão ligadas (menu "Lives: ligar").' : 'O script das lives não respondeu. Confira se o "PokeIdle: lives" 1.2 está instalado e ligado no perfil da conta principal.')); // 2.11.15
     if (/^\/?(ler|le|leia|ver) (o )?topo\b/.test(b) || /^\/?topo( do)? pvp\b/.test(b)) return lerTopo(); // 2.11.4
