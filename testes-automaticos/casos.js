@@ -294,6 +294,16 @@ caso('1/12 11h24, pedido dela: toda captura que vai para a Coleção sai numa me
   igual(X.M.capPend.length, 0, 'capturas pendentes depois do aviso');
 });
 
+caso('1/12 11h56, print dela: seis comandos de coach e scout colados numa mensagem só são executados um por linha, em vez de cair na IA', () => {
+  const { T, pedidos } = principal(1443);
+  const antes = pedidos.length;
+  T.tgComando('coach vaga garchomp\ncoach papel frente\ncoach especies todas\ncoach aguenta 2\ncoach bate 0\nscout 500', {});
+  igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, '/^\\/?(coach|scout|chave|trocar)\\b/', 'regra das várias linhas de comando');
+  contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de coach, scout e chave');
+});
+
 /* ---------- estoque de item para uso dela (token do boss de 20/11; fragmento de chave de 1/12) ---------- */
 caso('1/12 06h45, decisão dela: o teto do fragmento de chave anda com o Mercado (um desconto sobre o menor entre a média e os anúncios mais baratos); o do token do boss continua fixo em 4', () => {
   const { T } = principal(1156), chave = { desconto: 0.1 };
