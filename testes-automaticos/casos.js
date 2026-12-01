@@ -314,6 +314,17 @@ caso('1/12 15h14, Charmander shiny de 1.115 Gemas: shiny comprado pela principal
   contem(fonte, "() => tgComando('anunciar #' + p.id + ' ' + av.ia, {})", 'o botão manda o comando de anunciar pelo valor que justificou a compra');
 });
 
+caso('1/12 15h23, Gengar Nv 508 da Vortek77: anúncio que venceu e a própria conta recolocou avisa "reanunciou", não "📦 anunciou... para a principal comprar"', () => {
+  const { X, avisos } = extra(1701);
+  X.M.reanuncio = { 78723357: Date.now() - 30e3 }; X.M.anunciados = [];
+  X.meusAnuncios(JSON.stringify({ t: 'market', aba: 'meus', linhas: [{ id: 2417196, estado: 'aberto', tipo: 'pokemon', pokemonId: 78723357, moeda: 'orb', preco: 23, ficha: { id: 78723357, nome: 'Gengar', level: 508, potencia: 2, quality: 1.778, nota: 3.752 } }] }));
+  igual(avisos.length, 1, 'avisos do reanúncio');
+  contem(avisos[0].texto, 'reanunciou Gengar Nv 508 (P2, Q 1,778, nota 3,752) (#78723357) por 23 Gemas: o anúncio anterior venceu.', 'texto do reanúncio');
+  igual(/Para a principal comprar/.test(avisos[0].texto), false, 'a mensagem de anúncio feito à mão saiu no reanúncio');
+  X.meusAnuncios(JSON.stringify({ t: 'market', aba: 'meus', linhas: [{ id: 2417197, estado: 'aberto', tipo: 'pokemon', pokemonId: 999, moeda: 'orb', preco: 50, ficha: { id: 999, nome: 'Pidgey', level: 60, potencia: 1, quality: 1.2, nota: 3.6 } }] }));
+  contem(avisos[1].texto, 'Para a principal comprar', 'anúncio feito à mão continua com a mensagem dele');
+});
+
 /* ---------- estoque de item para uso dela (token do boss de 20/11; fragmento de chave de 1/12) ---------- */
 caso('1/12 06h45, decisão dela: o teto do fragmento de chave anda com o Mercado (um desconto sobre o menor entre a média e os anúncios mais baratos); o do token do boss continua fixo em 4', () => {
   const { T } = principal(1156), chave = { desconto: 0.1 };

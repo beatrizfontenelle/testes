@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.70
+// @version      1.71
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.70';
+  const VERSAO = '1.71';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -246,6 +246,10 @@
       if (!l || !l.id || M.anunciados.includes(l.id)) continue;
       if (l.estado && l.estado !== 'aberto') continue;
       if (pidDe(l) && M.cmdAnuncio && agora() - (M.cmdAnuncio[pidDe(l)] || 0) < 15 * 60e3) { M.anunciados.push(l.id); if (M.anunciados.length > 200) M.anunciados.shift(); continue; } // 1.20: anunciado por comando: a confirmação já sai pelo comando
+      /* 1/12 15h23, Gengar Nv 508 da Vortek77: o anúncio venceu, a conta reanunciou sozinha e avisou "📦 anunciou... para a principal comprar", que é a mensagem de anúncio feito à mão. Reanúncio próprio avisa como reanúncio. */
+      if (pidDe(l) && M.reanuncio && agora() - (M.reanuncio[pidDe(l)] || 0) < 15 * 60e3) {
+        M.anunciados.push(l.id); if (M.anunciados.length > 200) M.anunciados.shift(); if (M.venceuEm) delete M.venceuEm[pidDe(l)];
+        const pr = Number(l.preco) || 0; avisar('🔁 ' + S.nick + ' reanunciou ' + (l.ficha ? fichaTxt(l.ficha) : 'pokemon') + ' (#' + pidDe(l) + ') por ' + fmt(pr) + ' Gemas: o anúncio anterior venceu.' + origemExtra(pidDe(l), pr)); continue; }
       const moeda = l.moeda || (l.anuncio && l.anuncio.moeda), preco = Number(l.preco || l.precoUnit || (l.anuncio && l.anuncio.preco)) || 0;
       if ((moeda !== 'orb' && moeda !== 'gold') || !(preco > 0)) continue; // 1.13: Coins também
       const emCoins = moeda === 'gold';
@@ -1339,5 +1343,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios });
 })();
