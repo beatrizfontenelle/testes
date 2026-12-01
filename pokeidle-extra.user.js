@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.66
+// @version      1.67
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.66';
+  const VERSAO = '1.67';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -253,7 +253,7 @@
     try { if (pendentes.length) passoSorteio(); } catch (e) {}
     try { if (cmdResposta && agora() < cmdResposta.ate && txt.length < 800 && txt.indexOf('"k":"aviso"') >= 0) { const m = txt.match(/"msg":"([^"]{1,160})"/); if (m && cmdResposta.msgs.length < 4) cmdResposta.msgs.push(m[1]); } } catch (e) {} // 1.20
     try { if (respostaAte && agora() < respostaAte && txt.length < 600 && /market|mercado|sorteio|aviso|erro/i.test(txt) && !txt.startsWith('{"t":"chat') && (txt.indexOf('"k":"aviso"') >= 0 || (respostaLinha && respostaLinha[3] && txt.indexOf(String(respostaLinha[3])) >= 0))) { anotarResposta(txt); } } catch (e) {}
-    try { const t = agora(); if (t - ultimoPulso >= 4000) { ultimoPulso = t; window.postMessage({ pokeidleExtraPulso: { conta: S.nick || '', quando: t, versao: VERSAO } }, location.origin); } } catch (e) {} // 1.6: o script irmão lê o quadro no ritmo do jogo (o relógio do Chrome atrasa em segundo plano)
+    try { const t = agora(); if (t - ultimoPulso >= 4000) { ultimoPulso = t; window.postMessage({ pokeidleExtraPulso: { conta: S.nick || '', quando: t, versao: VERSAO } }, location.origin); subirEstado(t); } } catch (e) {} // 1.6: o script irmão lê o quadro no ritmo do jogo (o relógio do Chrome atrasa em segundo plano)
     try { if (troca && !M.pausado) passoTroca(); } catch (e) {}
   }
   function receber2(txt) {
@@ -959,6 +959,16 @@
         else fim('não cancelou' + textoJogo(), '⚠️ ' + nome + ': não consegui cancelar o anúncio de ' + descAn(l) + textoJogo() + '.');
       }), 3500);
     });
+  }
+  /* 1.67 (1/12, pedido dela: a troca de informação entre as contas tem de ser quase instantânea): além do relatório de 15 em 15 minutos, a extra manda só os dados que a principal usa (saldo, anúncios, pokemon que pode ser anunciado) para um arquivo pequeno, na hora em que algo muda e, sem mudança, a cada 2 minutos como sinal de vida. */
+  let estadoAss = '', estadoEm = 0, estadoVisto = 0;
+  function subirEstado(t) {
+    if (!S.pronto || ehPrincipal() || t - estadoVisto < 10000) return;
+    estadoVisto = t;
+    const d = dadosParaPrincipal(), ass = JSON.stringify([d.orbs, d.hunt, (d.pk || []).map((p) => p.id), (d.an || []).map((a) => [a.id, a.preco])]);
+    if (ass === estadoAss && t - estadoEm < 2 * 60e3) return;
+    estadoAss = ass; estadoEm = t;
+    window.postMessage({ pokeidleExtraEstado: { conta: S.nick, texto: '\nDADOS ' + JSON.stringify(d) + '\n' } }, location.origin);
   }
   function dadosParaPrincipal() { // 1.20: o que a principal precisa para os comandos e a escada (lido do relatório no GitHub)
     const fic = (p) => ({ id: p.id, nome: p.nome, level: p.level, nota: p.nota, potencia: p.potencia || 1, quality: p.quality, ivTotal: p.ivTotal || Object.values(p.ivs || {}).reduce((a, b) => a + (Number(b) || 0), 0), shiny: !!p.shiny, tm: !!(p.tmAoe || p.tmElemental || p.refinoTotal > 0) });

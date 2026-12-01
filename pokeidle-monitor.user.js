@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.39.0
+// @version      2.40.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -2315,6 +2315,23 @@
           onload: (r2) => { if (r2.status === 200) { try { lerSinaisDaExtra(x.name.replace(/\.txt$/i, ''), r2.responseText); } catch (e) { console.warn('[monitor] relatório da extra', e); } try { lerDadosDaExtra(nomeFamilia(x.name.replace(/\.txt$/i, '')), r2.responseText); } catch (e) { console.warn('[monitor] dados da extra', e); } } } }), i * 4000));
       } });
   }
+  /* 2.40.0 (1/12, pedido dela: a troca de informação entre as contas tem de ser quase instantânea): cada extra grava um arquivo pequeno (estado/NICK.json) quando algo muda e a cada 2 minutos; a principal lê os três a cada 15 s, com leitura condicional, e trata o que chegar como trata os dados do relatório. Painel, ficha para os comandos, escada e reanúncio deixam de esperar o relatório de 15 minutos. */
+  const estadoEtag = {}, estadoLeitura = { boa: 0, erro: '' };
+  function lerEstadoExtras() {
+    const chave = ghChave(), nicks = est('familiaNicks', []) || []; if (!chave || !nicks.length) return;
+    for (const nk of nicks) {
+      GM_xmlhttpRequest({ method: 'GET', url: ghUrl('estado/' + nk + '.json') + '?ref=' + GH_RAMO, timeout: 12000, nocache: true,
+        headers: Object.assign({ Authorization: 'Bearer ' + chave, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' }, estadoEtag[nk] ? { 'If-None-Match': estadoEtag[nk] } : {}),
+        onload: (r) => {
+          if (r.status === 304) { estadoLeitura.boa = Date.now(); return; }
+          if (r.status !== 200) { if (r.status !== 404) estadoLeitura.erro = 'o GitHub respondeu ' + r.status; return; }
+          estadoLeitura.boa = Date.now(); estadoLeitura.erro = '';
+          const m = String(r.responseHeaders || '').match(/^etag:[ \t]*(.+)$/im); estadoEtag[nk] = m ? m[1].trim() : '';
+          try { lerDadosDaExtra(nomeFamilia(nk), r.responseText); } catch (e) { console.warn('[monitor] estado da extra', e); }
+        } });
+    }
+  }
+  setInterval(lerEstadoExtras, 15000);
   function lerSinaisDaExtra(nick, txt) {
     const ini = txt.indexOf('## Sinais recebidos'); if (ini < 0) return;
     const fimS = txt.indexOf('\n## ', ini + 5), ano = new Date().getFullYear();
@@ -5822,7 +5839,9 @@
     let d = null; try { d = JSON.parse(txt.slice(i + 7, fimL > 0 ? fimL : txt.length)); } catch (e) { return null; }
     if (!d || d.v !== 1) return null;
     d.lido = Date.now();
-    const D = extrasDados(); D[nick] = d; salvar('extrasDados', D);
+    const D = extrasDados();
+    if (D[nick] && Number(D[nick].em) > Number(d.em)) return D[nick]; /* 2.40.0: o relatório de 15 minutos pode chegar depois de um estado mais novo; dado mais velho não passa por cima */
+    D[nick] = d; salvar('extrasDados', D);
     try { v3PreyExtra(nick, d); } catch (e) { console.warn('[monitor] prey da extra', e); }
     try { cuidarAnunciosExtras(nick, d); } catch (e) { console.warn('[monitor] anúncios da extra', e); }
     try { mandarCustosExtra(nick, d); } catch (e) { console.warn('[monitor] custos da extra', e); }
@@ -6080,22 +6099,24 @@
   function versaoTexto() { return 'Versão: rodando a ' + (versaoRodando() || '?') + '; publicada ' + (versaoEst.publicada ? versaoEst.publicada + ' (conferida há ' + Math.round((Date.now() - versaoEst.em) / 60e3) + ' min)' : 'ainda não conferida') + (versaoEst.erro ? '; último erro: ' + versaoEst.erro : '') + '.'; }
   function versaoEntrou() { const rodando = versaoRodando(), antes = String(est('versaoVista', '') || ''); if (!rodando || rodando === antes) return; salvar('versaoVista', rodando); if (antes) enviar('🔄 Monitor da principal atualizado: agora na ' + rodando + ' (era ' + antes + ').', true); }
   setTimeout(versaoEntrou, 60e3); setTimeout(versaoConferir, 5 * 60e3); setInterval(versaoConferir, 15 * 60e3);
-  /* 2.20.0: conta extra que para sozinha (aba travada, fechada, sessão tomada) não tinha aviso: a ponte dela morre junto. A principal já lê o relatório de cada extra no GitHub a cada 15 min; se o arquivo foi lido agora e a hora que a extra gravou nele tem mais de EXTRA_MUDA_MIN, avisa uma vez e avisa de novo quando voltar. Espera a principal estar aberta há esse tempo, para não acusar ninguém logo depois de o PC religar. */
-  const EXTRA_MUDA_MIN = 45, vigiaExtrasDesde = Date.now();
+  /* 2.20.0: conta extra que para sozinha (aba travada, fechada, sessão tomada) não tinha aviso: a ponte dela morre junto. 2.40.0 (1/12, ela: aviso em 5 a 10 minutos no máximo): com o estado de cada extra chegando a cada 2 minutos, a principal avisa quando o último estado de uma conta tem mais de EXTRA_MUDA_MIN (eram 45, pelo relatório de 15 minutos), uma vez, e avisa de novo quando ela volta. Só acusa se a própria principal está lendo o GitHub (leitura boa no último minuto) e está aberta há esse tempo. Extra ainda sem o arquivo de estado (versão antiga) segue pela regra dos 45 minutos. */
+  const EXTRA_MUDA_MIN = 7, EXTRA_MUDA_ANTIGA_MIN = 45, vigiaExtrasDesde = Date.now();
   function vigiaExtras() {
     try {
       const t = Date.now(); if (t - vigiaExtrasDesde < EXTRA_MUDA_MIN * 60e3) return;
       const D = extrasDados(), A = est('extrasMudas', {}) || {}; let mudou = false;
       const dur = (ms) => { const m = Math.round(ms / 60e3); return m >= 90 ? dec(Math.round(m / 6) / 10) + ' h' : m + ' min'; };
       for (const nick of Object.keys(D)) {
-        const d = D[nick], em = Number(d && d.em) || 0, lido = Number(d && d.lido) || 0; if (!em || t - lido > 25 * 60e3) continue;
-        if (t - em > EXTRA_MUDA_MIN * 60e3) { if (!A[nick]) { A[nick] = em; mudou = true; enviar('🔌 ' + nick + ' não manda relatório há ' + dur(t - em) + '. A aba dela pode estar travada, fechada ou com a sessão tomada. A principal segue normal.'); } }
-        else if (A[nick]) { const fora = em - A[nick]; delete A[nick]; mudou = true; enviar('🔌 ' + nick + ' voltou a relatar. Ficou uns ' + dur(fora) + ' sem dar sinal.', true); }
+        const d = D[nick], em = Number(d && d.em) || 0, lido = Number(d && d.lido) || 0; if (!em) continue;
+        const rapido = Number(d.versao) >= 1.67, limite = (rapido ? EXTRA_MUDA_MIN : EXTRA_MUDA_ANTIGA_MIN) * 60e3;
+        if (rapido ? t - estadoLeitura.boa > 60e3 : (t - lido > 25 * 60e3 || t - vigiaExtrasDesde < limite)) continue;
+        if (t - em > limite) { if (!A[nick]) { A[nick] = em; mudou = true; enviar('🔌 ' + nick + ' parou de dar sinal há ' + dur(t - em) + '. A aba dela pode estar travada, fechada ou com a sessão tomada. A principal segue normal.'); } }
+        else if (A[nick]) { const fora = em - A[nick]; delete A[nick]; mudou = true; enviar('🔌 ' + nick + ' voltou. Ficou uns ' + dur(fora) + ' sem dar sinal.', true); }
       }
       if (mudou) salvar('extrasMudas', A);
     } catch (e) { console.warn('[monitor] vigia das extras', e); }
   }
-  setInterval(vigiaExtras, 5 * 60e3);
+  setInterval(vigiaExtras, 60e3);
   if (!TELEGRAM_TOKEN) setTimeout(() => { try { console.warn('[monitor] sem o token do Telegram'); if (typeof GM_notification === 'function') GM_notification({ title: 'PokeIdle: falta o token do Telegram', text: 'Abra o menu do Tampermonkey e use "Colar o token do Telegram".', timeout: 0 }); } catch (e) {} }, 8000); // um sinal a cada 30 minutos sem lance, para medir o atraso das extras
   const TETO_UNICO = 0.5;
   function agendarLance(r, via, porque, revenda, paraPvp, conta) {
@@ -8633,5 +8654,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

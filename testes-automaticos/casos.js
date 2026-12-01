@@ -164,6 +164,21 @@ caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato ex
   igual(aviso('comprou C', [[{ text: 'x', callback_data: 'ok:123' }]]).reply_markup, undefined, 'botão de outro tipo');
 });
 
+/* ---------- estado rápido das extras (1/12, pedido dela: informação entre as contas quase instantânea; extra parada avisada em 5 a 10 minutos) ---------- */
+caso('1/12, estado da extra: chega pelo arquivo pequeno, dado mais velho não passa por cima, e conta sem sinal há mais de 7 minutos gera um aviso só e a marca sai na volta', () => {
+  const relogio = { t: 1.7e12 };
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '857', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado: { tgChat: '1', ghChave: 'chavedeteste', familiaNicks: ['CapivaraZen'] }, antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; } });
+  const T = c.T, estado = (em, orbs) => '\nDADOS ' + JSON.stringify({ v: 1, nick: 'CapivaraZen', em, versao: '1.67', orbs, gold: 1, pk: [], an: [] }) + '\n';
+  const ler = (status, texto) => { T.lerEstadoExtras(); c.pedidos.filter((p) => /estado\/CapivaraZen\.json/.test(p.url)).pop().onload({ status, responseText: texto || '', responseHeaders: 'etag: "e' + relogio.t + '"\r\n' }); };
+  const avisos = () => c.pedidos.filter((p) => /sendMessage/.test(p.url)).map((p) => JSON.parse(p.data).text).filter((t) => /^🔌 CapivaraZen/.test(t));
+  ler(200, estado(relogio.t, 1508)); igual(T.extrasDados().CapivaraZen.orbs, 1508, 'saldo lido do estado');
+  ler(200, estado(relogio.t - 10 * 60e3, 2559)); igual(T.extrasDados().CapivaraZen.orbs, 1508, 'dado mais velho não substitui o mais novo');
+  relogio.t += 5 * 60e3; ler(304); T.vigiaExtras(); igual(avisos().length, 0, 'aviso com 5 minutos sem sinal');
+  relogio.t += 3 * 60e3; ler(304); T.vigiaExtras(); igual(avisos().length, 1, 'aviso com 8 minutos sem sinal'); contem(avisos()[0], 'parou de dar sinal há 8 min', 'texto do aviso');
+  relogio.t += 5 * 60e3; ler(304); T.vigiaExtras(); igual(avisos().length, 1, 'aviso repetido');
+  relogio.t += 60e3; ler(200, estado(relogio.t, 1508)); igual(!!c.guardado.get('extrasMudas').CapivaraZen, true, 'conta marcada como parada'); T.vigiaExtras(); igual(!!c.guardado.get('extrasMudas').CapivaraZen, false, 'marca de parada depois da volta'); /* a mensagem da volta fica na fila de envio atrás da primeira, que no teste não tem resposta do Telegram */
+});
+
 /* ---------- shiny com erro de digitação no preço (29/11 Leafeon a 15, 30/11 Kabutops a 8) ---------- */
 caso('1/12, decisão dela: shiny a até 10% da menor estimativa é caso forte mesmo com a IA e o modelo discordando; acima disso a discordância continua barrando', () => {
   const { T } = principal(1165);

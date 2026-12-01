@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: ponte das extras
 // @namespace    biafontenelle.pokeidle
-// @version      1.16
+// @version      1.17
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @description  Ponte das contas extras do PokeIdle da Bia: Telegram, GitHub e sinal de vida. O histórico das versões fica no git.
@@ -18,7 +18,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.16';
+  const VERSAO = '1.17';
 
   const TOKEN_DO_ARQUIVO = 'COLE_AQUI_O_TOKEN', CHAT_DO_ARQUIVO = '1451127393';
   // 1.3: o token e o chat ficam guardados no Tampermonkey deste perfil. Se o arquivo vier sem eles (cópia do Projeto), usa os guardados; se vier com eles, guarda.
@@ -111,6 +111,12 @@
       onerror: () => cb(null), ontimeout: () => cb(null) });
   }
   // grava (cria ou substitui) um arquivo no repositório. fim(ok, motivo)
+  let estadoOcupado = false, estadoFila = null;
+  function estadoSubir(nick, texto) {
+    if (estadoOcupado) { estadoFila = [nick, texto]; return; }
+    estadoOcupado = true;
+    ghSubir('estado/' + nick + '.json', texto, 'estado ' + nick, () => { estadoOcupado = false; if (estadoFila) { const f = estadoFila; estadoFila = null; estadoSubir(f[0], f[1]); } });
+  }
   function ghSubir(caminho, texto, msg, fim) {
     fim = fim || (() => {});
     const chave = ghChave(); if (!chave) return fim(false, 'sem a chave do GitHub');
@@ -247,6 +253,9 @@
   window.addEventListener('message', (e) => {
     const d = e && e.data; if (!d) return;
     if (d.pokeidleExtraPulso) { ultimoPulsoPagina = Date.now(); if (d.pokeidleExtraPulso.conta) conta = String(d.pokeidleExtraPulso.conta); if (d.pokeidleExtraPulso.versao) versaoExtra = String(d.pokeidleExtraPulso.versao); lerQuadro(); return; }
+    /* 1.17 (1/12): o estado pequeno da conta vai para estado/NICK.json; a principal lê esse arquivo a cada 15 s. Um envio por vez; se chegar outro no meio, só o mais novo é mandado depois. */
+    const es = d.pokeidleExtraEstado;
+    if (es) { if (e.origin === location.origin && typeof es.texto === 'string' && es.texto.length < 30000 && /^[A-Za-z0-9_]{2,30}$/.test(String(es.conta || '')) && String(es.conta).toLowerCase() !== CONTA_PRINCIPAL) estadoSubir(String(es.conta), es.texto); return; }
     const rel = d.pokeidleExtraRelatorio; // 1.2
     if (rel) { if (e.origin === location.origin && typeof rel.texto === 'string' && rel.texto.length < 5e6 && String(rel.conta || '').toLowerCase() !== CONTA_PRINCIPAL) { if (rel.conta && !conta) conta = String(rel.conta); relatorioChegou(rel.nome, rel.texto, !!rel.soGitHub); } return; }
     const a = d.pokeidleExtraAviso;
