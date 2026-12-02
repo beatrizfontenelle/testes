@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.56.0
+// @version      2.57.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1913,7 +1913,7 @@
   /* dá o lance pela função central (a via continua "reforço do Coach", que é a exceção da trava única decidida por ela) */
   function reforcoComprar(n, r, f, m, v) {
     const c = reforcoCfg(), o = c.ordens.find((x) => x.n === n); if (!o || o.lance || lances.has(r.id) || pagosIds.has(r.id)) return false;
-    o.lance = { id: r.id, pid: Number(r.pokemonId || f.id) || 0, nome: f.nome + ' Nv ' + f.level, em: Date.now(), sai: m.sai.id, preco: emGemas(r) }; reforcoSalvar(c);
+    o.lance = { id: r.id, pid: Number(r.pokemonId || f.id) || 0, nome: f.nome + ' Nv ' + f.level, em: Date.now(), sai: m.sai.id, preco: emGemas(r), saldo: Number(ler().gemas) || 0 }; reforcoSalvar(c);
     agendarLance(r, 'reforço do Coach', 'ordem de reforço ' + n + ' (' + o.funcao + ', vaga do ' + m.sai.nome + '): ' + reforcoFichaTxt(r, f, m) + '; ' + v.txt + '; ' + ivsTxt(f), '', true, null);
     return true;
   }
@@ -1944,10 +1944,17 @@
       if (!o.lance || Date.now() - o.lance.em < 15 * 60e3) continue;
       const cc = contaCache, tem = !!(cc && cc.todos && (cc.todos.has(Number(o.lance.pid)) || cc.todos.has(String(o.lance.pid))));
       if (tem) continue;
+      /* 2/12 19h56, pedido dela (uma compra só, sem risco de repetir): se o anúncio consta como pago, ou o saldo caiu o valor do lance, a compra aconteceu e o pokemon só não apareceu na conta ainda. A ordem se encerra em vez de voltar a comprar. */
+      const livre = Number(ler().gemas) || 0, pago = pagosIds.has(o.lance.id) || (o.lance.saldo > 0 && livre <= o.lance.saldo - 0.9 * (o.lance.preco || 0));
+      if (pago) {
+        enviar('🥊 Ordem ' + o.n + ' (' + o.funcao + '): o lance no ' + o.lance.nome + ' foi pago, mas ainda não vi o pokemon na conta. Encerrei a ordem para não comprar outro. Confira a Coleção e ponha no time à mão.', true);
+        relatorio.push([Date.now(), o.lance.nome, 'ordem de reforço ' + o.n + ' encerrada: lance pago e pokemon ainda não visto na conta']); salvar('relatorio', relatorio);
+        o.fim = true; mudou = true; continue;
+      }
       enviar('🥊 Ordem ' + o.n + ' (' + o.funcao + '): o lance no ' + o.lance.nome + ' não virou compra (perdi o sorteio ou o anúncio saiu). A ordem continua aberta.', true);
       delete o.lance; mudou = true;
     }
-    if (mudou) reforcoSalvar(c);
+    if (mudou) { c.ordens = c.ordens.filter((o) => !o.fim); reforcoSalvar(c); }
   }
   /* chamado para todo anúncio em Gemas que chega do Mercado */
   function reforcoOlhar(r) {
@@ -8821,5 +8828,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { reforcoCfg, reforcoMede, reforcoDecide, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

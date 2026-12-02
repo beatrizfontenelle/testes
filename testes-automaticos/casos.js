@@ -416,6 +416,16 @@ caso('2/12 16h30, pedido dela ("é pra você fazer tudo, me diga qual comprar"):
   contem(fonte, "if (sc.leitura) return mercadoGravar(sc, motivo);", 'no fim grava o arquivo e não recomenda nem compra');
 });
 
+caso('2/12 19h56, pedido dela (uma compra só por ordem, sem risco de comprar dois): lance pago cujo pokemon ainda não apareceu na conta encerra a ordem; lance que não foi pago solta a ordem, que continua aberta', () => {
+  const { T } = timeDeTeste(), velho = Date.now() - 16 * 60e3, base = { funcao: 'atirador', vaga: 'chandelure', ate: 1200, rende: 1.1, especies: [], fora: [], modo: 'auto' };
+  T.salvar('ordensReforco', { seq: 2, ordens: [
+    Object.assign({ n: 1 }, base, { lance: { id: 11, pid: 999001, nome: 'Teste Nv 1', em: velho, sai: 1, preco: 900, saldo: 5000 } }),
+    Object.assign({ n: 2 }, base, { vaga: 'garchomp', lance: { id: 12, pid: 999002, nome: 'Teste Nv 2', em: velho, sai: 1, preco: 900, saldo: 0 } }) ] });
+  T.reforcoConferir();
+  const os = T.reforcoCfg().ordens;
+  igual(os.length, 1, 'a ordem com o saldo 900 abaixo do que havia no lance se encerrou'); igual(os[0].n, 2, 'a outra continua'); igual(os[0].lance, undefined, 'e ficou sem lance, livre para o próximo');
+});
+
 caso('ordem de reforço: duas ordens ao mesmo tempo (um tanque e um atirador), criadas por comando; a mesma vaga não aceita duas', () => {
   const { T } = timeDeTeste();
   igual(T.comandoOrdem('ordem atirador chandelure 1300'), true, 'cria a de atirador'); igual(T.comandoOrdem('ordem tanque garchomp 900'), true, 'cria a de tanque');
