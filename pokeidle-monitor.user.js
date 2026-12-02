@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.54.0
+// @version      2.55.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1939,6 +1939,26 @@
     scout = { ordem: o.n, comprar: !!comprar, teto, pag: 0, ate: SCOUT_PAGINAS, n: 0, paginas: 0, total: 0, menor: 0, ids: new Set(), achados: [], pagIds: null, pedidoEm: 0, recebida: false, tentou: -1, fim: 0 };
     scoutPedir(); return true;
   }
+  /* Leitura do Mercado para o Claude (2/12, pedido dela: "é pra você fazer tudo, me diga qual comprar"): o pedido-relatorio.json traz mercado: { max, min } e o bot lê os anúncios em Gemas
+     dessa faixa de preço, do mais caro para o mais barato, e grava a ficha de cada um em principal/mercado-pvp.txt. Só lê: não compra, não pergunta e não manda nada no Telegram. */
+  function mercadoLer(q) {
+    const max = Math.floor(Number(q && q.max) || 0), min = Math.max(1, Math.floor(Number(q && q.min) || 1));
+    if (!(max > 0)) return false;
+    if (scout) { relatorio.push([Date.now(), 'leitura do Mercado para o PvP', 'não comecei: há outra varredura rodando']); salvar('relatorio', relatorio); return false; }
+    scout = { ordem: 0, leitura: { min, max, linhas: [] }, comprar: false, teto: max, pag: 0, ate: SCOUT_PAGINAS, n: 0, paginas: 0, total: 0, menor: 0, ids: new Set(), achados: [], pagIds: null, pedidoEm: 0, recebida: false, tentou: -1, fim: 0 };
+    scoutPedir(); return true;
+  }
+  function mercadoLinha(r) {
+    const f = Object.assign({}, r.ficha, { id: r.pokemonId || r.ficha.id }), v = reforcoValor(r, f), i = f.ivs || {};
+    return [r.id, f.id, f.speciesId, f.nome, f.level, f.quality, f.potencia || 1, f.shiny ? 1 : 0, [i.hp, i.atk, i.def, i.spAtk, i.spDef, i.speed], f.tmElemental || '', f.tmFisico ? 1 : 0, f.refino || null,
+      Math.round(emGemas(r)), r.vendedor || '', r.criadoEm || 0, Math.round(v.justo || 0), v.base];
+  }
+  function mercadoGravar(sc, motivo) {
+    const L = sc.leitura, cab = '# Mercado para o PvP, lido em ' + quando(Date.now()) + ': anúncios em Gemas de ' + L.max + ' para baixo (pedido até ' + L.min + '; o mais barato lido custa ' + (sc.menor || 0) + '); ' + sc.paginas + ' páginas' +
+      (motivo ? '; parou: ' + motivo : '') + '. Cada linha: anúncio, pokemon, espécie, nome, nível, qualidade, potência, shiny, IVs [HP, Atk, Def, AtkEsp, DefEsp, Vel], Z-Move, Z-Move físico, refino, preço, vendedor, criado em, valor justo do bot, base do valor.\n';
+    ghSubir('principal/mercado-pvp.txt', cab + L.linhas.map((x) => JSON.stringify(x)).join('\n') + '\n', 'mercado para o PvP ' + quando(Date.now()), (ok, mot) => {
+      relatorio.push([Date.now(), 'leitura do Mercado para o PvP', (ok ? 'gravei ' : 'NÃO gravei (' + mot + ') ') + L.linhas.length + ' anúncios de ' + L.max + ' até ' + (sc.menor || 0) + ' Gemas']); salvar('relatorio', relatorio); });
+  }
   function scoutPedir() {
     if (!scout || scout.fim) return;
     scout.pedidoEm = Date.now(); scout.recebida = false;
@@ -1953,12 +1973,13 @@
     scout.pagIds = new Set(); for (const x of j.linhas) { if (!x) continue; scout.pagIds.add(x.id); const px = Number(x.preco) || 0; if (x.moeda === 'orb' && px > 0 && (!scout.menor || px < scout.menor)) scout.menor = px; }
     if (Number(j.total) > 0) scout.total = Number(j.total);
     const pp = Number(j.porPagina) || 24, acabou = !j.linhas.length || (scout.total > 0 && (scout.pag + 1) * pp >= scout.total);
-    setTimeout(() => { if (!scout || scout.fim) return; if (acabou) return scoutEncerrar(''); if (scout.pag + 1 >= scout.ate) return scoutEncerrar('', true); scout.pag++; scoutPedir(); }, acabou ? 400 : SCOUT_MS);
+    setTimeout(() => { if (!scout || scout.fim) return; if (acabou || (scout.leitura && scout.menor > 0 && scout.menor < scout.leitura.min)) return scoutEncerrar(''); if (scout.pag + 1 >= scout.ate) return scoutEncerrar('', true); scout.pag++; scoutPedir(); }, acabou ? 400 : SCOUT_MS);
   }
   function scoutOlhar(r) {
     if (!scout || scout.fim || !r || r.moeda !== 'orb' || !r.ficha || scout.ids.has(r.id)) return;
     if ((Number(r.preco) || 0) > scout.teto || !(scout.pagIds && scout.pagIds.has(r.id))) return;
     scout.ids.add(r.id); scout.n++;
+    if (scout.leitura) { scout.leitura.linhas.push(mercadoLinha(r)); return; }
     const eu = String(ler().nick || '').toLowerCase(); if (eu && String(r.vendedor || '').toLowerCase() === eu) return;
     const o = reforcoCfg().ordens.find((x) => x.n === scout.ordem); if (!o) return;
     const f = Object.assign({}, r.ficha, { id: r.pokemonId || r.ficha.id }), m = reforcoMede(o, f); if (m.nao) return;
@@ -1967,6 +1988,7 @@
   function scoutEncerrar(motivo, temMais) {
     if (!scout || scout.fim) return; scout.fim = Date.now();
     const c = reforcoCfg(), o = c.ordens.find((x) => x.n === scout.ordem), sc = scout; scout = null;
+    if (sc.leitura) return mercadoGravar(sc, motivo);
     if (!o) return;
     /* melhor primeiro: menor custo por ganho de luta (aguenta x bate em relação a quem sai) */
     const ganho = (x) => Math.max(0.01, x.m.ganho - 1), A = sc.achados.slice().sort((a, b) => emGemas(a.r) / ganho(a) - emGemas(b.r) / ganho(b));
@@ -6051,6 +6073,7 @@
         salvar('v3PedidoRel', t);
         if (!visto || Date.now() - t > 20 * 60e3) return; // primeira leitura ou pedido velho: só anota
         quadroPublicar({ k: 'relatorio' }, true); baixarArquivo('github-leve');
+        if (o.mercado) mercadoLer(o.mercado);
         relatorio.push([Date.now(), 'relatório na hora', 'pedido do Claude (' + (o.motivo || 'sem motivo') + '): subindo as 4 contas']); salvar('relatorio', relatorio);
       } catch (e) {} } });
   }
@@ -8752,5 +8775,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { reforcoCfg, reforcoMede, reforcoDecide, medirLuta, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { reforcoCfg, reforcoMede, reforcoDecide, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

@@ -389,6 +389,18 @@ caso('2/12 17h, decisão dela (reforço se mede pelo Poder de luta, o número do
   contem(fonte, "e && e.evo ? GOLPE_SEM_600 : FORCA_GOLPE", 'quem ainda evolui não conta golpe de 600');
 });
 
+caso('2/12 16h30, pedido dela ("é pra você fazer tudo, me diga qual comprar"): a leitura do Mercado a pedido do Claude só lê e grava as fichas; não manda nada no Telegram, não compra e não começa por cima de outra varredura', () => {
+  const { T } = timeDeTeste(), fonte0 = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  igual(T.mercadoLer({}), false, 'sem preço máximo não lê');
+  igual(T.mercadoLer({ max: 1350, min: 300 }), true, 'começa a leitura');
+  contem(fonte0, "if (scout) { relatorio.push([Date.now(), 'leitura do Mercado para o PvP', 'não comecei: há outra varredura rodando'])", 'não começa por cima de outra varredura');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  const trecho = fonte.slice(fonte.indexOf('function mercadoLer('), fonte.indexOf('function scoutPedir('));
+  for (const x of ['enviar(', 'propor(', 'agendarLance(', 'pedirCompraAnuncio(']) igual(trecho.indexOf(x), -1, 'a leitura não chama ' + x);
+  contem(fonte, "if (scout.leitura) { scout.leitura.linhas.push(mercadoLinha(r)); return; }", 'na leitura o anúncio só é anotado, sem passar por ordem nenhuma');
+  contem(fonte, "if (sc.leitura) return mercadoGravar(sc, motivo);", 'no fim grava o arquivo e não recomenda nem compra');
+});
+
 caso('ordem de reforço: duas ordens ao mesmo tempo (um tanque e um atirador), criadas por comando; a mesma vaga não aceita duas', () => {
   const { T } = timeDeTeste();
   igual(T.comandoOrdem('ordem atirador chandelure 1300'), true, 'cria a de atirador'); igual(T.comandoOrdem('ordem tanque garchomp 900'), true, 'cria a de tanque');
