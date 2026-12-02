@@ -297,14 +297,14 @@ caso('1/12 11h24, pedido dela: toda captura que vai para a Coleção sai numa me
   igual(X.M.capPend.length, 0, 'capturas pendentes depois do aviso');
 });
 
-caso('1/12 11h56, print dela: seis comandos de coach e scout colados numa mensagem só são executados um por linha, em vez de cair na IA', () => {
+caso('1/12 11h56, print dela: seis comandos colados numa mensagem só são executados um por linha, em vez de cair na IA (2/12: os comandos de coach e scout viraram "ordem" e "ordens")', () => {
   const { T, pedidos } = principal(1443);
   const antes = pedidos.length;
-  T.tgComando('coach vaga garchomp\ncoach papel frente\ncoach especies todas\ncoach aguenta 2\ncoach bate 0\nscout 500', {});
+  T.tgComando('ordens teto 3500\nordens esticado 3700\nordens tolerancia 5\nordens reserva 3300\nordens\nordens parar', {});
   igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(coach|scout|chave|trocar|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral)');
-  contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de coach, scout e chave');
+  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral)');
+  contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de ordem e chave');
 });
 
 caso('1/12 15h14, Charmander shiny de 1.115 Gemas: shiny comprado pela principal avisa uma vez só, com o valor e a oferta de anúncio', () => {
@@ -326,10 +326,59 @@ caso('1/12 16h17, pedido dela: mensagem privada de amigo vira aviso no Telegram 
   igual(T.est('dmVisto', {}).yetz, 1796149999000, 'a lista com a mesma mensagem não avisa de novo');
 });
 
-caso('1/12 16h18, print dela: ajuste do Coach ("coach vaga", "coach bate"...) responde com uma linha; o texto inteiro só no "coach" sozinho', () => {
+/* 2/12 06h06, decisão dela: o Coach de uma vaga deu lugar às ordens de reforço (uma função só, várias ordens ao mesmo tempo, nada cravado). O caso de 1/12 16h18 (ajuste do Coach responde com uma linha) saiu junto com o Coach. */
+function timeDeTeste() {
+  const fx = require('./time-pvp-0112.json'), { T, enviados } = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), {});
+  const esp = new Map(); for (const e of fx.especies) esp.set(e.pokeId, { b6: [e.baseHp, e.baseAtk, e.baseDef, e.baseSpAtk, e.baseSpDef, e.baseSpeed], hp: e.baseHp, atk: e.baseAtk, spAtk: e.baseSpAtk, tipos: [e.type1, e.type2].filter(Boolean) });
+  T.testePvp({ todos: new Map(fx.time.map((p) => [p.id, p])), quando: Date.now() }, esp); T.salvar('timePvp', fx.time.map((p) => p.id));
+  const POT = [1, 1, 1.05, 1.1, 1.25, 2];
+  const ficha = (nome, level, pot, q, iv, shiny) => { const e = fx.especies.find((x) => x.name === nome), b = [e.baseHp, e.baseAtk, e.baseDef, e.baseSpAtk, e.baseSpDef, e.baseSpeed], st = {};
+    ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'].forEach((k, i) => { st[k] = Math.round((b[i] + 2 * iv) * (level / 100) * Math.pow(q, i === 0 || i === 5 ? 0.95 : 0.8) * POT[pot] * (shiny ? 3 : 1)); });
+    return { id: 990000 + level, speciesId: e.pokeId, nome, tipos: [e.type1, e.type2].filter(Boolean), level, quality: q, potencia: pot, shiny: !!shiny, stats: st }; };
+  return { T, enviados, fx, ficha };
+}
+const ordemT = (funcao, vaga) => ({ n: 1, funcao, vaga, ate: 5000, aguenta: funcao === 'tanque' ? 1.5 : 0.5, bate: funcao === 'tanque' ? 0 : 1.2, especies: [], fora: [], modo: 'auto' });
+
+caso('ordem de reforço, tanque na vaga do Garchomp (time real de 1/12): a Blissey Nv 1453 P5 de Defesa base 10 não passa como tanque (furo 3 da vistoria); o Rhyperior Nv 1609 P5 passa', () => {
+  const { T, ficha } = timeDeTeste(), o = ordemT('tanque', 'garchomp');
+  igual(T.reforcoMede(o, ficha('Blissey', 1453, 5, 1.5, 16)).nao, 'abaixo do mínimo da ordem', 'Blissey medida pela defesa mais fraca');
+  const r = T.reforcoMede(o, ficha('Rhyperior', 1609, 5, 1.585, 16));
+  igual(!r.nao && r.fa >= 1.5 && r.sai.nome === 'Garchomp', true, 'Rhyperior aguenta 1,5 vez ou mais o Garchomp');
+  igual(T.reforcoMede(o, ficha('Glaceon', 2064, 5, 1.096, 16)).nao, 'não é tanque', 'atirador não entra em ordem de tanque');
+});
+
+caso('ordem de reforço, atirador na vaga do Chandelure: Jynx Nv 1714 P5 e Glaceon Nv 2064 P5 servem; shiny também pode servir (2/12, ela: não existe critério contra shiny); espécie repetida não', () => {
+  const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure');
+  for (const c of [['Jynx', 1714, 5, 1.35, 19], ['Glaceon', 2064, 5, 1.096, 16], ['Numel', 2279, 1, 1.3, 16, true]]) { const r = T.reforcoMede(o, ficha(...c)); igual(!r.nao && r.fb >= 1.2, true, c[0] + ' bate 1,2 vez ou mais o Chandelure'); }
+  igual(T.reforcoMede(o, ficha('Roserade', 2500, 5, 1.8, 32)).nao, 'espécie repetida no time', 'segundo Roserade');
+  igual(T.reforcoMede(Object.assign({}, o, { especies: ['jynx'] }), ficha('Glaceon', 2064, 5, 1.096, 16)).nao, 'fora das espécies pedidas', 'filtro de espécies da ordem');
+});
+
+caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {
+  const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure'), c = T.reforcoCfg(), f = ficha('Glaceon', 2064, 5, 1.096, 16), m = T.reforcoMede(o, f);
+  igual(c.tolerancia, 0.05, 'tolerância'); igual(c.tetoTime, 3500, 'teto do time'); igual(c.tetoEsticado, 3700, 'teto esticado');
+  const an = (preco) => ({ id: 1, moeda: 'orb', preco, tipo: 'pokemon', ficha: f }), d = (preco, justo, ate) => T.reforcoDecide(Object.assign({}, c, { reserva: -1e9 }), Object.assign({}, o, { ate: ate || 5000 }), an(preco), m, { justo, base: 'teste' });
+  igual(d(1040, 1000).ok, true, '4% acima do justo passa');
+  igual(d(1060, 1000).negociar, true, '6% acima do justo não compra e avisa para negociar');
+  igual(!!d(900, 0).nao, true, 'sem valor justo não compra');
+  igual(!!d(1400, 2000, 1300).nao, true, 'acima do teto da ordem não compra');
+  igual(d(1400, 2000, 1400).ok, true, '2/12: Glaceon a 1.400 com ordem até 1.400 passa (o teto escondido de 25% do saldo saiu)');
+  igual(!!d(3600, 4000).push, true, 'time entre 3.500 e 3.700: só perguntando');
+  igual(!!d(3800, 4000).nao, true, 'time acima de 3.700: não compra');
+});
+
+caso('ordem de reforço: duas ordens ao mesmo tempo (um tanque e um atirador), criadas por comando; a mesma vaga não aceita duas', () => {
+  const { T } = timeDeTeste();
+  igual(T.comandoOrdem('ordem atirador chandelure 1300'), true, 'cria a de atirador'); igual(T.comandoOrdem('ordem tanque garchomp 900'), true, 'cria a de tanque');
+  T.comandoOrdem('ordem tanque garchomp 800');
+  const os = T.reforcoCfg().ordens; igual(os.length, 2, 'ordens abertas'); igual(os.map((x) => x.funcao + ' ' + x.vaga + ' ' + x.ate).join('; '), 'atirador chandelure 1300; tanque garchomp 900', 'as duas ordens');
+  T.comandoOrdem('ordem 1 ate 1200'); T.comandoOrdem('ordem 2 modo push'); T.comandoOrdem('ordem 2 especies rhyperior, steelix');
+  const o2 = T.reforcoCfg().ordens; igual(o2[0].ate, 1200, 'ajuste do teto'); igual(o2[1].modo, 'push', 'modo push'); igual(o2[1].especies.join(','), 'rhyperior,steelix', 'espécies');
+  T.comandoOrdem('ordem 1 cancelar'); igual(T.reforcoCfg().ordens.length, 1, 'cancelar tira só a ordem pedida');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  const i = fonte.indexOf("if (!/^\\/?coach$/.test(b)) { enviar('🥊 Coach: vaga do '"), j = fonte.indexOf("enviar('🥊 Vigia de reforço do Coach: '");
-  igual(i > 0 && j > i, true, 'a resposta curta dos ajustes vem antes do texto completo e encerra o comando');
+  contem(fonte, "!/^(shiny caro|vigia manual|reforço do Coach$)/.test(String(L.via || ''))", 'o orçamento antigo de PvP não cancela mais o lance da ordem');
+  contem(fonte, "if (origem === 'ordem de reforço') return relatarMsg(rel, ok ? 'É o reforço da ordem de '", 'quem sai do time fica guardado, sem anunciar');
+  for (const resto of ['coachCfg', 'coachRegra', 'olharAlvoCoach', 'comandoCoach', 'comandoScout', 'coachAlvo', 'coachForca']) igual(fonte.indexOf(resto), -1, 'resto do Coach no monitor (' + resto + ')');
 });
 
 caso('1/12 21h13, print dela (Lucario shiny #226693355 a 3.600): o botão de anunciar do shiny recém-comprado não responde "Não achei"; espera a conta ser relida e anuncia. E a mensagem de compra diz o sorteio também quando só ela entrou (1/1)', () => {
@@ -346,9 +395,9 @@ caso('1/12 16h50, pedido dela (limpar o que é regra antiga de PvP): a vigia ant
   contem(fonte, "return comandoVigiar('vigiar');", 'o comando "vigia" mostra a vigia manual, a única que existe');
 });
 
-caso('1/12 16h50: numa instalação limpa (o Lenovo, se perder os dados do Tampermonkey) o Coach nasce desligado e sem lista de espécies', () => {
+caso('1/12 16h50: numa instalação limpa (o Lenovo, se perder os dados do Tampermonkey) o reforço nasce sem nenhuma ordem aberta (2/12: o Coach virou ordens de reforço)', () => {
   const { T } = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), {});
-  igual(T.est('coachAlvo', null), null, 'nenhuma configuração do Coach é criada sozinha');
+  igual(T.est('ordensReforco', null), null, 'nenhuma ordem de reforço é criada sozinha'); igual(T.reforcoCfg().ordens.length, 0, 'sem ordens abertas');
 });
 
 caso('1/12 15h26, decisão dela: anúncio vencido de extra volta ao Mercado só pelo caminho da principal (um degrau abaixo); a conta não recoloca sozinha e avisa se ele ficar parado (caso do Gengar Nv 508 da Vortek77)', () => {
