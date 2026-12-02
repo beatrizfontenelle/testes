@@ -332,6 +332,12 @@ caso('1/12 16h18, print dela: ajuste do Coach ("coach vaga", "coach bate"...) re
   igual(i > 0 && j > i, true, 'a resposta curta dos ajustes vem antes do texto completo e encerra o comando');
 });
 
+caso('1/12 21h13, print dela (Lucario shiny #226693355 a 3.600): o botão de anunciar do shiny recém-comprado não responde "Não achei"; espera a conta ser relida e anuncia. E a mensagem de compra diz o sorteio também quando só ela entrou (1/1)', () => {
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "setTimeout(() => comandoAnunciar(b, direto, vez + 1), 30e3)", 'o anunciar de comprado há pouco tenta de novo até ele aparecer na conta');
+  contem(fonte, "(totS >= 1 ? ' (sorteio '", 'sorteio com um participante também aparece na mensagem de compra');
+});
+
 caso('1/12 16h50, pedido dela (limpar o que é regra antiga de PvP): a vigia antiga do PvP, o registro "candidato ao PvP", a regra aposentada com o orçamento de 750 e as três sementes de uma vez só não existem mais no monitor', () => {
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   for (const resto of ['pvpRegra', 'textoPvpMes', 'PVPM_ORCAMENTO', 'PVPJ_', 'PVPV_', 'vigiaPvp', 'textoVigia', 'vigiaVendeu', 'anotarCandidatoPvp', 'ganhoMinReforco', 'vigiaSemente21121', 'coachSemente21414', 'v3GarchTroca1', 'aposentada']) {

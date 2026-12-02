@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.50.0
+// @version      2.51.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -3589,7 +3589,7 @@
     if (!comprasPorPokemon[pid]) { comprasPorPokemon[pid] = { bruto: r.preco, moeda: r.moeda, em: Date.now() }; salvar('comprasPorPokemon', comprasPorPokemon); }
     /* 2.12.60 (24/11, pedido dela): uma mensagem só, igual à das extras: "Comprei X por Y (sorteio com N) e já anunciei por Z (recebe, lucro)". Se for para o time de PvP, a mesma mensagem diz isso. Se em 90 s o destino não saiu, vai a mensagem antiga. */
     /* 2.38.0 (1/12): a compra da principal sai no mesmo molde das extras: "NICK comprou X Nv N (#código) por P (sorteio a/b) e já anunciou por Z Gemas (lucro ~L)." */
-    const rel = { cab: '🎉 ' + (ler().nick || 'principal') + ' comprou ' + ((r.ficha && r.ficha.nome) || 'pokemon') + (r.ficha && r.ficha.shiny ? ' shiny' : '') + (r.ficha && r.ficha.level ? ' Nv ' + r.ficha.level : '') + ' (#' + pid + ') por ' + precoTxt(r) + (totS > 1 ? ' (sorteio ' + (outrasFam.length || totS <= 50 ? (1 + outrasFam.length) + '/' + fmt(totS) : 'com ' + fmt(totS)) + ')' : ''), seguir: '↪️ ' + ((r.ficha && r.ficha.nome) || '') + ' (#' + pid + '):', feito: false, junto: true };
+    const rel = { cab: '🎉 ' + (ler().nick || 'principal') + ' comprou ' + ((r.ficha && r.ficha.nome) || 'pokemon') + (r.ficha && r.ficha.shiny ? ' shiny' : '') + (r.ficha && r.ficha.level ? ' Nv ' + r.ficha.level : '') + ' (#' + pid + ') por ' + precoTxt(r) + (totS >= 1 ? ' (sorteio ' + (outrasFam.length || totS <= 50 ? (1 + outrasFam.length) + '/' + fmt(totS) : 'com ' + fmt(totS)) + ')' : ''), seguir: '↪️ ' + ((r.ficha && r.ficha.nome) || '') + ' (#' + pid + '):', feito: false, junto: true };
     try { const jb = L.conta && L.conta.b && (L.conta.b.justo || L.conta.b.mediana), ps = L.conta && (L.conta.pes || L.conta.saida); rel.aval = jb > 0 ? 'Vale ~' + fmt(Math.round(jb)) + (ps > 0 ? ' (pessimista ~' + fmt(Math.round(ps)) + ')' : '') + '. ' : ''; } catch (e) { rel.aval = ''; } /* 2.14.22 */
     let cal = ''; // 2.12.8: previsão calibrada nas revendas medidas (a escada não usa este número)
     try { const med = L.conta && L.conta.b && L.conta.b.mediana, cg = emGemas(r), espC = L.conta && L.conta.saida > 0 ? L.conta.saida : Infinity; if (med > 0 && !L.paraPvp && !(r.ficha && r.ficha.shiny) && V3_REVENDA_REAL * med < espC) { const pv = Math.max(1, Math.round(V3_REVENDA_REAL * med)), rc = liquido(pv); cal = ' Pelo que as revendas vêm rendendo, costuma sair por ~' + fmt(pv) + ' (você recebe ~' + fmt(rc) + ', ' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ').'; } } catch (e) {}
@@ -4954,7 +4954,7 @@
       setTimeout(() => meusAgora((ls) => { const x = ls.find((y) => y.id === r.id); enviar(x && x.preco === novo ? '✅ ' + (ler().nick || 'principal') + ': ' + nomeAnuncio(x) + ' #' + r.pokemonId + ' agora a ' + fmt(novo) + ' Gemas (você recebe ~' + fmt(liquido(novo)) + ').' + custoEnxuto(r.pokemonId, novo) : '⚠️ Não confirmei a mudança de preço do ' + r.ficha.nome + '. Confira no jogo.'); }), 3000);
     });
   }
-  function comandoAnunciar(b, direto) {
+  function comandoAnunciar(b, direto, tentativa) {
     const confirmar = (texto, fn) => { if (!direto) return pedirOk(texto, fn); fn(); }; // 2.5: frase exata executa direto (o "✅ Anunciado" confirma)
     const m = b.match(/^\/?anunciar\s+(#?\d+|[a-z][a-z .'-]*?)(?:\s+(?:por\s+)?(\d+))?(?:\s+(\d+)\s*dias?)?\s*$/);
     if (!m) return naoEntendi('Escreva assim: "anunciar #código" (eu sugiro o preço) ou "anunciar #código 55" (ou "anunciar charizard 55 3 dias").');
@@ -4963,7 +4963,12 @@
       if (!c) return enviar('Não consegui ler a conta: instale a ponte 1.4 e dê F5 no jogo.');
       let cands = /^#?\d+$/.test(q) ? [c.todos.get(Number(q.replace('#', '')))].filter(Boolean) : [...c.todos.values()].filter((p) => semAcento(p.nome.toLowerCase()).startsWith(q));
       const vendaveis = cands.filter(podeAnunciar);
-      if (!cands.length) return enviar('Não achei "' + q + '" na sua conta.');
+      if (!cands.length) {
+        /* 1/12 21h13, print dela (Lucario shiny #226693355): o botão de anunciar do shiny recém-comprado respondia "Não achei", porque a conta ainda não tinha sido relida. Comprado há menos de 30 min: espera ele aparecer e anuncia. */
+        const idq = /^#?\d+$/.test(q) ? Number(q.replace('#', '')) : 0, cp = idq && comprasPorPokemon[idq], vez = Number(tentativa) || 0;
+        if (cp && Date.now() - (cp.em || 0) < 30 * 60e3 && vez < 20) { if (!vez) enviar('⏳ O #' + idq + ' acabou de ser comprado e ainda não apareceu na conta. Anuncio assim que ele chegar.', true); setTimeout(() => comandoAnunciar(b, direto, vez + 1), 30e3); return; }
+        return enviar('Não achei "' + q + '" na sua conta.');
+      }
       if (!vendaveis.length) return enviar('O ' + cands[0].nome + ' ainda não pode ser anunciado: o Mercado pede Nv 50+ e nota 3,5+ (shiny, P5 e lendário são exceção).');
       if (vendaveis.length > 1) return enviar('Achei mais de um: ' + vendaveis.slice(0, 5).map((p) => p.nome + ' Nv ' + p.level + ' P' + p.potencia + ' nota ' + dec3(p.nota) + ' (#' + p.id + ')').join('; ') + '. Mande "anunciar #código".');
       const p = vendaveis[0], timePvp = est('timePvp', []) || [];
