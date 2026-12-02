@@ -367,6 +367,14 @@ caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h
   igual(!!d(3800, 4000).nao, true, 'time acima de 3.700: não compra');
 });
 
+caso('2/12 14h36, reclamação dela (dez mensagens longas de "não comprei" no Telegram com o push perdido no meio): das ordens de reforço só chega a recomendação de compra, com o Poder do jogo; o que não é para comprar fica só no relatório, e a lista longa só no "ordem N opcoes"', () => {
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  igual(fonte.indexOf('Dá para negociar com o vendedor'), -1, 'aviso de "não comprei, dá para negociar" no Telegram');
+  contem(fonte, "'🥊 Recomendo para o lugar do ' + m.sai.nome", 'a mensagem é uma recomendação');
+  contem(fonte, "' Poder ' + fmt(Math.round(f.poder)) + ' contra ' + fmt(Math.round(m.sai.poder))", 'mostra o Poder de luta do jogo contra o de quem sai');
+  contem(fonte, "Para ver a lista: \"ordem ' + o.n + ' opcoes\".", 'ao criar a ordem não vem a lista longa');
+});
+
 caso('ordem de reforço: duas ordens ao mesmo tempo (um tanque e um atirador), criadas por comando; a mesma vaga não aceita duas', () => {
   const { T } = timeDeTeste();
   igual(T.comandoOrdem('ordem atirador chandelure 1300'), true, 'cria a de atirador'); igual(T.comandoOrdem('ordem tanque garchomp 900'), true, 'cria a de tanque');

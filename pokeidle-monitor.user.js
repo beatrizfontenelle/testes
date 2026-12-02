@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.52.0
+// @version      2.53.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1870,16 +1870,16 @@
     return true;
   }
   /* avalia um anúncio contra uma ordem e age: compra, pergunta ou só registra. Devolve true se deu o lance. */
-  function reforcoAgir(c, o, r, f, quieto) {
+  function reforcoAgir(c, o, r, f) {
     const m = reforcoMede(o, f); if (m.nao) return false;
     const v = reforcoValor(r, f), d = reforcoDecide(c, o, r, m, v), chave = o.n + ':' + r.id + ':' + r.preco;
-    const cab = '🥊 Ordem ' + o.n + ' (' + o.funcao + '): ' + reforcoFichaTxt(r, f, m) + '. ' + v.txt.charAt(0).toUpperCase() + v.txt.slice(1) + '. ' + ivsTxt(f) + '.' +
+    /* 2/12 14h36, pedido dela: no Telegram só chega a recomendação de compra, numa mensagem curta, com o Poder de luta do jogo; o que não é para comprar fica só no relatório */
+    const poderTxt = Number(f.poder) > 0 && Number(m.sai.poder) > 0 ? ' Poder ' + fmt(Math.round(f.poder)) + ' contra ' + fmt(Math.round(m.sai.poder)) + ' do ' + m.sai.nome + '.' : '';
+    const cab = '🥊 Recomendo para o lugar do ' + m.sai.nome + ' (' + o.funcao + '): ' + reforcoFichaTxt(r, f, m) + '.' + poderTxt + ' ' + v.txt.charAt(0).toUpperCase() + v.txt.slice(1) + '. ' + ivsTxt(f) + '.' +
       (r.vendedor ? ' Vendedor ' + r.vendedor + '.' : '') + ((r.pokemonId || f.id) ? ' #' + (r.pokemonId || f.id) + '.' : '');
     if (d.nao) {
       if (reforcoVistos.has(chave)) return false; reforcoVistos.add(chave); if (reforcoVistos.size > 3000) reforcoVistos.clear();
       registrar(r, 'ordem de reforço ' + o.n + ' (' + o.funcao + '): serve (' + reforcoFichaTxt(r, f, m) + '; ' + ivsTxt(f) + '), não comprei: ' + d.nao);
-      /* serve e cabe no teto dela, mas está acima do justo: ela pode querer negociar com o vendedor (pedido dela, 29/11 e 2/12) */
-      if (d.negociar && !quieto) enviar(cab + '\nNão comprei: ' + d.nao + '. Dá para negociar com o vendedor.', true);
       return false;
     }
     if (o.modo === 'push' || d.push) {
@@ -1912,7 +1912,7 @@
     const f = Object.assign({}, r.ficha, { id: r.pokemonId || r.ficha.id });
     for (const o of c.ordens) {
       if (o.lance || (scout && scout.ordem === o.n)) continue; /* durante a varredura da própria ordem quem decide é o fim da varredura, para comprar o melhor e não o primeiro */
-      if (reforcoAgir(c, o, r, f, false)) return;
+      if (reforcoAgir(c, o, r, f)) return;
     }
   }
   /* chamado pelo destino quando um pokemon comprado chega: se veio de uma ordem, entra no time na vaga e a ordem se encerra. Quem sai fica guardado (decisão dela, 1/12 17h10). */
@@ -1966,16 +1966,20 @@
     if (!o) return;
     /* melhor primeiro: menor custo por ganho no que a função pede (tanque: quanto aguenta; atirador: quanto bate) */
     const ganho = (x) => Math.max(0.01, (o.funcao === 'tanque' ? x.m.fa : x.m.fb) - 1), A = sc.achados.slice().sort((a, b) => emGemas(a.r) / ganho(a) - emGemas(b.r) / ganho(b));
-    const L = ['🔎 Ordem ' + o.n + ' (' + o.funcao + ', vaga do ' + o.vaga + '): olhei ' + fmt(sc.n) + ' anúncios até ' + fmt(sc.teto) + ' Gemas' + (motivo ? ' (parei: ' + motivo + ')' : '') + '. ' +
-      (A.length ? fmt(A.length) + ' servem.' : 'Nenhum serve agora.')];
+    const resumo = 'olhei ' + fmt(sc.n) + ' anúncios até ' + fmt(sc.teto) + ' Gemas' + (motivo ? ' (parei: ' + motivo + ')' : '');
+    if (sc.comprar) {
+      /* varredura da criação da ordem: no Telegram só a recomendação (push) ou a compra (auto); sem lista (pedido dela, 2/12 14h36) */
+      let agiu = false;
+      if (!o.lance) { for (const x of A) { const d = reforcoDecide(c, o, x.r, x.m, x.v); if (d.nao) continue; reforcoVistos.delete(o.n + ':' + x.r.id + ':' + x.r.preco); reforcoAgir(c, o, x.r, x.f); agiu = true; break; } }
+      if (!agiu) enviar('🔎 Ordem ' + o.n + ' (' + o.funcao + ', vaga do ' + o.vaga + '): ' + resumo + '. ' + (A.length ? fmt(A.length) + ' servem, mas nenhum cabe no valor justo agora.' : 'Nenhum serve agora.') + ' A ordem segue aberta. Para ver a lista: "ordem ' + o.n + ' opcoes".', true);
+      return;
+    }
+    const L = ['🔎 Ordem ' + o.n + ' (' + o.funcao + ', vaga do ' + o.vaga + '): ' + resumo + '. ' + (A.length ? fmt(A.length) + ' servem.' : 'Nenhum serve agora.')];
     A.slice(0, SCOUT_LINHAS).forEach((x, i) => { const d = reforcoDecide(c, o, x.r, x.m, x.v);
-      L.push((i + 1) + '. ' + reforcoFichaTxt(x.r, x.f, x.m) + '. ' + x.v.txt.charAt(0).toUpperCase() + x.v.txt.slice(1) + '. ' + ivsTxt(x.f) + '.' + (x.r.vendedor ? ' ' + x.r.vendedor + '.' : '') +
-        ((x.r.pokemonId || x.f.id) ? ' #' + (x.r.pokemonId || x.f.id) + '.' : '') + (d.nao ? ' Não compro: ' + d.nao + '.' : d.push ? ' Só perguntando: ' + d.push + '.' : ' Cabe.')); });
+      L.push((i + 1) + '. ' + reforcoFichaTxt(x.r, x.f, x.m) + '.' + (Number(x.f.poder) > 0 ? ' Poder ' + fmt(Math.round(x.f.poder)) + '.' : '') + ' ' + x.v.txt.charAt(0).toUpperCase() + x.v.txt.slice(1) + '. ' + ivsTxt(x.f) + '.' + (x.r.vendedor ? ' ' + x.r.vendedor + '.' : '') +
+        ((x.r.pokemonId || x.f.id) ? ' #' + (x.r.pokemonId || x.f.id) + '.' : '') + (d.nao ? ' Não: ' + d.nao + '.' : d.push ? ' Só perguntando: ' + d.push + '.' : ' Cabe.')); });
     if (temMais) L.push('Há mais anúncios abaixo de ' + fmt(sc.menor || 0) + ' Gemas que não olhei.');
-    let levou = null;
-    if (sc.comprar && !motivo && !o.lance) { for (const x of A) { if (reforcoAgir(c, o, x.r, x.f, true)) { levou = x; break; } } }
-    L.push(levou ? '🥊 Dei o lance no ' + levou.f.nome + ' Nv ' + levou.f.level + ' por ' + fmt(Math.round(emGemas(levou.r))) + ' Gemas. Aviso quando chegar.'
-      : sc.comprar ? 'A ordem segue aberta: compro o primeiro que servir e couber.' : 'Não comprei nada: foi só a lista.');
+    L.push('Foi só a lista: não comprei nada.');
     enviar(L.join('\n'), true);
   }
   /* ---------- comandos das ordens ----------
@@ -2015,7 +2019,7 @@
       c.seq = o.n; c.ordens.push(o); reforcoSalvar(c); reforcoVistos.clear();
       const varre = !scout;
       enviar('🥊 Ordem ' + o.n + ' criada: ' + funcao + ' para a vaga do ' + sai.nome + ' Nv ' + sai.level + ', até ' + fmt(o.ate) + ' Gemas, que aguente ' + reforcoVez(o.aguenta) + (o.bate > 0 ? ' e bata ' + reforcoVez(o.bate) : '') +
-        ' ou mais. Compro UM, sozinho, no valor justo, e a ordem se encerra. ' + (varre ? 'Estou olhando o que já está no Mercado (uns ' + Math.round(SCOUT_PAGINAS * SCOUT_MS / 60e3) + ' min no máximo).' : 'Há outra varredura rodando; esta ordem já vale para os anúncios novos.'), true);
+        ' ou mais. Uma compra só, no valor justo, e a ordem se encerra. ' + (varre ? 'Estou olhando o que já está no Mercado (uns ' + Math.round(SCOUT_PAGINAS * SCOUT_MS / 60e3) + ' min no máximo).' : 'Há outra varredura rodando; esta ordem já vale para os anúncios novos.'), true);
       if (varre) reforcoVarrer(o, true);
       return true;
     }
