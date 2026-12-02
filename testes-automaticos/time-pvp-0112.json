@@ -1,336 +1,348 @@
 {
-"nota": "Time de PvP dela em 1/12/2026 (atributos reais lidos do jogo) e atributos base das especies usadas nos casos de teste das ordens de reforco.",
-"time": [
-{
-"id": 31924879,
-"speciesId": 289,
-"nome": "Slaking",
-"level": 2358,
-"quality": 1.573,
-"potencia": 3,
-"shiny": false,
-"stats": {
-"hp": 8137,
-"atk": 8273,
-"def": 3876,
-"spAtk": 4658,
-"spDef": 4286,
-"speed": 6382
-},
-"tipos": [
-"NORMAL"
-],
-"ivs": {
-"hp": 27,
-"atk": 31,
-"def": 2,
-"spAtk": 15,
-"spDef": 25,
-"speed": 30
-},
-"tmElemental": null
-},
-{
-"id": 13728784,
-"speciesId": 445,
-"nome": "Garchomp",
-"level": 1902,
-"quality": 1.8,
-"potencia": 1,
-"shiny": false,
-"stats": {
-"hp": 5419,
-"atk": 5479,
-"def": 4140,
-"spAtk": 4048,
-"spDef": 4535,
-"speed": 4388
-},
-"tipos": [
-"DRAGON",
-"GROUND"
-],
-"ivs": {
-"hp": 27,
-"atk": 24,
-"def": 20,
-"spAtk": 26,
-"spDef": 32,
-"speed": 15
-},
-"tmElemental": null
-},
-{
-"id": 41405324,
-"speciesId": 248,
-"nome": "Tyranitar",
-"level": 1876,
-"quality": 1.038,
-"potencia": 5,
-"shiny": false,
-"stats": {
-"hp": 4509,
-"atk": 5567,
-"def": 4561,
-"spAtk": 4832,
-"spDef": 5798,
-"speed": 2915
-},
-"tipos": [
-"ROCK",
-"DARK"
-],
-"ivs": {
-"hp": 8,
-"atk": 5,
-"def": 4,
-"spAtk": 15,
-"spDef": 25,
-"speed": 7
-},
-"tmElemental": null
-},
-{
-"id": 173919975,
-"speciesId": 609,
-"nome": "Chandelure",
-"level": 1988,
-"quality": 1.8,
-"potencia": 3,
-"shiny": false,
-"stats": {
-"hp": 4204,
-"atk": 3465,
-"def": 3360,
-"spAtk": 5145,
-"spDef": 5180,
-"speed": 4587
-},
-"tipos": [
-"GHOST",
-"FIRE"
-],
-"ivs": {
-"hp": 25,
-"atk": 22,
-"def": 3,
-"spAtk": 1,
-"spDef": 29,
-"speed": 20
-},
-"tmElemental": null
-},
-{
-"id": 168353130,
-"speciesId": 407,
-"nome": "Roserade",
-"level": 1534,
-"quality": 1.75,
-"potencia": 4,
-"shiny": false,
-"stats": {
-"hp": 3589,
-"atk": 2700,
-"def": 2430,
-"spAtk": 5251,
-"spDef": 4530,
-"speed": 4503
-},
-"tipos": [
-"GRASS",
-"POISON"
-],
-"ivs": {
-"hp": 25,
-"atk": 10,
-"def": 8,
-"spAtk": 25,
-"spDef": 23,
-"speed": 24
-},
-"tmElemental": null
-}
-],
-"especies": [
-{
-"pokeId": 36,
-"name": "Clefable",
-"type1": "FAIRY",
-"type2": null,
-"baseHp": 95,
-"baseAtk": 70,
-"baseDef": 73,
-"baseSpAtk": 95,
-"baseSpDef": 90,
-"baseSpeed": 60
-},
-{
-"pokeId": 89,
-"name": "Muk",
-"type1": "POISON",
-"type2": null,
-"baseHp": 105,
-"baseAtk": 105,
-"baseDef": 75,
-"baseSpAtk": 65,
-"baseSpDef": 100,
-"baseSpeed": 50
-},
-{
-"pokeId": 124,
-"name": "Jynx",
-"type1": "ICE",
-"type2": "PSYCHIC",
-"baseHp": 65,
-"baseAtk": 50,
-"baseDef": 35,
-"baseSpAtk": 115,
-"baseSpDef": 95,
-"baseSpeed": 95
-},
-{
-"pokeId": 143,
-"name": "Snorlax",
-"type1": "NORMAL",
-"type2": null,
-"baseHp": 160,
-"baseAtk": 110,
-"baseDef": 65,
-"baseSpAtk": 65,
-"baseSpDef": 110,
-"baseSpeed": 30
-},
-{
-"pokeId": 242,
-"name": "Blissey",
-"type1": "NORMAL",
-"type2": null,
-"baseHp": 255,
-"baseAtk": 10,
-"baseDef": 10,
-"baseSpAtk": 75,
-"baseSpDef": 135,
-"baseSpeed": 55
-},
-{
-"pokeId": 248,
-"name": "Tyranitar",
-"type1": "ROCK",
-"type2": "DARK",
-"baseHp": 100,
-"baseAtk": 134,
-"baseDef": 110,
-"baseSpAtk": 95,
-"baseSpDef": 100,
-"baseSpeed": 61
-},
-{
-"pokeId": 289,
-"name": "Slaking",
-"type1": "NORMAL",
-"type2": null,
-"baseHp": 150,
-"baseAtk": 160,
-"baseDef": 100,
-"baseSpAtk": 95,
-"baseSpDef": 65,
-"baseSpeed": 100
-},
-{
-"pokeId": 322,
-"name": "Numel",
-"type1": "FIRE",
-"type2": "GROUND",
-"baseHp": 60,
-"baseAtk": 60,
-"baseDef": 40,
-"baseSpAtk": 65,
-"baseSpDef": 45,
-"baseSpeed": 35
-},
-{
-"pokeId": 464,
-"name": "Rhyperior",
-"type1": "GROUND",
-"type2": "ROCK",
-"baseHp": 115,
-"baseAtk": 140,
-"baseDef": 130,
-"baseSpAtk": 55,
-"baseSpDef": 55,
-"baseSpeed": 40
-},
-{
-"pokeId": 2014,
-"name": "Psy Jynx",
-"type1": "ICE",
-"type2": "PSYCHIC",
-"baseHp": 65,
-"baseAtk": 50,
-"baseDef": 35,
-"baseSpAtk": 115,
-"baseSpDef": 95,
-"baseSpeed": 95
-},
-{
-"pokeId": 13322,
-"name": "Numel",
-"type1": "FIRE",
-"type2": "GROUND",
-"baseHp": 67,
-"baseAtk": 60,
-"baseDef": 40,
-"baseSpAtk": 65,
-"baseSpDef": 45,
-"baseSpeed": 35
-},
-{
-"pokeId": 407,
-"name": "Roserade",
-"type1": "GRASS",
-"type2": "POISON",
-"baseHp": 60,
-"baseAtk": 70,
-"baseDef": 65,
-"baseSpAtk": 125,
-"baseSpDef": 105,
-"baseSpeed": 90
-},
-{
-"pokeId": 445,
-"name": "Garchomp",
-"type1": "DRAGON",
-"type2": "GROUND",
-"baseHp": 108,
-"baseAtk": 130,
-"baseDef": 95,
-"baseSpAtk": 80,
-"baseSpDef": 85,
-"baseSpeed": 102
-},
-{
-"pokeId": 471,
-"name": "Glaceon",
-"type1": "ICE",
-"type2": null,
-"baseHp": 65,
-"baseAtk": 60,
-"baseDef": 110,
-"baseSpAtk": 130,
-"baseSpDef": 95,
-"baseSpeed": 65
-},
-{
-"pokeId": 609,
-"name": "Chandelure",
-"type1": "GHOST",
-"type2": "FIRE",
-"baseHp": 60,
-"baseAtk": 55,
-"baseDef": 90,
-"baseSpAtk": 145,
-"baseSpDef": 90,
-"baseSpeed": 80
-}
-]
+ "nota": "Time de PvP dela em 1/12/2026 (atributos reais lidos do jogo) e atributos base das especies usadas nos casos de teste das ordens de reforco.",
+ "time": [
+  {
+   "id": 31924879,
+   "speciesId": 289,
+   "nome": "Slaking",
+   "level": 2358,
+   "quality": 1.573,
+   "potencia": 3,
+   "shiny": false,
+   "stats": {
+    "hp": 8137,
+    "atk": 8273,
+    "def": 3876,
+    "spAtk": 4658,
+    "spDef": 4286,
+    "speed": 6382
+   },
+   "tipos": [
+    "NORMAL"
+   ],
+   "ivs": {
+    "hp": 27,
+    "atk": 31,
+    "def": 2,
+    "spAtk": 15,
+    "spDef": 25,
+    "speed": 30
+   },
+   "tmElemental": null
+  },
+  {
+   "id": 13728784,
+   "speciesId": 445,
+   "nome": "Garchomp",
+   "level": 1902,
+   "quality": 1.8,
+   "potencia": 1,
+   "shiny": false,
+   "stats": {
+    "hp": 5419,
+    "atk": 5479,
+    "def": 4140,
+    "spAtk": 4048,
+    "spDef": 4535,
+    "speed": 4388
+   },
+   "tipos": [
+    "DRAGON",
+    "GROUND"
+   ],
+   "ivs": {
+    "hp": 27,
+    "atk": 24,
+    "def": 20,
+    "spAtk": 26,
+    "spDef": 32,
+    "speed": 15
+   },
+   "tmElemental": null
+  },
+  {
+   "id": 41405324,
+   "speciesId": 248,
+   "nome": "Tyranitar",
+   "level": 1876,
+   "quality": 1.038,
+   "potencia": 5,
+   "shiny": false,
+   "stats": {
+    "hp": 4509,
+    "atk": 5567,
+    "def": 4561,
+    "spAtk": 4832,
+    "spDef": 5798,
+    "speed": 2915
+   },
+   "tipos": [
+    "ROCK",
+    "DARK"
+   ],
+   "ivs": {
+    "hp": 8,
+    "atk": 5,
+    "def": 4,
+    "spAtk": 15,
+    "spDef": 25,
+    "speed": 7
+   },
+   "tmElemental": null
+  },
+  {
+   "id": 173919975,
+   "speciesId": 609,
+   "nome": "Chandelure",
+   "level": 1988,
+   "quality": 1.8,
+   "potencia": 3,
+   "shiny": false,
+   "stats": {
+    "hp": 4204,
+    "atk": 3465,
+    "def": 3360,
+    "spAtk": 5145,
+    "spDef": 5180,
+    "speed": 4587
+   },
+   "tipos": [
+    "GHOST",
+    "FIRE"
+   ],
+   "ivs": {
+    "hp": 25,
+    "atk": 22,
+    "def": 3,
+    "spAtk": 1,
+    "spDef": 29,
+    "speed": 20
+   },
+   "tmElemental": null
+  },
+  {
+   "id": 168353130,
+   "speciesId": 407,
+   "nome": "Roserade",
+   "level": 1534,
+   "quality": 1.75,
+   "potencia": 4,
+   "shiny": false,
+   "stats": {
+    "hp": 3589,
+    "atk": 2700,
+    "def": 2430,
+    "spAtk": 5251,
+    "spDef": 4530,
+    "speed": 4503
+   },
+   "tipos": [
+    "GRASS",
+    "POISON"
+   ],
+   "ivs": {
+    "hp": 25,
+    "atk": 10,
+    "def": 8,
+    "spAtk": 25,
+    "spDef": 23,
+    "speed": 24
+   },
+   "tmElemental": null
+  }
+ ],
+ "especies": [
+  {
+   "pokeId": 36,
+   "name": "Clefable",
+   "type1": "FAIRY",
+   "type2": null,
+   "baseHp": 95,
+   "baseAtk": 70,
+   "baseDef": 73,
+   "baseSpAtk": 95,
+   "baseSpDef": 90,
+   "baseSpeed": 60
+  },
+  {
+   "pokeId": 89,
+   "name": "Muk",
+   "type1": "POISON",
+   "type2": null,
+   "baseHp": 105,
+   "baseAtk": 105,
+   "baseDef": 75,
+   "baseSpAtk": 65,
+   "baseSpDef": 100,
+   "baseSpeed": 50
+  },
+  {
+   "pokeId": 124,
+   "name": "Jynx",
+   "type1": "ICE",
+   "type2": "PSYCHIC",
+   "baseHp": 65,
+   "baseAtk": 50,
+   "baseDef": 35,
+   "baseSpAtk": 115,
+   "baseSpDef": 95,
+   "baseSpeed": 95
+  },
+  {
+   "pokeId": 143,
+   "name": "Snorlax",
+   "type1": "NORMAL",
+   "type2": null,
+   "baseHp": 160,
+   "baseAtk": 110,
+   "baseDef": 65,
+   "baseSpAtk": 65,
+   "baseSpDef": 110,
+   "baseSpeed": 30
+  },
+  {
+   "pokeId": 242,
+   "name": "Blissey",
+   "type1": "NORMAL",
+   "type2": null,
+   "baseHp": 255,
+   "baseAtk": 10,
+   "baseDef": 10,
+   "baseSpAtk": 75,
+   "baseSpDef": 135,
+   "baseSpeed": 55
+  },
+  {
+   "pokeId": 248,
+   "name": "Tyranitar",
+   "type1": "ROCK",
+   "type2": "DARK",
+   "baseHp": 100,
+   "baseAtk": 134,
+   "baseDef": 110,
+   "baseSpAtk": 95,
+   "baseSpDef": 100,
+   "baseSpeed": 61
+  },
+  {
+   "pokeId": 289,
+   "name": "Slaking",
+   "type1": "NORMAL",
+   "type2": null,
+   "baseHp": 150,
+   "baseAtk": 160,
+   "baseDef": 100,
+   "baseSpAtk": 95,
+   "baseSpDef": 65,
+   "baseSpeed": 100
+  },
+  {
+   "pokeId": 322,
+   "name": "Numel",
+   "type1": "FIRE",
+   "type2": "GROUND",
+   "baseHp": 60,
+   "baseAtk": 60,
+   "baseDef": 40,
+   "baseSpAtk": 65,
+   "baseSpDef": 45,
+   "baseSpeed": 35
+  },
+  {
+   "pokeId": 464,
+   "name": "Rhyperior",
+   "type1": "GROUND",
+   "type2": "ROCK",
+   "baseHp": 115,
+   "baseAtk": 140,
+   "baseDef": 130,
+   "baseSpAtk": 55,
+   "baseSpDef": 55,
+   "baseSpeed": 40
+  },
+  {
+   "pokeId": 2014,
+   "name": "Psy Jynx",
+   "type1": "ICE",
+   "type2": "PSYCHIC",
+   "baseHp": 65,
+   "baseAtk": 50,
+   "baseDef": 35,
+   "baseSpAtk": 115,
+   "baseSpDef": 95,
+   "baseSpeed": 95
+  },
+  {
+   "pokeId": 13322,
+   "name": "Numel",
+   "type1": "FIRE",
+   "type2": "GROUND",
+   "baseHp": 67,
+   "baseAtk": 60,
+   "baseDef": 40,
+   "baseSpAtk": 65,
+   "baseSpDef": 45,
+   "baseSpeed": 35
+  },
+  {
+   "pokeId": 407,
+   "name": "Roserade",
+   "type1": "GRASS",
+   "type2": "POISON",
+   "baseHp": 60,
+   "baseAtk": 70,
+   "baseDef": 65,
+   "baseSpAtk": 125,
+   "baseSpDef": 105,
+   "baseSpeed": 90
+  },
+  {
+   "pokeId": 445,
+   "name": "Garchomp",
+   "type1": "DRAGON",
+   "type2": "GROUND",
+   "baseHp": 108,
+   "baseAtk": 130,
+   "baseDef": 95,
+   "baseSpAtk": 80,
+   "baseSpDef": 85,
+   "baseSpeed": 102
+  },
+  {
+   "pokeId": 471,
+   "name": "Glaceon",
+   "type1": "ICE",
+   "type2": null,
+   "baseHp": 65,
+   "baseAtk": 60,
+   "baseDef": 110,
+   "baseSpAtk": 130,
+   "baseSpDef": 95,
+   "baseSpeed": 65
+  },
+  {
+   "pokeId": 609,
+   "name": "Chandelure",
+   "type1": "GHOST",
+   "type2": "FIRE",
+   "baseHp": 60,
+   "baseAtk": 55,
+   "baseDef": 90,
+   "baseSpAtk": 145,
+   "baseSpDef": 90,
+   "baseSpeed": 80
+  },
+  {
+   "pokeId": 76,
+   "name": "Golem",
+   "type1": "ROCK",
+   "type2": "GROUND",
+   "baseHp": 80,
+   "baseAtk": 120,
+   "baseDef": 130,
+   "baseSpAtk": 55,
+   "baseSpDef": 65,
+   "baseSpeed": 45
+  }
+ ]
 }

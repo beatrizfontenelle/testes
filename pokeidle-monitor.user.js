@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.55.0
+// @version      2.56.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1789,45 +1789,88 @@
   const FICHA_POT = [1, 1, 1.05, 1.1, 1.25, 2];
   /* força da ficha sem olhar a espécie; hoje só o registro do Leilão dos Banidos usa */
   const forcaDaFicha = (f) => nivelArena(f.level) / 100 * Math.pow(Number(f.quality) || 1, 0.8) * (FICHA_POT[f.potencia || 1] || 1) * (f.shiny ? 3 : 1);
-  const REFORCO_FUNCOES = { tanque: { papel: 'corpo', aguenta: 1.5, bate: 0 }, atirador: { papel: 'longe', aguenta: 0.5, bate: 1.2 } };
+  const REFORCO_PAPEL = { tanque: 'corpo', atirador: 'longe' };
+  /* padrão da opção "rende" de cada ordem: quanto a força do time tem de subir a cada 1.000 Gemas. 1,1 fica um pouco abaixo do que rendeu o Golem que ela comprou em 2/12 (x1,145 a cada 1.000 Gemas); o Tyranitar Nv 2949 a 800 renderia 1,28 */
+  const REFORCO_RENDE = 1.1;
   const REFORCO_VENDAS_MIN = 5; /* com menos vendas parecidas que isto, o limite de preço é o pessimista (decisão dela, 1/12 17h10) */
-  const reforcoCfg = () => Object.assign({ ordens: [], seq: 0, tolerancia: 0.05, tetoTime: 3500, tetoEsticado: 3700, reserva: 3300 }, est('ordensReforco', null) || {});
+  const reforcoCfg = () => Object.assign({ ordens: [], seq: 0, tolerancia: 0.05, tetoTime: 3500, tetoEsticado: 3700, reserva: 3300, faixa: [401, 600] }, est('ordensReforco', null) || {});
   const reforcoSalvar = (c) => salvar('ordensReforco', c);
-  const reforcoVez = (x) => dec(Math.round(x * 10) / 10) + (x >= 1.95 ? ' vezes' : ' vez');
+  const reforcoPct = (g) => Math.round((g - 1) * 100) + '%';
   const reforcoMil = (x) => (x >= 1e6 ? dec(Math.round(x / 1e4) / 100) + ' mi' : fmt(Math.round(x / 1000)) + ' mil');
   const timeDoPvp = () => { const cc = contaCache; return cc && cc.todos ? (est('timePvp', []) || []).map((id) => cc.todos.get(id)).filter(Boolean) : []; };
   const reforcoSai = (o) => timeDoPvp().find((p) => nomeVig(p.nome).indexOf(o.vaga) >= 0) || null;
   const ivsTxt = (f) => { const v = f && f.ivs; return v ? 'IVs HP ' + v.hp + ', Atk ' + v.atk + ', Def ' + v.def + ', AtkEsp ' + v.spAtk + ', DefEsp ' + v.spDef + ', Vel ' + v.speed : 'IVs não vieram no anúncio'; };
 
-  /* A conta de luta das ordens é a do próprio jogo (/shared/ginasios.mjs, o ⚔ do tabuleiro do PvP), no nível da arena. Decisão dela de 2/12 17h: reforço se mede pelo Poder de luta.
-     poder: o número que o jogo mostra no tabuleiro: dano por segundo (maior dos dois ataques) x HP de combate x média das duas defesas ÷ 10 milhões. NÃO é o "poder" da ficha do anúncio, que é quase só o nível.
-     bate: o dano de verdade: o ataque é o do lado dos golpes de 600 da espécie (físicos se o Ataque base é maior ou igual ao Ataque Especial base), vezes o tipo contra quem ela enfrenta.
-     aguenta: HP vezes a defesa mais fraca das duas, dividido pelo tipo que leva (nas 1.495 partidas dela, média, harmônica e mais fraca preveem igual: 0,705 a 0,707).
-     Golpe: toda última evolução e toda Mega têm dois golpes de 600 em 60 s (10 por segundo); quem ainda evolui fica perto de 4; o Z-Move vale 1.800 em 60 s no PvP (30). */
+  /* A conta de luta das ordens (2/12 19h08, pedido dela: a ordem usa exatamente a conta com que o Claude escolheu o Golem e o Tyranitar, e compra sozinha).
+     Por pokemon, no nível da arena, pela fórmula do jogo (/shared/ginasios.mjs):
+       dano: (2 x nível ÷ 5 + 2) x golpe x ataque ÷ 50. O ataque é o do lado dos golpes de 600 da espécie (físicos se o Ataque base é maior ou igual ao Ataque Especial base).
+             Golpe: 10 para última evolução e Mega (600 em 60 s); 4 para quem ainda evolui; 30 com Z-Move (1.800 em 60 s).
+       resistência: HP x 12 x média harmônica das duas defesas (quem tem uma defesa muito baixa cai pelo lado fraco: a Blissey de Defesa base 10 não vira tanque).
+          Nas partidas dela, média simples, harmônica e a mais fraca preveem igual (0,705 a 0,707); a harmônica é a que não deixa passar defesa torta.
+       poder: o Poder de luta que o jogo mostra no tabuleiro do PvP (usa o maior dos dois ataques). Só aparece na mensagem. NÃO é o "poder" da ficha do anúncio, que é quase só o nível.
+     Força do time contra um time rival: soma, por titular, de dano x (quanto o tipo dele bate nos cinco rivais, em média) x resistência ÷ (quanto ele apanha do tipo de cada rival, pesado pelo dano do rival).
+     Rivais, duas referências com peso igual: os times do ranking mensal nas posições da opção "faixa" (lidos toda madrugada, v3Faixas) e os adversários das últimas 300 partidas dela (pvpTimes).
+     Nota do time: média, sobre os rivais, do logaritmo de (força dela ÷ força do rival).
+     Ganho de um candidato: quanto a força do time sobe com ele no lugar de quem sai. Nas 1.495 partidas gravadas dela essa conta prevê o vencedor com 0,70; a soma dos níveis, 0,53.
+     Detalhe e prova: Projeto "Idle", claude/pokeidle-pvp_DECISAO-de-reforco_parametros-e-procedimento_2026-12-02_16h50.md. */
   const GOLPE_SEM_600 = 4, GOLPE_Z = 30;
-  const ladoDeAtaque = (p) => { const e = especiesBase && p ? especiesBase.get(Number(p.speciesId)) : null, b = e && e.b6; return b ? (b[1] >= b[3] ? 'atk' : 'spAtk') : null; };
-  function medirLuta(p) {
-    const s = statsArena(p); if (!s) return null;
-    const e = especiesBase ? especiesBase.get(Number(p.speciesId)) : null, golpe = e && e.evo ? GOLPE_SEM_600 : FORCA_GOLPE, z = !!p.tmElemental;
-    const t = tipoPvp(p), lado = ladoDeAtaque(p), k = 2 * s.n / 5 + 2, maior = Math.max(s.atk, s.spAtk), assinatura = lado ? s[lado] : maior;
-    const real = z ? Math.max(golpe * assinatura, GOLPE_Z * (p.tmFisico ? s.atk : s.spAtk)) : golpe * assinatura;
-    return { poder: k * (z ? GOLPE_Z : golpe) * maior / 50 * s.hp * 12 * (s.def + s.spDef) / 2 / 1e7, aguenta: s.hp * Math.min(s.def, s.spDef) / t.apanha, bate: k * real * t.bate, lado, zmove: z };
+  const golpeDaEspecie = (id) => { const e = especiesBase ? especiesBase.get(Number(id)) : null; return e && e.evo ? GOLPE_SEM_600 : FORCA_GOLPE; };
+  const ladoFisico = (id) => { const e = especiesBase ? especiesBase.get(Number(id)) : null, b = e && e.b6; return b ? b[1] >= b[3] : null; };
+  const lutaDe = (id, n, atk, spAtk, hp12, def, spDef, z, zFisico, tipos) => {
+    const golpe = golpeDaEspecie(id), fis = ladoFisico(id), maior = Math.max(atk, spAtk), lado = fis === null ? maior : fis ? atk : spAtk, k = (2 * n / 5 + 2) / 50, resist = def + spDef > 0 ? hp12 * 2 * def * spDef / (def + spDef) : 0;
+    return { dano: k * (z ? Math.max(golpe * lado, GOLPE_Z * (zFisico ? atk : spAtk)) : golpe * lado), resist, poder: k * (z ? GOLPE_Z : golpe) * maior * hp12 * (def + spDef) / 2 / 1e7, tipos: (tipos || []).map((t) => String(t).toUpperCase()).filter(Boolean), zmove: !!z };
+  };
+  function medirLuta(p) { const s = statsArena(p); return s ? lutaDe(p.speciesId, s.n, s.atk, s.spAtk, s.hp * 12, s.def, s.spDef, p.tmElemental, p.tmFisico, tiposPvp(p)) : null; }
+  /* adversário de uma partida gravada: o jogo só mostra espécie, nível da arena e HP do tabuleiro. Os outros atributos saem das bases da espécie, na proporção em que o HP ficou acima da base (IV médio 16) */
+  const lutaEstimada = (x) => {
+    const e = especiesBase ? especiesBase.get(Number(x[0])) : null, b = e && e.b6, n = Number(x[1]) || 0, hp = Number(x[2]) || 0; if (!b || !(n > 0) || !(hp > 0)) return null;
+    const gh = hp / (18 * (b[0] + 32) * (n / 100)), g = gh < 2.6 ? Math.pow(gh, 0.8 / 0.95) : gh / Math.pow(1.8, 0.15), q = (i) => (b[i] + 32) * (n / 100) * g;
+    return lutaDe(x[0], n, q(1), q(3), hp / 1.5, q(2), q(4), '', false, e.tipos);
+  };
+  const RIVAIS_RECENTES = 300;
+  let rivaisCache = null;
+  /* as duas referências, com peso igual: os times da faixa do ranking (para onde ela vai) e os adversários das últimas partidas dela (onde ela está) */
+  function reforcoRivais() {
+    const g = est('v3Faixas', null), fx = reforcoCfg().faixa || [], pt = est('pvpTimes', []) || [], ult = pt.length ? pt[pt.length - 1][0] : 0;
+    if (rivaisCache && rivaisCache.em === (g && g.em) && rivaisCache.a === fx[0] && rivaisCache.b === fx[1] && rivaisCache.ult === ult && rivaisCache.esp === !!especiesBase) return rivaisCache;
+    const eu = String(ler().nick || '').toLowerCase(), faixa = [], recentes = [];
+    for (const j of (g && Array.isArray(g.jogadores) ? g.jogadores : [])) {
+      if (!(j[0] >= fx[0] && j[0] <= fx[1]) || String(j[1]).toLowerCase() === eu || !Array.isArray(j[7]) || !j[7].length) continue;
+      const t = j[7].map((x) => { const lv = Math.max(1, Number(x[2]) || 1), n = nivelArena(lv), k = n / lv; return lutaDe(x[0], n, (x[6] || 0) * k, (x[8] || 0) * k, (x[4] || 0) * k, (x[7] || 0) * k, (x[9] || 0) * k, x[12], x[14], String(x[3] || '').split('/')); }).filter((q) => q.dano > 0 && q.resist > 0);
+      if (t.length) faixa.push(t);
+    }
+    for (const m of pt.slice(-RIVAIS_RECENTES)) { const t = (Array.isArray(m[8]) ? m[8] : []).map(lutaEstimada); if (t.length && t.every((q) => q && q.dano > 0 && q.resist > 0)) recentes.push(t); }
+    rivaisCache = { em: g && g.em, a: fx[0], b: fx[1], ult, esp: !!especiesBase, faixa, recentes };
+    return rivaisCache;
   }
-  /* o anúncio serve para a ordem? devolve { sai, fa, fb, ganho, poder, poderSai, aviso } (quanto aguenta e bate em relação a quem sai; ganho = fa x fb) ou { nao: motivo }.
-     Espécie repetida e dupla de tipos igual à de um titular são aviso na mensagem, não recusa (decisão dela, 2/12 14h22). */
-  function reforcoMede(o, f) {
+  const tipoBate = (ta, tb) => (ta.length && tb.length ? Math.max(...ta.map((a) => multTipo(a, tb))) : 1);
+  function forcaContra(X, Y) {
+    const dy = Y.reduce((t, q) => t + q.dano, 0) || 1; let tot = 0;
+    for (const p of X) { let tb = 0, ta = 0; for (const q of Y) { tb += tipoBate(p.tipos, q.tipos); ta += q.dano * tipoBate(q.tipos, p.tipos); } tot += p.dano * (tb / Y.length) * p.resist / Math.max(0.25, ta / dy); }
+    return tot;
+  }
+  function notaDoTime(X) {
+    const R = reforcoRivais(), media = (L) => L.reduce((s, Y) => s + Math.log(forcaContra(X, Y) / forcaContra(Y, X)), 0) / L.length, partes = [R.faixa, R.recentes].filter((L) => L.length).map(media);
+    return partes.length ? partes.reduce((a, b) => a + b, 0) / partes.length : null;
+  }
+  /* o anúncio serve para a ordem? devolve { sai, ganho, rende, poder, poderSai, zmove, aviso } ou { nao: motivo }. ganho: quanto a força do time sobe; rende: o mesmo ganho levado a 1.000 Gemas (só com o preço).
+     Espécie repetida é recusa (2/12 16h40, ela: não quer dois da mesma espécie); dupla de tipos igual à de um titular é aviso na mensagem. */
+  function reforcoMede(o, f, custo) {
     const sai = reforcoSai(o); if (!sai) return { nao: 'vaga fora do time' };
     const nm = nomeVig(f.nome);
     if ((o.fora || []).some((x) => nm.indexOf(x) >= 0)) return { nao: 'espécie vetada' };
     if ((o.especies || []).length && !o.especies.some((x) => nm.indexOf(x) >= 0)) return { nao: 'fora das espécies pedidas' };
     const tp = (x) => (Array.isArray(x && x.tipos) ? x.tipos.map((t) => String(t).toUpperCase()).sort().join('+') : ''), tf = tp(f);
     const ficam = timeDoPvp().filter((p) => p.id !== sai.id);
-    const aviso = ficam.some((p) => nomeVig(p.nome) === nm) ? 'espécie repetida no time' : tf.indexOf('+') > 0 && ficam.some((p) => tp(p) === tf) ? 'os dois tipos iguais aos de um titular' : '';
-    if (papelPvp(f) !== REFORCO_FUNCOES[o.funcao].papel) return { nao: 'não é ' + o.funcao };
-    const a = medirLuta(sai), b = medirLuta(f); if (!a || !b || !(a.aguenta > 0) || !(a.bate > 0)) return { nao: 'sem atributos para medir' };
-    const fa = b.aguenta / a.aguenta, fb = b.bate / a.bate;
-    if (fa < o.aguenta || fb < o.bate) return { nao: 'abaixo do mínimo da ordem' };
-    return { sai, fa, fb, ganho: fa * fb, poder: b.poder, poderSai: a.poder, zmove: b.zmove, aviso };
+    if (ficam.some((p) => nomeVig(p.nome) === nm)) return { nao: 'espécie repetida no time' };
+    const aviso = tf.indexOf('+') > 0 && ficam.some((p) => tp(p) === tf) ? 'os dois tipos iguais aos de um titular' : '';
+    if (papelPvp(f) !== REFORCO_PAPEL[o.funcao]) return { nao: 'não é ' + o.funcao };
+    const a = medirLuta(sai), b = medirLuta(f), outros = ficam.map(medirLuta); if (!a || !b || outros.some((x) => !x) || !(b.dano > 0) || !(b.resist > 0)) return { nao: 'sem atributos para medir' };
+    const antes = notaDoTime(outros.concat([a])), depois = notaDoTime(outros.concat([b])); if (antes === null || depois === null) return { nao: 'ainda não tenho os times do ranking para comparar' };
+    const ganho = Math.exp(depois - antes); if (!(ganho > 1)) return { nao: 'não sobe a força do time' };
+    const rende = custo > 0 ? Math.exp(Math.log(ganho) * 1000 / custo) : 0;
+    if (custo > 0 && rende < (o.rende || REFORCO_RENDE)) return { nao: 'rende pouco pelo preço' };
+    return { sai, ganho, rende, poder: b.poder, poderSai: a.poder, zmove: b.zmove, aviso };
   }
   /* valor justo de um candidato: um número só, o mesmo na lista, na decisão e na mensagem */
   function reforcoValor(r, f) {
@@ -1864,7 +1907,7 @@
     return { ok: true };
   }
   const reforcoFichaTxt = (r, f, m) => f.nome + (f.shiny ? ' shiny' : '') + ' Nv ' + f.level + ' P' + (f.potencia || 1) + ' Q ' + dec(Math.round((Number(f.quality) || 0) * 100) / 100) +
-    ' por ' + fmt(Math.round(emGemas(r))) + ' Gemas: Poder de luta ' + reforcoMil(m.poder) + ' (o ' + m.sai.nome + ' tem ' + reforcoMil(m.poderSai) + '); aguenta ' + reforcoVez(m.fa) + ' e bate ' + reforcoVez(m.fb) + ' o ' + m.sai.nome +
+    ' por ' + fmt(Math.round(emGemas(r))) + ' Gemas: Poder de luta ' + reforcoMil(m.poder) + ' (o ' + m.sai.nome + ' tem ' + reforcoMil(m.poderSai) + '); sobe a força do time em ' + reforcoPct(m.ganho) +
     (m.zmove ? ', tem Z-Move' : '') + (m.aviso ? ' (atenção: ' + m.aviso + ')' : '');
   const reforcoVistos = new Set();
   /* dá o lance pela função central (a via continua "reforço do Coach", que é a exceção da trava única decidida por ela) */
@@ -1876,7 +1919,7 @@
   }
   /* avalia um anúncio contra uma ordem e age: compra, pergunta ou só registra. Devolve true se deu o lance. */
   function reforcoAgir(c, o, r, f) {
-    const m = reforcoMede(o, f); if (m.nao) return false;
+    const m = reforcoMede(o, f, emGemas(r)); if (m.nao) return false;
     const v = reforcoValor(r, f), d = reforcoDecide(c, o, r, m, v), chave = o.n + ':' + r.id + ':' + r.preco;
     /* 2/12 14h36, pedido dela: no Telegram só chega a recomendação de compra, numa mensagem curta, com o Poder de luta (o do tabuleiro do PvP); o que não é para comprar fica só no relatório */
     const cab = '🥊 Recomendo para o lugar do ' + m.sai.nome + ' (' + o.funcao + '): ' + reforcoFichaTxt(r, f, m) + '. ' + v.txt.charAt(0).toUpperCase() + v.txt.slice(1) + '. ' + ivsTxt(f) + '.' +
@@ -1982,7 +2025,7 @@
     if (scout.leitura) { scout.leitura.linhas.push(mercadoLinha(r)); return; }
     const eu = String(ler().nick || '').toLowerCase(); if (eu && String(r.vendedor || '').toLowerCase() === eu) return;
     const o = reforcoCfg().ordens.find((x) => x.n === scout.ordem); if (!o) return;
-    const f = Object.assign({}, r.ficha, { id: r.pokemonId || r.ficha.id }), m = reforcoMede(o, f); if (m.nao) return;
+    const f = Object.assign({}, r.ficha, { id: r.pokemonId || r.ficha.id }), m = reforcoMede(o, f, emGemas(r)); if (m.nao) return;
     scout.achados.push({ r, f, m, v: reforcoValor(r, f) });
   }
   function scoutEncerrar(motivo, temMais) {
@@ -1990,8 +2033,8 @@
     const c = reforcoCfg(), o = c.ordens.find((x) => x.n === scout.ordem), sc = scout; scout = null;
     if (sc.leitura) return mercadoGravar(sc, motivo);
     if (!o) return;
-    /* melhor primeiro: menor custo por ganho de luta (aguenta x bate em relação a quem sai) */
-    const ganho = (x) => Math.max(0.01, x.m.ganho - 1), A = sc.achados.slice().sort((a, b) => emGemas(a.r) / ganho(a) - emGemas(b.r) / ganho(b));
+    /* melhor primeiro: o que mais sobe a força do time por Gema */
+    const A = sc.achados.slice().sort((a, b) => b.m.rende - a.m.rende);
     const resumo = 'olhei ' + fmt(sc.n) + ' anúncios até ' + fmt(sc.teto) + ' Gemas' + (motivo ? ' (parei: ' + motivo + ')' : '');
     if (sc.comprar) {
       /* varredura da criação da ordem: no Telegram só a recomendação (push) ou a compra (auto); sem lista (pedido dela, 2/12 14h36) */
@@ -2012,16 +2055,16 @@
   }
   /* ---------- comandos das ordens ----------
      "ordem tanque garchomp 900", "ordem atirador chandelure 1300": cria e já varre o Mercado. "ordens": mostra tudo.
-     "ordem N cancelar", "ordem N opcoes" (só a lista, sem comprar), "ordem N ate 1200", "ordem N aguenta 1,3", "ordem N bate 1,2",
+     "ordem N cancelar", "ordem N opcoes" (só a lista, sem comprar), "ordem N ate 1200", "ordem N rende 1,2" (quanto a força do time tem de subir a cada 1.000 Gemas),
      "ordem N especies jynx, glaceon" (ou "todas"), "ordem N fora blissey" (ou "nenhuma"), "ordem N modo push" ou "auto".
-     Opções gerais: "ordens tolerancia 5", "ordens teto 3500", "ordens esticado 3700", "ordens reserva 3300", "ordens parar" (para a varredura). */
+     Opções gerais: "ordens faixa 401 600" (posições do ranking mensal usadas na comparação), "ordens tolerancia 5", "ordens teto 3500", "ordens esticado 3700", "ordens reserva 3300", "ordens parar" (para a varredura). */
   function reforcoTexto(c) {
     const L = [c.ordens.length ? '🥊 Ordens de reforço abertas:' : '🥊 Nenhuma ordem de reforço aberta.'];
     for (const o of c.ordens) { const sai = reforcoSai(o);
-      L.push(o.n + '. ' + o.funcao + ' para a vaga do ' + (sai ? sai.nome + ' Nv ' + sai.level : o.vaga + ' (não achei no time)') + ', até ' + fmt(o.ate) + ' Gemas; aguenta ' + reforcoVez(o.aguenta) +
-        (o.bate > 0 ? ' e bate ' + reforcoVez(o.bate) : '') + ' ou mais' + ((o.especies || []).length ? '; só ' + o.especies.join(', ') : '') + ((o.fora || []).length ? '; fora ' + o.fora.join(', ') : '') +
+      L.push(o.n + '. ' + o.funcao + ' para a vaga do ' + (sai ? sai.nome + ' Nv ' + sai.level : o.vaga + ' (não achei no time)') + ', até ' + fmt(o.ate) + ' Gemas; força do time x' + dec(o.rende || REFORCO_RENDE) + ' ou mais a cada 1.000 Gemas' + ((o.especies || []).length ? '; só ' + o.especies.join(', ') : '') + ((o.fora || []).length ? '; fora ' + o.fora.join(', ') : '') +
         '; modo ' + (o.modo === 'push' ? 'push (pergunto antes)' : 'auto (compro sozinho)') + (o.lance ? '; lance dado no ' + o.lance.nome : '') + '.'); }
     L.push('Preço: até ' + Math.round(c.tolerancia * 100) + '% acima do valor justo; com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas, o limite é o pessimista.');
+    L.push('Comparo com os times do ranking mensal das posições ' + c.faixa[0] + ' a ' + c.faixa[1] + ' (' + reforcoRivais().faixa.length + ' times lidos) e com os adversários das suas últimas ' + reforcoRivais().recentes.length + ' partidas.');
     L.push('Time: vale até ' + fmt(c.tetoTime) + ' Gemas (entre isso e ' + fmt(c.tetoEsticado) + ' eu pergunto). Reserva da principal: ' + fmt(c.reserva) + '.');
     L.push('Criar: "ordem tanque NOME 900" ou "ordem atirador NOME 1300" (NOME é quem sai do time).');
     return L.join('\n');
@@ -2030,6 +2073,10 @@
     let m; const c = reforcoCfg(), num = (x) => Number(String(x).replace(/\./g, '').replace(',', '.'));
     if (/^\/?ordens$/.test(b)) { enviar(reforcoTexto(c), true); return true; }
     if (/^\/?ordens parar$/.test(b)) { if (scout) scoutEncerrar('você mandou parar'); else enviar('Não há varredura rodando.', true); return true; }
+    if ((m = b.match(/^\/?ordens faixa (\d{1,5}) (?:a )?(\d{1,5})$/))) {
+      c.faixa = [Math.min(Number(m[1]), Number(m[2])), Math.max(Number(m[1]), Number(m[2]))]; reforcoSalvar(c); reforcoVistos.clear();
+      enviar('🥊 Ok: comparo com os times das posições ' + c.faixa[0] + ' a ' + c.faixa[1] + ' do ranking mensal (' + reforcoRivais().faixa.length + ' times lidos).', true); return true;
+    }
     if ((m = b.match(/^\/?ordens (tolerancia|teto|esticado|reserva) (\d[\d.]*)$/))) {
       const v = num(m[2]);
       if (m[1] === 'tolerancia') c.tolerancia = Math.min(100, v) / 100; else if (m[1] === 'teto') c.tetoTime = v; else if (m[1] === 'esticado') c.tetoEsticado = v; else c.reserva = v;
@@ -2038,33 +2085,32 @@
       enviar('🥊 Ok: preço até ' + Math.round(c.tolerancia * 100) + '% acima do justo; time até ' + fmt(c.tetoTime) + ' (esticado ' + fmt(c.tetoEsticado) + '); reserva ' + fmt(c.reserva) + '.', true); return true;
     }
     if ((m = b.match(/^\/?ordem (tanque|atirador|atiradora|esponja) (?:o |a )?([a-z][a-z .'-]*?) (?:at[eé] )?(\d[\d.]*)$/))) {
-      const funcao = m[1] === 'tanque' || m[1] === 'esponja' ? 'tanque' : 'atirador', pd = REFORCO_FUNCOES[funcao];
-      const o = { n: c.seq + 1, funcao, vaga: nomeVig(m[2]), ate: Math.floor(num(m[3])), aguenta: pd.aguenta, bate: pd.bate, especies: [], fora: [], modo: 'push', criada: Date.now() }; /* 2/12 14h36, ela: quer a recomendação e escolher; comprar sozinho só com "ordem N modo auto" */
+      const funcao = m[1] === 'tanque' || m[1] === 'esponja' ? 'tanque' : 'atirador';
+      const o = { n: c.seq + 1, funcao, vaga: nomeVig(m[2]), ate: Math.floor(num(m[3])), rende: REFORCO_RENDE, especies: [], fora: [], modo: 'push', criada: Date.now() }; /* 2/12 14h36, ela: quer a recomendação e escolher; comprar sozinho só com "ordem N modo auto" */
       const sai = reforcoSai(o);
       if (!sai) { enviar('Não achei "' + m[2] + '" no seu time de PvP agora (ou ainda não li a conta). Escreva assim: "ordem atirador chandelure 1300".', true); return true; }
       if (!(o.ate > 0)) { enviar('Diga o teto em Gemas: "ordem ' + funcao + ' ' + o.vaga + ' 1300".', true); return true; }
       if (c.ordens.some((x) => x.vaga === o.vaga)) { enviar('Já existe uma ordem para a vaga do ' + sai.nome + '. Cancele com "ordem N cancelar" ou ajuste com "ordem N ate 1200".', true); return true; }
       c.seq = o.n; c.ordens.push(o); reforcoSalvar(c); reforcoVistos.clear();
       const varre = !scout;
-      enviar('🥊 Ordem ' + o.n + ' criada: ' + funcao + ' para a vaga do ' + sai.nome + ' Nv ' + sai.level + ', até ' + fmt(o.ate) + ' Gemas, que aguente ' + reforcoVez(o.aguenta) + (o.bate > 0 ? ' e bata ' + reforcoVez(o.bate) : '') +
-        ' ou mais. Uma compra só, no valor justo, e a ordem se encerra. Pergunto antes de comprar ("ordem ' + o.n + ' modo auto" me deixa comprar sozinho). ' + (varre ? 'Estou olhando o que já está no Mercado (uns ' + Math.round(SCOUT_PAGINAS * SCOUT_MS / 60e3) + ' min no máximo).' : 'Há outra varredura rodando; esta ordem já vale para os anúncios novos.'), true);
+      enviar('🥊 Ordem ' + o.n + ' criada: ' + funcao + ' para a vaga do ' + sai.nome + ' Nv ' + sai.level + ', até ' + fmt(o.ate) + ' Gemas, que suba a força do time em x' + dec(o.rende) + ' ou mais a cada 1.000 Gemas.' +
+        ' Uma compra só, no valor justo, e a ordem se encerra. Pergunto antes de comprar ("ordem ' + o.n + ' modo auto" me deixa comprar sozinho). ' + (varre ? 'Estou olhando o que já está no Mercado (uns ' + Math.round(SCOUT_PAGINAS * SCOUT_MS / 60e3) + ' min no máximo).' : 'Há outra varredura rodando; esta ordem já vale para os anúncios novos.'), true);
       if (varre) reforcoVarrer(o, true);
       return true;
     }
-    if ((m = b.match(/^\/?ordem (\d{1,3}) (cancelar|opcoes|opções|ate|até|aguenta|bate|especies|espécies|fora|modo)(?: (.+))?$/))) {
+    if ((m = b.match(/^\/?ordem (\d{1,3}) (cancelar|opcoes|opções|ate|até|rende|especies|espécies|fora|modo)(?: (.+))?$/))) {
       const o = c.ordens.find((x) => x.n === Number(m[1])), k = semAcento(m[2]), v = (m[3] || '').trim(), lista = (x) => (/^(todas|qualquer|nenhuma|nenhum)$/.test(x) ? [] : x.split(/[,;]/).map((s) => nomeVig(s)).filter(Boolean));
       if (!o) { enviar('Não há ordem ' + m[1] + ' aberta. Mande "ordens" para ver.', true); return true; }
       if (k === 'cancelar') { c.ordens = c.ordens.filter((x) => x !== o); reforcoSalvar(c); if (scout && scout.ordem === o.n) scoutEncerrar('ordem cancelada'); enviar('🥊 Ordem ' + o.n + ' cancelada.', true); return true; }
       if (k === 'opcoes') { enviar(reforcoVarrer(o, false) ? '🔎 Ordem ' + o.n + ': olhando o Mercado, só a lista, sem comprar.' : 'Já há uma varredura rodando. "ordens parar" encerra.', true); return true; }
       if (k === 'ate' && num(v) > 0) o.ate = Math.floor(num(v));
-      else if (k === 'aguenta' && num(v) >= 0 && num(v) <= 20) o.aguenta = num(v);
-      else if (k === 'bate' && num(v) >= 0 && num(v) <= 20) o.bate = num(v);
+      else if (k === 'rende' && num(v) >= 1 && num(v) <= 10) o.rende = num(v);
       else if (k === 'especies' && v) o.especies = lista(v);
       else if (k === 'fora' && v) o.fora = lista(v);
       else if (k === 'modo' && /^(auto|push)$/.test(v)) o.modo = v;
-      else { enviar('Não entendi. Exemplos: "ordem ' + o.n + ' ate 1200", "ordem ' + o.n + ' aguenta 1,3", "ordem ' + o.n + ' especies jynx, glaceon", "ordem ' + o.n + ' modo push".', true); return true; }
+      else { enviar('Não entendi. Exemplos: "ordem ' + o.n + ' ate 1200", "ordem ' + o.n + ' rende 1,2", "ordem ' + o.n + ' especies jynx, glaceon", "ordem ' + o.n + ' modo push".', true); return true; }
       reforcoSalvar(c); reforcoVistos.clear();
-      enviar('🥊 Ordem ' + o.n + ': ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + '; aguenta ' + reforcoVez(o.aguenta) + (o.bate > 0 ? ', bate ' + reforcoVez(o.bate) : '') +
+      enviar('🥊 Ordem ' + o.n + ': ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + '; força do time x' + dec(o.rende || REFORCO_RENDE) + ' a cada 1.000 Gemas' +
         ((o.especies || []).length ? '; só ' + o.especies.join(', ') : '') + ((o.fora || []).length ? '; fora ' + o.fora.join(', ') : '') + '; modo ' + o.modo + '.', true);
       return true;
     }
@@ -2524,7 +2570,7 @@
           '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior; classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.',
           '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + COINS_REVENDA_MIN + ' Gemas ou mais, ou sem avaliação nenhuma.',
           '4. Reforço do PvP automático (V3): ' + (v3Cfg().reforco ? (v3Cfg().auto ? 'ligado, compra sozinho' : 'ligado, só pergunta') : 'desligado') + '; até ' + pc(v3Cfg().porCompra) + ' do patrimônio por compra e nunca mais que ' + pc(TETO_UNICO) + ' das Gemas livres. Pede a compra por caminho próprio, fora da função central de lance.',
-          '5. Ordens de reforço do PvP: ' + (reforcoCfg().ordens.length ? reforcoCfg().ordens.map((o) => o.n + ') ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + ' Gemas, aguenta ' + dec(o.aguenta) + ' e bate ' + dec(o.bate) + ', modo ' + o.modo + (o.lance ? ', lance dado' : '')).join('; ') : 'nenhuma aberta') + '. Preço até ' + Math.round(reforcoCfg().tolerancia * 100) + '% acima do justo (pessimista com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas); time até ' + fmt(reforcoCfg().tetoTime) + ' Gemas (esticado ' + fmt(reforcoCfg().tetoEsticado) + ', perguntando); reserva da principal ' + fmt(reforcoCfg().reserva) + '.',
+          '5. Ordens de reforço do PvP: ' + (reforcoCfg().ordens.length ? reforcoCfg().ordens.map((o) => o.n + ') ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + ' Gemas, força do time x' + dec(o.rende || REFORCO_RENDE) + ' a cada 1.000 Gemas, modo ' + o.modo + (o.lance ? ', lance dado' : '')).join('; ') : 'nenhuma aberta') + '. Preço até ' + Math.round(reforcoCfg().tolerancia * 100) + '% acima do justo (pessimista com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas); time até ' + fmt(reforcoCfg().tetoTime) + ' Gemas (esticado ' + fmt(reforcoCfg().tetoEsticado) + ', perguntando); reserva da principal ' + fmt(reforcoCfg().reserva) + '.',
           '6. Vigia manual: o limite que ela digita em cada pedido.',
           '7. Item para revenda: item barato pelo lucro por unidade.',
           '8. Estoque de item para uso dela (só em Gemas): ' + textoEstoques() + '.',

@@ -330,39 +330,54 @@ caso('1/12 16h17, pedido dela: mensagem privada de amigo vira aviso no Telegram 
 function timeDeTeste() {
   const fx = require('./time-pvp-0112.json'), { T, enviados } = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), {});
   const esp = new Map(); for (const e of fx.especies) esp.set(e.pokeId, { b6: [e.baseHp, e.baseAtk, e.baseDef, e.baseSpAtk, e.baseSpDef, e.baseSpeed], hp: e.baseHp, atk: e.baseAtk, spAtk: e.baseSpAtk, tipos: [e.type1, e.type2].filter(Boolean) });
-  T.testePvp({ todos: new Map(fx.time.map((p) => [p.id, p])), quando: Date.now() }, esp); T.salvar('timePvp', fx.time.map((p) => p.id));
+  T.testePvp({ todos: new Map(fx.time.map((p) => [p.id, p])), quando: Date.now() }, esp); T.salvar('timePvp', fx.time.map((p) => p.id)); T.salvar('v3Faixas', require('./faixas-pvp-0212.json'));
   const POT = [1, 1, 1.05, 1.1, 1.25, 2];
   const ficha = (nome, level, pot, q, iv, shiny) => { const e = fx.especies.find((x) => x.name === nome), b = [e.baseHp, e.baseAtk, e.baseDef, e.baseSpAtk, e.baseSpDef, e.baseSpeed], st = {};
     ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'].forEach((k, i) => { st[k] = Math.round((b[i] + 2 * iv) * (level / 100) * Math.pow(q, i === 0 || i === 5 ? 0.95 : 0.8) * POT[pot] * (shiny ? 3 : 1)); });
     return { id: 990000 + level, speciesId: e.pokeId, nome, tipos: [e.type1, e.type2].filter(Boolean), level, quality: q, potencia: pot, shiny: !!shiny, stats: st }; };
-  return { T, enviados, fx, ficha };
+  const fichaIv = (nome, level, pot, q, ivs) => { const f = ficha(nome, level, pot, q, 1), e = fx.especies.find((x) => x.name === nome), b = [e.baseHp, e.baseAtk, e.baseDef, e.baseSpAtk, e.baseSpDef, e.baseSpeed];
+    ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'].forEach((k, i) => { f.stats[k] = Math.round((b[i] + 2 * ivs[i]) * (level / 100) * Math.pow(q, i === 0 || i === 5 ? 0.95 : 0.8) * POT[pot]); }); return f; };
+  return { T, enviados, fx, ficha, fichaIv };
 }
-const ordemT = (funcao, vaga) => ({ n: 1, funcao, vaga, ate: 5000, aguenta: funcao === 'tanque' ? 1.5 : 0.5, bate: funcao === 'tanque' ? 0 : 1.2, especies: [], fora: [], modo: 'auto' });
+const ordemT = (funcao, vaga) => ({ n: 1, funcao, vaga, ate: 5000, rende: 1.1, especies: [], fora: [], modo: 'auto' });
 
-caso('ordem de reforço, tanque na vaga do Garchomp (time real de 1/12): a Blissey Nv 1453 P5 de Defesa base 10 não passa como tanque (furo 3 da vistoria); o Rhyperior Nv 1609 P5 passa', () => {
+/* 2/12 19h08, decisão dela: a ordem usa a conta com que o Claude escolheu o Golem e o Tyranitar (força do time contra a faixa do ranking e contra os adversários recentes), não mínimos por função. Os casos de 1/12 e 2/12 que mediam "aguenta 1,5 vez" e "bate 1,2 vez" foram reescritos. */
+caso('ordem de reforço, tanque na vaga do Garchomp (time real de 1/12, rivais das posições 401 a 600 de 2/12): a Blissey Nv 1453 P5 de Defesa base 10 não sobe a força do time (furo 3 da vistoria); o Rhyperior Nv 1609 P5 sobe', () => {
   const { T, ficha } = timeDeTeste(), o = ordemT('tanque', 'garchomp');
-  igual(T.reforcoMede(o, ficha('Blissey', 1453, 5, 1.5, 16)).nao, 'abaixo do mínimo da ordem', 'Blissey medida pela defesa mais fraca');
+  igual(T.reforcoMede(o, ficha('Blissey', 1453, 5, 1.5, 16)).nao, 'não sobe a força do time', 'Blissey: a defesa torta não passa');
   const r = T.reforcoMede(o, ficha('Rhyperior', 1609, 5, 1.585, 16));
-  igual(!r.nao && r.fa >= 1.5 && r.sai.nome === 'Garchomp', true, 'Rhyperior aguenta 1,5 vez ou mais o Garchomp');
+  igual(!r.nao && r.ganho > 1.2 && r.sai.nome === 'Garchomp', true, 'Rhyperior sobe a força do time em mais de 20%');
   igual(T.reforcoMede(o, ficha('Glaceon', 2064, 5, 1.096, 16)).nao, 'não é tanque', 'atirador não entra em ordem de tanque');
 });
 
-caso('ordem de reforço, atirador na vaga do Chandelure: Jynx Nv 1714 P5 e Glaceon Nv 2064 P5 servem; shiny também pode servir (2/12, ela: não existe critério contra shiny); espécie repetida serve com aviso (2/12 14h22, ela: repetir espécie ou dupla de tipos não é proibido)', () => {
+caso('ordem de reforço, atirador na vaga do Chandelure: shiny pode servir (2/12, ela: não existe critério contra shiny); Glaceon Nv 2064 P5 não sobe o time contra a faixa (tipo ruim); espécie repetida é recusa (2/12 16h40, ela: não quer dois da mesma espécie; muda o aviso de 14h22)', () => {
   const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure');
-  for (const c of [['Jynx', 1714, 5, 1.35, 19], ['Glaceon', 2064, 5, 1.096, 16], ['Numel', 2279, 1, 1.3, 16, true]]) { const r = T.reforcoMede(o, ficha(...c)); igual(!r.nao && r.fb >= 1.2, true, c[0] + ' bate 1,2 vez ou mais o Chandelure'); }
-  { const r = T.reforcoMede(o, ficha('Roserade', 2500, 5, 1.8, 32)); igual(!r.nao && r.aviso, 'espécie repetida no time', 'segundo Roserade serve, com aviso'); }
+  for (const c of [['Numel', 2279, 1, 1.3, 16, true], ['Glaceon', 1500, 1, 1.1, 16, true]]) { const r = T.reforcoMede(o, ficha(...c)); igual(!r.nao && r.ganho > 1.1, true, c[0] + ' shiny sobe a força do time'); }
+  igual(T.reforcoMede(o, ficha('Glaceon', 2064, 5, 1.096, 16)).nao, 'não sobe a força do time', 'Glaceon comum');
+  igual(T.reforcoMede(o, ficha('Roserade', 2500, 5, 1.8, 32)).nao, 'espécie repetida no time', 'segundo Roserade');
   igual(T.reforcoMede(Object.assign({}, o, { especies: ['jynx'] }), ficha('Glaceon', 2064, 5, 1.096, 16)).nao, 'fora das espécies pedidas', 'filtro de espécies da ordem');
 });
 
+caso('2/12 19h08, a conta da ordem é a do Claude: o Tyranitar Nv 2949 P1 Q 1,8 no lugar do Tyranitar sobe o time em 30% (a conta feita por fora, em Python, deu 1,295) e a 800 Gemas rende 1,38 a cada 1.000; o Golem Nv 2351 P4 no lugar do Garchomp sobe pouco contra a faixa e não passa pelo preço; ordem nova nasce com rende 1,1', () => {
+  const { T, fichaIv } = timeDeTeste(), perto = (v, alvo, txt) => igual(Math.abs(v / alvo - 1) < 0.01, true, txt + ' (deu ' + v.toFixed(4) + ', esperado perto de ' + alvo + ')');
+  const ty = T.reforcoMede(ordemT('tanque', 'tyranitar'), fichaIv('Tyranitar', 2949, 1, 1.8, [26, 29, 32, 4, 16, 32]), 800);
+  perto(ty.ganho, 1.296, 'ganho do Tyranitar'); perto(ty.rende, 1.383, 'rende do Tyranitar a 800'); perto(ty.poder, 208000, 'Poder de luta do Tyranitar Nv 2949');
+  igual(T.reforcoMede(ordemT('tanque', 'garchomp'), fichaIv('Golem', 2351, 4, 1.737, [13, 24, 18, 17, 30, 31]), 1200).nao, 'rende pouco pelo preço', 'Golem a 1.200');
+  T.comandoOrdem('ordem atirador chandelure 1300'); const o = T.reforcoCfg().ordens[0];
+  igual(o.rende, 1.1, 'padrão da ordem'); igual(o.aguenta, undefined, 'os mínimos por função saíram');
+  T.comandoOrdem('ordem ' + o.n + ' rende 1,25'); igual(T.reforcoCfg().ordens[0].rende, 1.25, 'ela ajusta por comando');
+  T.comandoOrdem('ordens faixa 300 700'); igual(T.reforcoCfg().faixa.join('-'), '300-700', 'faixa do ranking por comando');
+});
+
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {
-  const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure'), c = T.reforcoCfg(), f = ficha('Glaceon', 2064, 5, 1.096, 16), m = T.reforcoMede(o, f);
+  const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure'), c = T.reforcoCfg(), f = ficha('Numel', 2279, 1, 1.3, 16, true), m = T.reforcoMede(o, f);
   igual(c.tolerancia, 0.05, 'tolerância'); igual(c.tetoTime, 3500, 'teto do time'); igual(c.tetoEsticado, 3700, 'teto esticado');
   const an = (preco) => ({ id: 1, moeda: 'orb', preco, tipo: 'pokemon', ficha: f }), d = (preco, justo, ate) => T.reforcoDecide(Object.assign({}, c, { reserva: -1e9 }), Object.assign({}, o, { ate: ate || 5000 }), an(preco), m, { justo, base: 'teste' });
   igual(d(1040, 1000).ok, true, '4% acima do justo passa');
   igual(d(1060, 1000).negociar, true, '6% acima do justo não compra e avisa para negociar');
   igual(!!d(900, 0).nao, true, 'sem valor justo não compra');
   igual(!!d(1400, 2000, 1300).nao, true, 'acima do teto da ordem não compra');
-  igual(d(1400, 2000, 1400).ok, true, '2/12: Glaceon a 1.400 com ordem até 1.400 passa (o teto escondido de 25% do saldo saiu)');
+  igual(d(1400, 2000, 1400).ok, true, '2/12: a 1.400 com ordem até 1.400 passa (o teto escondido de 25% do saldo saiu)');
   igual(!!d(3600, 4000).push, true, 'time entre 3.500 e 3.700: só perguntando');
   igual(!!d(3800, 4000).nao, true, 'time acima de 3.700: não compra');
 });
@@ -381,12 +396,12 @@ caso('2/12 17h, decisão dela (reforço se mede pelo Poder de luta, o número do
   perto(T.medirLuta(por('Tyranitar')).poder, 91700, 'Tyranitar Nv 1876 P5'); perto(T.medirLuta(por('Slaking')).poder, 146100, 'Slaking Nv 2358 P3');
   perto(T.medirLuta(por('Roserade')).poder, 58700, 'Roserade Nv 1534 P4'); perto(T.medirLuta(por('Chandelure')).poder, 60500, 'Chandelure Nv 1988 P3');
   const g = ficha('Glaceon', 2064, 5, 1.096, 16), semZ = T.medirLuta(g), comZ = T.medirLuta(Object.assign({}, g, { tmElemental: 'ICE' }));
-  perto(comZ.poder / semZ.poder, 3, 'Z-Move no Poder'); perto(comZ.bate / semZ.bate, 3, 'Z-Move no dano');
-  const o = ordemT('atirador', 'chandelure'), m = T.reforcoMede(o, g);
-  perto(m.ganho, m.fa * m.fb, 'ganho de luta = aguenta x bate'); perto(m.poderSai, 60500, 'Poder de quem sai');
+  perto(comZ.poder / semZ.poder, 3, 'Z-Move no Poder'); perto(comZ.dano / semZ.dano, 3, 'Z-Move no dano');
+  const m = T.reforcoMede(ordemT('atirador', 'chandelure'), ficha('Numel', 2279, 1, 1.3, 16, true));
+  perto(m.poderSai, 60500, 'Poder de quem sai');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, "const ganho = (x) => Math.max(0.01, x.m.ganho - 1)", 'a lista ordena pelo custo por ganho de luta');
-  contem(fonte, "e && e.evo ? GOLPE_SEM_600 : FORCA_GOLPE", 'quem ainda evolui não conta golpe de 600');
+  contem(fonte, "A = sc.achados.slice().sort((a, b) => b.m.rende - a.m.rende)", '2/12 19h08: a lista ordena pelo que mais sobe a força do time por Gema');
+  contem(fonte, "return e && e.evo ? GOLPE_SEM_600 : FORCA_GOLPE", 'quem ainda evolui não conta golpe de 600');
 });
 
 caso('2/12 16h30, pedido dela ("é pra você fazer tudo, me diga qual comprar"): a leitura do Mercado a pedido do Claude só lê e grava as fichas; não manda nada no Telegram, não compra e não começa por cima de outra varredura', () => {
