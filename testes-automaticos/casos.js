@@ -426,6 +426,15 @@ caso('2/12 19h56, pedido dela (uma compra só por ordem, sem risco de comprar do
   igual(os.length, 1, 'a ordem com o saldo 900 abaixo do que havia no lance se encerrou'); igual(os[0].n, 2, 'a outra continua'); igual(os[0].lance, undefined, 'e ficou sem lance, livre para o próximo');
 });
 
+caso('2/12 20h49, pedido dela: o preço dos itens fica guardado por dia (fragmentos, Boss Token, casas e bicicletas pelo tipo, sem o número), para acompanhar se está caindo', () => {
+  const { T } = timeDeTeste(), t = new Date(2026, 11, 2, 15, 0).getTime();
+  T.precoItemDia(t, 'Common House #000356', 880); T.precoItemDia(t, 'Common House #005675', 900); T.precoItemDia(t, 'Common House #005674', 899);
+  T.precoItemDia(t, 'Key Fragment', 185); T.precoItemDia(t + 86400e3, 'Key Fragment', 170); T.precoItemDia(t, 'Key Fragment', 0);
+  const txt = T.precosItensTexto();
+  contem(txt, 'Common House: 02/12 899 [880 a 900] 3', 'casas comuns juntas pelo tipo, com mediana, menor, maior e número de vendas');
+  contem(txt, 'Key Fragment: 02/12 185 [185 a 185] 1; 03/12 170 [170 a 170] 1', 'uma entrada por dia; preço zero não entra');
+});
+
 caso('ordem de reforço: duas ordens ao mesmo tempo (um tanque e um atirador), criadas por comando; a mesma vaga não aceita duas', () => {
   const { T } = timeDeTeste();
   igual(T.comandoOrdem('ordem atirador chandelure 1300'), true, 'cria a de atirador'); igual(T.comandoOrdem('ordem tanque garchomp 900'), true, 'cria a de tanque');

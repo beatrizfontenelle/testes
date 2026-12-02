@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.57.0
+// @version      2.58.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -651,8 +651,37 @@
     const transf = nomesParecidos(l.vendedor || l.vendedorNick || l.de, l.comprador || l.compradorNick || l.para) ? 1 : 0;
     vendasItens.push([l.id, Math.round((l.em || Date.now()) / 60000), nome, qtd, Math.round(unit * 100), l.moeda === 'orb' ? 1 : 0, transf, l.moeda === 'orb' ? 0 : Math.round(l.bruto / qtd)]); // 2.11.26: Coins exatos por unidade
     vendasItensIds.add(l.id); vendasItensMudaram = true;
+    if (l.moeda === 'orb' && !transf) precoItemDia(l.em || Date.now(), nome, unit);
+  }
+  /* Preço dos itens por dia (2/12 20h49, pedido dela: acompanhar fragmentos, casas, bicicletas, Boss Token e o resto do Mercado de itens para decidir compras como a da casa).
+     As vendas de item guardadas acima cobrem só as últimas horas (30 mil vendas); aqui fica, por dia e por item, quantas vendas em Gemas houve, a menor, a maior e a mediana.
+     Casas e bicicletas entram pelo tipo ("Common House"), sem o número. O dia corrente guarda uma amostra de até 80 preços; dia fechado guarda só os quatro números. */
+  const PRECO_ITEM_AMOSTRA = 80, PRECO_ITEM_DIAS = 90;
+  let precosItens = est('precosItens', null), precosItensMudaram = false;
+  const medianaDe = (v) => { const o = v.slice().sort((a, b) => a - b); return o.length ? o[Math.floor(o.length / 2)] : 0; };
+  function precoItemDia(em, nome, unit) {
+    if (!(unit > 0)) return;
+    if (!precosItens) { precosItens = {}; for (const v of vendasItens) if (v[5] === 1 && !v[6] && v[4] > 0) precoItemDia(v[1] * 60000, v[2], v[4] / 100); }
+    const d = diaLocal(em), k = String(nome).replace(/\s+#\d+$/, ''), D = precosItens[d] || (precosItens[d] = {}), x = D[k] || (D[k] = { n: 0, min: unit, max: unit, v: [] });
+    x.n++; if (unit < x.min) x.min = unit; if (unit > x.max) x.max = unit;
+    if (x.v) { if (x.v.length < PRECO_ITEM_AMOSTRA) x.v.push(unit); else x.v[x.n % PRECO_ITEM_AMOSTRA] = unit; }
+    precosItensMudaram = true;
+  }
+  function guardarPrecosItens() {
+    if (!precosItensMudaram || !precosItens) return;
+    const hoje = diaLocal(Date.now()), dias = Object.keys(precosItens).sort();
+    for (const d of dias) { if (d === hoje) continue; for (const k of Object.keys(precosItens[d])) { const x = precosItens[d][k]; if (x.v) { x.med = medianaDe(x.v); delete x.v; } } }
+    while (dias.length > PRECO_ITEM_DIAS) delete precosItens[dias.shift()];
+    salvar('precosItens', precosItens); precosItensMudaram = false;
+  }
+  function precosItensTexto() {
+    if (!precosItens) return 'Preço dos itens por dia: ainda sem vendas anotadas.';
+    const dias = Object.keys(precosItens).sort(), itens = new Map(), n1 = (x) => dec(Math.round(x * 10) / 10);
+    for (const d of dias) for (const k of Object.keys(precosItens[d])) { const x = precosItens[d][k], med = x.v ? medianaDe(x.v) : x.med; if (!itens.has(k)) itens.set(k, []); itens.get(k).push(d.slice(8) + '/' + d.slice(5, 7) + ' ' + n1(med) + ' [' + n1(x.min) + ' a ' + n1(x.max) + '] ' + x.n); }
+    return 'Preço dos itens por dia, em Gemas (dia mediana [menor a maior] vendas): ' + [...itens].sort((a, b) => a[0].localeCompare(b[0])).map(([k, L]) => k + ': ' + L.slice(-30).join('; ')).join(' | ');
   }
   function guardarVendasItens() {
+    try { guardarPrecosItens(); } catch (e) { console.warn('[monitor] preço dos itens', e); }
     if (!vendasItensMudaram) return;
     const limite = Math.round(Date.now() / 60000) - ITEM_DIAS * 1440;
     vendasItens = vendasItens.filter((v) => v[1] >= limite).sort((a, b) => a[1] - b[1]).slice(-30000);
@@ -2553,7 +2582,7 @@
         const md = medirCompras();
         P.push(textoResultados(), 'Fechadas: ' + JSON.stringify(md.fechadas), 'Abertas: ' + JSON.stringify(md.abertas),
           'comprasLog: ' + JSON.stringify((est('comprasLog', []) || []).slice(-400)), 'vendasLog: ' + JSON.stringify((est('vendasLog', []) || []).slice(-400)),
-          'Vendas de item guardadas: ' + vendasItens.length + ' | ' + refsItensTexto(), 'Nomes de item: ' + JSON.stringify(itemNomes));
+          'Vendas de item guardadas: ' + vendasItens.length + ' | ' + refsItensTexto(), precosItensTexto(), 'Nomes de item: ' + JSON.stringify(itemNomes));
         try { P.push('', '## Taxa Coins por Gema pelos itens (2.11.26)', textoTaxaCoins()); } catch (e) { P.push('(taxa falhou: ' + e.message + ')'); }
         P.push('', '## Negociações no chat de Trade (2.7.7)', JSON.stringify(negociacoes));
       } catch (e) { P.push('(falhou: ' + e.message + ')'); }
@@ -8828,5 +8857,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
