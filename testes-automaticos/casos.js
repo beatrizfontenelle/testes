@@ -347,10 +347,10 @@ caso('ordem de reforço, tanque na vaga do Garchomp (time real de 1/12): a Bliss
   igual(T.reforcoMede(o, ficha('Glaceon', 2064, 5, 1.096, 16)).nao, 'não é tanque', 'atirador não entra em ordem de tanque');
 });
 
-caso('ordem de reforço, atirador na vaga do Chandelure: Jynx Nv 1714 P5 e Glaceon Nv 2064 P5 servem; shiny também pode servir (2/12, ela: não existe critério contra shiny); espécie repetida não', () => {
+caso('ordem de reforço, atirador na vaga do Chandelure: Jynx Nv 1714 P5 e Glaceon Nv 2064 P5 servem; shiny também pode servir (2/12, ela: não existe critério contra shiny); espécie repetida serve com aviso (2/12 14h22, ela: repetir espécie ou dupla de tipos não é proibido)', () => {
   const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure');
   for (const c of [['Jynx', 1714, 5, 1.35, 19], ['Glaceon', 2064, 5, 1.096, 16], ['Numel', 2279, 1, 1.3, 16, true]]) { const r = T.reforcoMede(o, ficha(...c)); igual(!r.nao && r.fb >= 1.2, true, c[0] + ' bate 1,2 vez ou mais o Chandelure'); }
-  igual(T.reforcoMede(o, ficha('Roserade', 2500, 5, 1.8, 32)).nao, 'espécie repetida no time', 'segundo Roserade');
+  { const r = T.reforcoMede(o, ficha('Roserade', 2500, 5, 1.8, 32)); igual(!r.nao && r.aviso, 'espécie repetida no time', 'segundo Roserade serve, com aviso'); }
   igual(T.reforcoMede(Object.assign({}, o, { especies: ['jynx'] }), ficha('Glaceon', 2064, 5, 1.096, 16)).nao, 'fora das espécies pedidas', 'filtro de espécies da ordem');
 });
 
@@ -367,19 +367,33 @@ caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h
   igual(!!d(3800, 4000).nao, true, 'time acima de 3.700: não compra');
 });
 
-caso('2/12 14h36, reclamação dela (dez mensagens longas de "não comprei" no Telegram com o push perdido no meio): das ordens de reforço só chega a recomendação de compra, com o Poder do jogo; o que não é para comprar fica só no relatório, e a lista longa só no "ordem N opcoes"', () => {
+caso('2/12 14h36, reclamação dela (dez mensagens longas de "não comprei" no Telegram com o push perdido no meio): das ordens de reforço só chega a recomendação de compra, com o Poder de luta; o que não é para comprar fica só no relatório, e a lista longa só no "ordem N opcoes"', () => {
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   igual(fonte.indexOf('Dá para negociar com o vendedor'), -1, 'aviso de "não comprei, dá para negociar" no Telegram');
   contem(fonte, "'🥊 Recomendo para o lugar do ' + m.sai.nome", 'a mensagem é uma recomendação');
-  contem(fonte, "' Poder ' + fmt(Math.round(f.poder)) + ' contra ' + fmt(Math.round(m.sai.poder))", 'mostra o Poder de luta do jogo contra o de quem sai');
+  contem(fonte, "' Gemas: Poder de luta ' + reforcoMil(m.poder) + ' (o ' + m.sai.nome + ' tem ' + reforcoMil(m.poderSai) + ')", 'mostra o Poder de luta (o do tabuleiro do PvP) contra o de quem sai');
+  igual(fonte.indexOf('Math.round(f.poder)'), -1, '2/12 17h: o "poder" da ficha do anúncio (quase só o nível) saiu das mensagens das ordens');
   contem(fonte, "Para ver a lista: \"ordem ' + o.n + ' opcoes\".", 'ao criar a ordem não vem a lista longa');
+});
+
+caso('2/12 17h, decisão dela (reforço se mede pelo Poder de luta, o número do tabuleiro do PvP): a conta das ordens dá o Poder do jogo para o time real de 1/12, o Z-Move triplica, quem ainda evolui não tem golpe de 600, e a lista sai pelo ganho de luta por Gema', () => {
+  const { T, fx, ficha } = timeDeTeste(), por = (nome) => fx.time.find((p) => p.nome === nome), perto = (v, alvo, txt) => igual(Math.abs(v / alvo - 1) < 0.01, true, txt + ' (deu ' + Math.round(v) + ', esperado perto de ' + alvo + ')');
+  perto(T.medirLuta(por('Tyranitar')).poder, 91700, 'Tyranitar Nv 1876 P5'); perto(T.medirLuta(por('Slaking')).poder, 146100, 'Slaking Nv 2358 P3');
+  perto(T.medirLuta(por('Roserade')).poder, 58700, 'Roserade Nv 1534 P4'); perto(T.medirLuta(por('Chandelure')).poder, 60500, 'Chandelure Nv 1988 P3');
+  const g = ficha('Glaceon', 2064, 5, 1.096, 16), semZ = T.medirLuta(g), comZ = T.medirLuta(Object.assign({}, g, { tmElemental: 'ICE' }));
+  perto(comZ.poder / semZ.poder, 3, 'Z-Move no Poder'); perto(comZ.bate / semZ.bate, 3, 'Z-Move no dano');
+  const o = ordemT('atirador', 'chandelure'), m = T.reforcoMede(o, g);
+  perto(m.ganho, m.fa * m.fb, 'ganho de luta = aguenta x bate'); perto(m.poderSai, 60500, 'Poder de quem sai');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "const ganho = (x) => Math.max(0.01, x.m.ganho - 1)", 'a lista ordena pelo custo por ganho de luta');
+  contem(fonte, "e && e.evo ? GOLPE_SEM_600 : FORCA_GOLPE", 'quem ainda evolui não conta golpe de 600');
 });
 
 caso('ordem de reforço: duas ordens ao mesmo tempo (um tanque e um atirador), criadas por comando; a mesma vaga não aceita duas', () => {
   const { T } = timeDeTeste();
   igual(T.comandoOrdem('ordem atirador chandelure 1300'), true, 'cria a de atirador'); igual(T.comandoOrdem('ordem tanque garchomp 900'), true, 'cria a de tanque');
   T.comandoOrdem('ordem tanque garchomp 800');
-  const os = T.reforcoCfg().ordens; igual(os.length, 2, 'ordens abertas'); igual(os.map((x) => x.funcao + ' ' + x.vaga + ' ' + x.ate).join('; '), 'atirador chandelure 1300; tanque garchomp 900', 'as duas ordens');
+  const os = T.reforcoCfg().ordens; igual(os.length, 2, 'ordens abertas'); igual(os.map((x) => x.modo).join(','), 'push,push', '2/12 14h36, ela: a ordem nasce perguntando antes de comprar'); igual(os.map((x) => x.funcao + ' ' + x.vaga + ' ' + x.ate).join('; '), 'atirador chandelure 1300; tanque garchomp 900', 'as duas ordens');
   T.comandoOrdem('ordem 1 ate 1200'); T.comandoOrdem('ordem 2 modo push'); T.comandoOrdem('ordem 2 especies rhyperior, steelix');
   const o2 = T.reforcoCfg().ordens; igual(o2[0].ate, 1200, 'ajuste do teto'); igual(o2[1].modo, 'push', 'modo push'); igual(o2[1].especies.join(','), 'rhyperior,steelix', 'espécies');
   T.comandoOrdem('ordem 1 cancelar'); igual(T.reforcoCfg().ordens.length, 1, 'cancelar tira só a ordem pedida');
