@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.74.0
+// @version      2.75.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6002,9 +6002,15 @@
           const sbShiny = !!(x.f && x.f.shiny), sbPasso = sbShiny ? 0.05 : V3_SEMBASE_PASSO, sbH = sbShiny ? 12 : V3_SEMBASE_H;
           if (x.seguraAte > agora || agora - (x.ultimaMudanca || 0) < sbH * 3600e3 || (sbShiny && agora - (x.inicio || 0) < 24 * 3600e3)) continue;
           if (!x.sbInicio) x.sbInicio = a.preco;
-          const custoSb = custoExtra(x.pid) || 0, pisoSb = Math.max(custoSb > 0 ? precoParaLiquido(custoSb) : 1, Math.round(x.sbInicio * 0.5)), novoSb = Math.max(pisoSb, Math.round(a.preco * (1 - sbPasso)));
+          const custoSb = custoExtra(x.pid) || 0, pisoSb = x.sbPisoDela > 0 ? x.sbPisoDela : Math.max(custoSb > 0 ? precoParaLiquido(custoSb) : 1, Math.round(x.sbInicio * 0.5)), novoSb = Math.max(pisoSb, Math.round(a.preco * (1 - sbPasso)));
           if (novoSb < a.preco) n = { novo: novoSb, motivo: 'sem vendas parecidas: baixa ' + Math.round(sbPasso * 100) + '% a cada ' + sbH + ' h; piso ' + pisoSb + ' (metade do preço inicial ou o zero a zero)' };
-          else if (!x.sbAvisou) { x.sbAvisou = true; mudou = true; enviar('📨 ' + nick + ': ' + x.nome + ' (#' + x.pid + ') chegou ao piso de ' + pisoSb + ' Gemas sem vender' + (custoSb > 0 ? ' (custou ' + dec(custoSb) + ')' : ' (captura)') + '. Para baixar mais: "' + String(nick).toLowerCase().replace(/zen$|fria$|77$/, '') + ' mudar #' + x.pid + ' PREÇO".', true); }
+          else if (!x.sbAvisou) { x.sbAvisou = true; mudou = true;
+            /* 3/12 09h53, pedido dela: no piso o bot pergunta com botão, sem ela ter de escrever comando. Cada "sim" baixa um degrau (o mesmo da escada) e esse preço vira o piso novo; no intervalo seguinte, sem venda, pergunta de novo. */
+            const degrau = Math.max(1, Math.round(a.preco * (1 - sbPasso))), pidSb = x.pid, tplSb = tpl, liqSb = Math.round(liquido(degrau));
+            if (degrau < a.preco) propor('📨 ' + nick + ': ' + x.nome + ' (#' + x.pid + ') chegou ao piso de ' + fmt(pisoSb) + ' Gemas sem vender' + (custoSb > 0 ? ' (custou ' + dec(custoSb) + ')' : ' (captura)') + '.\nBaixo para ' + fmt(degrau) + ' (você recebe ~' + fmt(liqSb) + (custoSb > 0 ? '; ' + (liqSb >= custoSb ? 'lucro ~' + fmt(Math.round(liqSb - custoSb)) : 'prejuízo ~' + fmt(Math.round(custoSb - liqSb))) : '') + ')?',
+              () => { const y = planosExtras[pidSb]; if (!y) return; publicarComando(nick, { a: 'mudar', pid: pidSb, p: degrau, tpl: tplSb, auto: 1 }); Object.assign(y, { pedido: { p: degrau, em: Date.now() }, ultimaMudanca: Date.now(), sbPisoDela: degrau, sbAvisou: false }); salvarPlanosExtras();
+                relatorio.push([Date.now(), nick + ': ' + y.nome, 'preço → ' + degrau + ' abaixo do piso, com o sim dela no botão']); salvar('relatorio', relatorio); },
+              { rotulos: ['✅ Baixar', '❌ Manter'] }); }
           if (!n) continue;
         } else {
         if (!x.pl || x.pl.manual) continue;
