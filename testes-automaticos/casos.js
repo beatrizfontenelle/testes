@@ -303,7 +303,7 @@ caso('1/12 11h56, print dela: seis comandos colados numa mensagem só são execu
   T.tgComando('ordens teto 3500\nordens esticado 3700\nordens tolerancia 5\nordens reserva 3300\nordens\nordens parar', {});
   igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral)');
+  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de ordem e chave');
 });
 
