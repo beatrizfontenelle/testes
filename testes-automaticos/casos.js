@@ -411,6 +411,11 @@ caso('3/12 06h43 a 06h56, decisões dela sobre a casa: a fila do XP Share sobe a
   contem(fonte, "Date.now() - casaPedido.em < 100e3) return;", '3/12 07h06: o bot disse que não conseguiu pôr o Pupitar no posto, mas tinha conseguido (três pedidos em segundos); agora espera 100 s entre pedidos antes de contar falha');
 });
 
+caso('3/12 07h08, print dela: "anunciar #252189517" de um Pupitar que o bot tinha acabado de anunciar respondeu "O jogo não aceitou: esse pokemon não está mais com você". Agora o comando diz que ele já está anunciado e a que preço', () => {
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "já está anunciado, a ' + fmt(ja.preco)", 'o comando anunciar confere os anúncios abertos antes de pedir ao jogo');
+});
+
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {
   const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure'), c = T.reforcoCfg(), f = ficha('Numel', 2279, 1, 1.3, 16, true), m = T.reforcoMede(o, f);
   igual(c.tolerancia, 0.05, 'tolerância'); igual(c.tetoTime, 3500, 'teto do time'); igual(c.tetoEsticado, 3700, 'teto esticado');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.65.0
+// @version      2.66.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -4967,6 +4967,8 @@
     const q = m[1].trim(), precoDado = m[2] ? Number(m[2]) : null, dias = Math.max(1, Math.min(30, m[3] ? Number(m[3]) : 3));
     lerConta((c) => {
       if (!c) return enviar('Não consegui ler a conta: instale a ponte 1.4 e dê F5 no jogo.');
+      { const ja = /^#?\d+$/.test(q) ? ((estadoConta.meus && estadoConta.meus.linhas) || []).find((r) => r.pokemonId === Number(q.replace('#', ''))) : null;
+        if (ja) return enviar('ℹ️ O ' + nomeAnuncio(ja) + ' (#' + ja.pokemonId + ') já está anunciado, a ' + fmt(ja.preco) + ' ' + (ja.moeda === 'gold' ? 'Coins' : 'Gemas') + '. Para mudar o preço: "mudar #' + ja.pokemonId + ' PREÇO".', true); }
       let cands = /^#?\d+$/.test(q) ? [c.todos.get(Number(q.replace('#', '')))].filter(Boolean) : [...c.todos.values()].filter((p) => semAcento(p.nome.toLowerCase()).startsWith(q));
       const vendaveis = cands.filter(podeAnunciar);
       if (!cands.length) {
