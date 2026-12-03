@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.67.0
+// @version      2.68.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -3126,7 +3126,7 @@
   /* ---------- Casa: fila do XP Share (3/12/2026; pedido dela às 06h43, decisões das 06h50 e 06h56) ----------
      Uma função só para subir pokemon de nível. Substitui a fila de subida de 14/11, que punha a captura no time da caça e estava desligada.
      Quem está na fila é pokemon PARA VENDER: sobe no posto da casa até a meta (50, o mínimo do Mercado) e, ao chegar, sai da fila e eu pergunto com botão se anuncio (a mesma pergunta do ovo e da compra de fora).
-     Com a fila vazia, o posto fica com o titular do time de PvP que mais sobe a força do time (conta da ordem de reforço, com 100 níveis a mais em cada um), revisto uma vez por dia.
+     Com a fila vazia, o posto fica com o titular do time de PvP que mais sobe a força do time (conta da ordem de reforço, dando a cada um o mesmo XP), revisto uma vez por dia.
      Titular do time nunca entra na fila nem recebe pergunta de venda. Pedido do jogo, gravado no clique dela: {"t":"xpshare.escolher","casaId":5849,"slot":0,"pokemonId":265376901};
      o estado traz casa.lista[{ id, emUso, anunciada, postos: [pokemonId] }]. */
   const CASA_META = 50, CASA_MS = 2 * 60e3, CASA_REVER_TIME_MS = 24 * 3600e3;
@@ -3146,8 +3146,10 @@
   function casaTitular(c) {
     const time = timeDoPvp(), ativo = (estadoConta.ativo && estadoConta.ativo.id) || (c && c.e && c.e.activeId), base = time.map(medirLuta); if (time.length < 2 || base.some((x) => !x)) return null;
     const antes = notaDoTime(base); if (antes === null) return null; let melhor = null;
-    time.forEach((p, i) => { if (p.id === ativo) return; const k = (p.level + 100) / p.level, st = {}; for (const a of Object.keys(p.stats || {})) st[a] = p.stats[a] * k;
-      const m = medirLuta(Object.assign({}, p, { level: p.level + 100, stats: st })); if (!m) return; const g = notaDoTime(base.map((x, j) => (j === i ? m : x))) - antes; if (!melhor || g > melhor.g) melhor = { p, g }; });
+    /* o mesmo XP para todos: o nível custa perto de 50 × nível² de XP, então quem tem nível menor sobe mais níveis com o mesmo tempo de posto (o de menor nível ganha 100, os outros menos, na razão dos quadrados) */
+    const menor = Math.min(...time.map((p) => p.level));
+    time.forEach((p, i) => { if (p.id === ativo) return; const sobe = 100 * (menor / p.level) * (menor / p.level), k = (p.level + sobe) / p.level, st = {}; for (const a of Object.keys(p.stats || {})) st[a] = p.stats[a] * k;
+      const m = medirLuta(Object.assign({}, p, { level: p.level + sobe, stats: st })); if (!m) return; const g = notaDoTime(base.map((x, j) => (j === i ? m : x))) - antes; if (!melhor || g > melhor.g) melhor = { p, g }; });
     return melhor && melhor.p;
   }
   function casaDecide(c) {
