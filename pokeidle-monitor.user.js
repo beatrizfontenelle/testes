@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.64.0
+// @version      2.65.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -33,9 +33,15 @@
         for (let k = 0; k < filaTempo.length; k++) if (filaTempo[k].em <= t && filaTempo[k].em < menor) { menor = filaTempo[k].em; i = k; }
         if (i < 0) break;
         const x = filaTempo.splice(i, 1)[0];
+        const t0 = agoraMs();
         try { x.fn(); } catch (e) { try { console.warn('[monitor] temporizador', e); } catch (e2) {} }
+        marcarTempo('temporizador: ' + rotuloFn(x.fn), t0);
       }
     } finally { bombando = false; }
+  }
+  const intervaloReal = window.setInterval.bind(window);
+  function setInterval(fn, ms) { /* eslint-disable-line no-redeclare */
+    return intervaloReal(() => { const t0 = agoraMs(); try { fn(); } finally { marcarTempo('a cada ' + Math.round((Number(ms) || 0) / 1000) + ' s: ' + rotuloFn(fn), t0); } }, ms);
   }
   function setTimeout(fn, ms) { // eslint-disable-line no-redeclare
     const id = ++filaTempoId; filaTempo.push({ id, fn, em: Date.now() + (Number(ms) || 0) });
@@ -543,10 +549,15 @@
   // ---------- estado guardado (não repete aviso depois de recarregar) ----------
   /* 3/12 06h32, ela: a tela da principal continua pesada. Em vez de adivinhar, o bot mede onde gasta tempo (cada leitura e gravação do armazenamento, por chave, e cada mensagem tratada, por canal)
      e mostra no relatório, na seção "Onde o bot gasta tempo". Só conta o que passa de 1 ms. */
-  const tempoGasto = {}, tempoDesde = Date.now(), agoraMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const tempoGasto = {}, tempoDesde = Date.now(), tarefasLongas = [0, 0];
+  function agoraMs() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
+  function rotuloFn(fn) { return (fn && fn.name) || String(fn).replace(/\s+/g, ' ').slice(0, 70); }
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { tarefasLongas[0]++; tarefasLongas[1] += e.duration; } }).observe({ type: 'longtask', buffered: true }); } catch (e) { /* navegador sem esse medidor */ }
   const marcarTempo = (k, t0) => { const d = agoraMs() - t0; if (d < 1) return; const c = tempoGasto[k] || (tempoGasto[k] = [0, 0, 0]); c[0]++; c[1] += d; if (d > c[2]) c[2] = d; };
-  const tempoTexto = () => { const min = Math.max(1, Math.round((Date.now() - tempoDesde) / 60e3)), L = Object.keys(tempoGasto).map((k) => [k].concat(tempoGasto[k])).sort((a, b) => b[2] - a[2]).slice(0, 30);
-    return ['Desde o refresh (' + min + ' min); o quê | vezes | total em segundos | a mais demorada em ms'].concat(L.map((x) => x[0] + ' | ' + x[1] + ' | ' + Math.round(x[2] / 100) / 10 + ' | ' + Math.round(x[3]))).join('\n'); };
+  const tempoTexto = () => { const min = Math.max(1, Math.round((Date.now() - tempoDesde) / 60e3)), L = Object.keys(tempoGasto).map((k) => [k].concat(tempoGasto[k])).sort((a, b) => b[2] - a[2]).slice(0, 40);
+    const doBot = Object.keys(tempoGasto).filter((k) => /^(mensagem|temporizador|a cada)/.test(k)).reduce((t, k) => t + tempoGasto[k][1], 0);
+    return ['Página inteira (jogo e bot), tarefas que travam a tela por 50 ms ou mais: ' + tarefasLongas[0] + ', somando ' + Math.round(tarefasLongas[1] / 1000) + ' s em ' + min + ' min (' + Math.round(tarefasLongas[1] / (min * 600)) + '% do tempo). Só o bot (mensagens e temporizadores): ' + Math.round(doBot / 1000) + ' s (' + Math.round(doBot / (min * 600)) + '%).',
+      'Desde o refresh (' + min + ' min); o quê | vezes | total em segundos | a mais demorada em ms'].concat(L.map((x) => x[0] + ' | ' + x[1] + ' | ' + Math.round(x[2] / 100) / 10 + ' | ' + Math.round(x[3]))).join('\n'); };
   const est = (k, padrao) => { const t0 = agoraMs(), v = GM_getValue(k, padrao); marcarTempo('ler ' + k, t0); return v; };
   const salvar = (k, v) => { const t0 = agoraMs(); GM_setValue(k, v); marcarTempo('gravar ' + k, t0); };
 
@@ -2614,7 +2625,7 @@
           '6. Item para revenda: item barato pelo lucro por unidade.',
           '7. Estoque de item para uso dela (só em Gemas): ' + textoEstoques() + '.',
           'Fora do bot: a extensão Rotom Sniper tem regras próprias, que este script não vê.'); } catch (e) { P.push('', '## Regras de compra ativas', 'não consegui montar: ' + String(e && e.message || e)); }
-      P.push('', '## Onde o bot gasta tempo (2.63.0)', tempoTexto());
+      P.push('', '## Onde o bot gasta tempo (2.65.0)', tempoTexto());
       P.push('', '## Estoque, vagas e planos (2.8)');
       try { P.push('Estoque: ' + JSON.stringify(folgaEstoque()), 'Vagas: ' + JSON.stringify((() => { const v = vagas(); return { livres: v.livres, fraco: v.fraco ? { id: v.fraco.r.pokemonId, lucro: v.fraco.lucro } : null }; })()), 'Planos: ' + JSON.stringify(planos)); } catch (e) { P.push('(falhou: ' + e.message + ')'); }
       { const pb = est('preyBruto', null), pp = est('preyPedidos', {}); // 2.11.58
@@ -3120,11 +3131,11 @@
      o estado traz casa.lista[{ id, emUso, anunciada, postos: [pokemonId] }]. */
   const CASA_META = 50, CASA_MS = 2 * 60e3, CASA_REVER_TIME_MS = 24 * 3600e3;
   const casaFila = () => est('casaFila', []) || [];
-  let casaPedido = null;
+  let casaPedido = null, casaTimer = 0;
   function casaPosto(c) { const l = ((c && c.e && c.e.casa && c.e.casa.lista) || []).find((x) => x.emUso && !x.anunciada && Array.isArray(x.postos) && x.postos.length); return l ? { casaId: l.id, slot: 0, atual: l.postos[0] || null } : null; }
   function casaEntrar(p, meta) {
     const f = casaFila(), m = meta || CASA_META; if (!f.some((x) => x.id === p.id)) { f.push({ id: p.id, nome: p.nome, meta: m, desde: Date.now() }); salvar('casaFila', f); }
-    setTimeout(casaTick, 3000);
+    clearTimeout(casaTimer); casaTimer = setTimeout(casaTick, 5000);
     return 'entrou na fila da casa (' + (f.findIndex((x) => x.id === p.id) + 1) + 'º); quando chegar ao Nv ' + m + ' eu pergunto se anuncio';
   }
   function casaTitular(c) {
@@ -3149,11 +3160,13 @@
       const d = casaDecide(c); if (!d) return;
       if (d.alvo && d.alvo !== d.posto.atual) {
         const p = c.todos.get(d.alvo), nome = p ? p.nome + ' Nv ' + p.level : '#' + d.alvo;
+        /* 3/12 07h06: três Pupitar entraram na fila juntos, cada um disparou uma conferência, o bot pediu a troca 3 vezes em segundos e disse que não conseguiu, mas o jogo tinha trocado. Agora espera 100 s entre um pedido e outro. */
+        if (casaPedido && casaPedido.alvo === d.alvo && Date.now() - casaPedido.em < 100e3) return;
         if (casaPedido && casaPedido.alvo === d.alvo && casaPedido.n >= 3) {
           if (!casaPedido.avisou) { casaPedido.avisou = true; enviar('🏠 Não consegui pôr o ' + nome + ' (#' + d.alvo + ') no posto da casa (pedi 3 vezes e o jogo não trocou). Ponha pelo jogo; tirei ele da fila.', true); }
           if (d.porque === 'fila') salvar('casaFila', d.fila.filter((x) => x.id !== d.alvo)); else salvar('casaTimeEm', Date.now());
         } else {
-          casaPedido = casaPedido && casaPedido.alvo === d.alvo ? Object.assign(casaPedido, { n: casaPedido.n + 1 }) : { alvo: d.alvo, n: 1 };
+          casaPedido = casaPedido && casaPedido.alvo === d.alvo ? Object.assign(casaPedido, { n: casaPedido.n + 1, em: Date.now() }) : { alvo: d.alvo, n: 1, em: Date.now() };
           pedirAoJogo({ t: 'xpshare.escolher', casaId: d.posto.casaId, slot: d.posto.slot, pokemonId: d.alvo });
           if (casaPedido.n === 1) { if (d.porque === 'time') salvar('casaTimeEm', Date.now()); relatorio.push([Date.now(), nome, 'casa: pedi para entrar no posto do XP Share (' + (d.porque === 'time' ? 'titular do PvP que mais sobe a força do time' : 'fila de venda, meta Nv ' + d.fila[0].meta) + ')']); salvar('relatorio', relatorio); }
         }
