@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.69.0
+// @version      2.70.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1137,17 +1137,17 @@
   function v3DriftCalc() {
     try {
       if (!modeloNovo || !porNome || !porNome.size) return;
-      const agoraMin = Date.now() / 60000, R = [[], [], []];
-      for (const [nome, L] of porNome) for (const v of L) {
-        if (agoraMin - v[1] > 48 * 60 || !real(v) || v[8] !== 0 || !(v[10] > 0)) continue;
-        const p = preverNovoCru({ nome, level: v[3], nota: v[4] / 1000, potencia: v[7], quality: v[6] / 1000, ivTotal: v[5], tmAoe: v[9] !== 0 && v[9] !== '0' });
-        if (p && p.valor > 0) R[v3DriftFaixa(p.valor)].push((v[10] / 100) / p.valor);
-      }
+      /* 3/12 08h48, medida dela: esta conta travava a tela 12,6 s de uma vez (uma previsão do modelo para cada venda de 48 h). Agora anda em pedaços de 150 vendas, soltando a tela entre um e outro. */
+      const agoraMin = Date.now() / 60000, R = [[], [], []], fila = [];
+      for (const [nome, L] of porNome) for (const v of L) { if (agoraMin - v[1] > 48 * 60 || !real(v) || v[8] !== 0 || !(v[10] > 0)) continue; fila.push([nome, v]); }
       const med = (a) => { const o = a.slice().sort((x, y) => x - y); return o.length ? o[Math.floor(o.length / 2)] : 1; };
-      const todos = R[0].concat(R[1], R[2]), geral = todos.length >= 60 ? med(todos) : 1;
-      const f = R.map((a) => Math.max(0.45, Math.min(1.15, a.length >= 40 ? med(a) : geral)));
-      v3Drift = { em: Date.now(), f: f.map((x) => Math.round(x * 100) / 100), n: R.map((a) => a.length) };
-      salvar('v3Drift', v3Drift); modelos.clear(); geralCache = null;
+      const fecha = () => { const todos = R[0].concat(R[1], R[2]), geral = todos.length >= 60 ? med(todos) : 1, f = R.map((a) => Math.max(0.45, Math.min(1.15, a.length >= 40 ? med(a) : geral)));
+        v3Drift = { em: Date.now(), f: f.map((x) => Math.round(x * 100) / 100), n: R.map((a) => a.length) }; salvar('v3Drift', v3Drift); modelos.clear(); geralCache = null; };
+      const pedaco = (i) => { try {
+        for (const [nome, v] of fila.slice(i, i + 150)) { const p = preverNovoCru({ nome, level: v[3], nota: v[4] / 1000, potencia: v[7], quality: v[6] / 1000, ivTotal: v[5], tmAoe: v[9] !== 0 && v[9] !== '0' }); if (p && p.valor > 0) R[v3DriftFaixa(p.valor)].push((v[10] / 100) / p.valor); }
+        if (i + 150 < fila.length) setTimeout(() => pedaco(i + 150), 400); else fecha();
+      } catch (e) { console.warn('[monitor] correção do modelo', e); } };
+      pedaco(0);
     } catch (e) { console.warn('[monitor] correção do modelo', e); }
   }
   try { const d0 = est('v3Drift', null); if (d0 && Array.isArray(d0.f) && Date.now() - d0.em < 6 * 3600e3) v3Drift = d0; } catch (e) {}
@@ -1752,7 +1752,16 @@
     const y = Number(m[1]), mo = Number(m[2]), ult = new Date(Date.UTC(y, mo, 0)), dia = ult.getUTCDate() - ((ult.getUTCDay() + 1) % 7);
     return Date.UTC(y, mo - 1, dia, 26, 59, 59, 999); // 23:59:59 em Brasília (UTC-3)
   }
-  function valorDeSaida(p) { try { if (!p) return 0; const b = basePrecoModelo(fichaDaConta(p)); return b ? Math.round(liquido(b.esperado > 0 ? b.esperado : 0.85 * b.mediana)) : 0; } catch (e) { return 0; } }
+  /* 3/12 08h48, medida dela na 2.65.0: o painel de metas travava a tela 5 s a cada 5 min, quase tudo aqui (a base de preço dos cinco titulares, refeita toda vez). O valor fica guardado por 10 minutos por pokemon e nível. */
+  const valorSaidaMemo = new Map();
+  function valorDeSaida(p) {
+    try {
+      if (!p) return 0; const k = p.id + '|' + p.level, m = p.id ? valorSaidaMemo.get(k) : null; if (m && Date.now() - m.em < 10 * 60e3) return m.v;
+      const b = basePrecoModelo(fichaDaConta(p)), v = b ? Math.round(liquido(b.esperado > 0 ? b.esperado : 0.85 * b.mediana)) : 0;
+      if (p.id) { if (valorSaidaMemo.size > 500) valorSaidaMemo.clear(); valorSaidaMemo.set(k, { v, em: Date.now() }); }
+      return v;
+    } catch (e) { return 0; }
+  }
   // 2.12.76 (25/11, pedido dela: "tem algum comando que dê pra deixar marcado esse anúncio e se cair pra baixo de tanto ele pode comprar?")
   // "vigiar tyranitar 1689 ate 950": quando um anúncio em Gemas dessa espécie e desse nível aparecer por até esse preço, o bot dá o lance (só a principal, sem as extras).
   // "vigiar" mostra a lista; "vigiar tirar tyranitar 1689" tira. Vale por 7 dias. Sai da lista quando o lance é dado.

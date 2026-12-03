@@ -419,6 +419,12 @@ caso('3/12 07h08, print dela: "anunciar #252189517" de um Pupitar que o bot tinh
   contem(fonte, "já está anunciado, a ' + fmt(ja.preco)", 'o comando anunciar confere os anúncios abertos antes de pedir ao jogo');
 });
 
+caso('3/12 08h48, medida da tela travada (seção "Onde o bot gasta tempo"): a correção do modelo travava 12,6 s de uma vez e o painel de metas 5 s a cada 5 min. A correção anda em pedaços e o valor de saída de um pokemon fica guardado por 10 minutos', () => {
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "if (i + 150 < fila.length) setTimeout(() => pedaco(i + 150), 400); else fecha();", 'a correção do modelo solta a tela a cada 150 vendas');
+  contem(fonte, "if (m && Date.now() - m.em < 10 * 60e3) return m.v;", 'o valor de saída não é refeito a cada chamada');
+});
+
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {
   const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure'), c = T.reforcoCfg(), f = ficha('Numel', 2279, 1, 1.3, 16, true), m = T.reforcoMede(o, f);
   igual(c.tolerancia, 0.05, 'tolerância'); igual(c.tetoTime, 3500, 'teto do time'); igual(c.tetoEsticado, 3700, 'teto esticado');
