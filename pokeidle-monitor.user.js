@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.73.0
+// @version      2.74.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1298,17 +1298,12 @@
         return Math.round(sug);
       };
       const un = precoUnico(f, lista); /* 2.15.0 */
-      /* 3/12 09h44, ela: "é para ter sempre um número só". O Bastiodon shiny foi comprado com modelo 6.003 e IA 6.800, e o comando de preço respondeu 3.000 por outro caminho.
-         No comando de preço, shiny responde pela mesma conta da trilha de compra de shiny: o modelo de shiny e, se a trilha já avaliou este pokemon nos últimos 7 dias, a estimativa da IA que ela guardou. Vale o menor dos dois, como na compra. */
+      /* 3/12 09h44 e 09h50, ela: "é para ter sempre um número só". Shiny responde pela função única de preço de shiny, no comando de preço e no anunciar sem preço. */
       if (f.shiny) {
-        const ms = preverShiny(f);
-        if (ms) {
-          const rg = f.id ? simLista().filter((x) => x.pid === f.id).pop() : null, usaIa = !!rg && Date.now() - rg.t < 7 * 864e5 && rg.ia > 0, valor = usaIa ? Math.min(rg.ia, ms.valor) : ms.valor;
-          /* 3/12 09h47: "anunciar" sem preço de um shiny também sai por esta conta (começo no valor, piso no pessimista da IA). Sem avaliação guardada da trilha, o anúncio segue pelo caminho antigo, que pergunta. */
-          if (fim && usaIa) return acabar({ sugerido: valor, piso: rg.pes > 0 ? Math.min(rg.pes, valor) : valor, topo: valor, base: 'trilha de shiny (modelo ' + ms.valor + ', IA ' + rg.ia + ')' });
-          if (!fim) enviar([L[0]].concat(avisos, ['Vale ~' + fmt(valor) + ' Gemas' + (usaIa && rg.pes > 0 && rg.pes < valor ? ' (pessimista ~' + fmt(rg.pes) + ')' : '') + '. Mesma conta da compra de shiny: modelo ' + fmt(ms.valor) +
-            (usaIa ? ', IA ' + fmt(rg.ia) + ' (confiança ' + rg.conf + ')' : '; a IA da compra ainda não avaliou este') + '; ' + ms.n + ' vendas da espécie.' + (f.id ? ' (#' + f.id + ')' : '')]).join('\n'));
-          if (!fim) return acabar(null);
+        const u = precoShiny(f);
+        if (u) {
+          if (fim) return acabar({ sugerido: u.valor, piso: u.pes > 0 ? u.pes : u.valor, topo: u.valor, base: 'preço de shiny (modelo ' + u.modelo + (u.comIa ? ', IA ' + u.ia : '') + ')' });
+          enviar([L[0]].concat(avisos, [precoShinyTxt(u) + (f.id ? ' (#' + f.id + ')' : '')]).join('\n')); return acabar(null);
         }
       }
       if (forte || media) {
@@ -1923,6 +1918,19 @@
     if (custo > 0 && rende < (o.rende || REFORCO_RENDE)) return { nao: 'rende pouco pelo preço' };
     return { sai, ganho, rende, poder: b.poder, poderSai: a.poder, zmove: b.zmove, aviso };
   }
+  /* Preço de shiny: UMA função (3/12 09h50, decisão dela: "não tenha mais esse problema de um caminho falar uma coisa e outro ter outro").
+     Usam este número a compra de reforço, o comando de preço, o anunciar sem preço, a pergunta de anúncio do shiny que chega e o começo do anúncio nas extras.
+     Vale o menor entre a estimativa da IA que a trilha de shiny guardou para este pokemon (até 7 dias) e o modelo de shiny; sem a leitura da IA, só o modelo. O pessimista é o da IA. */
+  function precoShiny(f, adId) {
+    try {
+      const pid = Number(f && f.id) || 0, ms = preverShiny(f), sv = simLista().filter((x) => x && x.ia > 0 && ((adId && x.ad === adId) || (pid && x.pid === pid)) && Date.now() - x.t < 7 * 864e5).pop();
+      const modelo = sv && sv.modelo > 0 ? sv.modelo : (ms && ms.valor > 0 ? ms.valor : 0);
+      if (!sv && !(modelo > 0)) return null;
+      const valor = Math.round(sv ? Math.min(sv.ia, modelo > 0 ? modelo : sv.ia) : modelo);
+      return { valor, pes: sv && sv.pes > 0 ? Math.min(Math.round(sv.pes), valor) : 0, ia: sv ? sv.ia : 0, modelo, conf: sv ? String(sv.conf || '') : '', n: ms ? ms.n : 0, comIa: !!sv };
+    } catch (e) { console.warn('[monitor] preço de shiny', e); return null; }
+  }
+  const precoShinyTxt = (u) => 'Vale ~' + fmt(u.valor) + ' Gemas' + (u.pes > 0 && u.pes < u.valor ? ' (pessimista ~' + fmt(u.pes) + ')' : '') + '. Preço de shiny: modelo ' + fmt(u.modelo) + (u.comIa ? ', IA ' + fmt(u.ia) + ' (confiança ' + u.conf + ')' : ', sem a leitura da IA') + '; ' + u.n + ' vendas da espécie.';
   /* valor justo de um candidato: um número só, o mesmo na lista, na decisão e na mensagem */
   function reforcoValor(r, f) {
     const ref = basePrecoModelo(f) || compsFaixa(f, null);
@@ -1934,13 +1942,8 @@
       else base = 'menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas e sem pessimista';
     }
     if (f.shiny) {
-      /* shiny é outro universo de preço: vale a trilha de shiny (o menor entre a IA e o modelo) ou, sem a leitura da IA, o modelo de shiny */
-      try {
-        const pidS = Number(r.pokemonId || f.id) || 0, sv = simLista().filter((x) => x && (x.ad === r.id || (pidS && x.pid === pidS)) && x.ia > 0).pop(), ms = preverShiny(f);
-        if (sv) { justo = Math.min(sv.ia, sv.modelo > 0 ? sv.modelo : sv.ia); base = 'trilha de shiny: IA ~' + fmt(sv.ia) + ', pessimista ~' + fmt(sv.pes); }
-        else if (ms && ms.valor > 0) { justo = ms.valor; base = 'modelo de shiny, sem a leitura da IA'; }
-        else { justo = 0; base = 'shiny sem avaliação'; }
-      } catch (e) { console.warn('[monitor] reforço shiny', e); justo = 0; base = 'shiny sem avaliação'; }
+      const u = precoShiny(f, r.id);
+      if (u) { justo = u.valor; base = u.comIa ? 'trilha de shiny: IA ~' + fmt(u.ia) + ', pessimista ~' + fmt(u.pes) : 'modelo de shiny, sem a leitura da IA'; } else { justo = 0; base = 'shiny sem avaliação'; }
     }
     return { justo, base, txt: justo > 0 ? 'vale ~' + fmt(Math.round(justo)) + ' (' + base + ')' : base };
   }
@@ -3393,9 +3396,9 @@
       if (p.shiny || ehLendario(p.nome)) {
         const sv = daFicha ? null : reforcoServe(p), svTxt = sv ? '\n' + reforcoGuardar(p, sv, custoEmGemas(p.id)) : '';
         /* 1/12 15h15, pedido dela (Charmander shiny de 1.115): shiny comprado chega numa mensagem só, com o que vale e a oferta de anúncio, igual às extras. O valor é a avaliação que justificou a compra. */
-        const av = p.shiny && origem === 'compra' ? simLista().filter((x) => x.pid === p.id && x.ia > 0 && Date.now() - x.t < 6 * 3600e3).pop() : null;
-        if (av) return relatarMsg(rel, 'Vale ~' + fmt(av.ia) + (av.pes > 0 && av.pes < av.ia ? ' (pessimista ~' + fmt(av.pes) + ')' : '') + '. Posso anunciar a ' + fmt(av.ia) + '? Você recebe ~' + fmt(Math.round(liquido(av.ia))) + '. Para outro preço: "anunciar #' + p.id + ' PREÇO".' + svTxt,
-          () => tgComando('anunciar #' + p.id + ' ' + av.ia, {}));
+        const av = p.shiny && origem === 'compra' ? precoShiny(p) : null;
+        if (av && av.comIa) return relatarMsg(rel, 'Vale ~' + fmt(av.valor) + (av.pes > 0 && av.pes < av.valor ? ' (pessimista ~' + fmt(av.pes) + ')' : '') + '. Posso anunciar a ' + fmt(av.valor) + '? Você recebe ~' + fmt(Math.round(liquido(av.valor))) + '. Para outro preço: "anunciar #' + p.id + ' PREÇO".' + svTxt,
+          () => tgComando('anunciar #' + p.id + ' ' + av.valor, {}));
         return relatarMsg(rel, ((rel && rel.aval) || '') + 'Fica na Coleção: shiny e lendário eu não anuncio sozinho.' + svTxt);
       }
       const serve = reforcoServe(p);
@@ -5671,14 +5674,15 @@
   function sinalExtras(r, via, paraPvp, conta) {
     if (r && r.id) { if (sinalizadosExtras.has(r.id)) return; sinalizadosExtras.add(r.id); if (sinalizadosExtras.size > 3000) sinalizadosExtras.clear(); } // 2.11.9: um aviso por anúncio
     const cls = classeExtras(r, via, paraPvp, conta), pes = conta && (conta.pes || conta.saida);
-    let esp = conta && conta.saida > 0 ? Math.round(conta.saida * 10) / 10 : null, ju = conta && conta.b && (conta.b.justo || conta.b.mediana) > 0 ? Math.round((conta.b.justo || conta.b.mediana) * 10) / 10 : null, pv = null; // 2.11.11
+    let esp = conta && conta.saida > 0 ? Math.round(conta.saida * 10) / 10 : null, ju = conta && conta.b && (conta.b.justo || conta.b.mediana) > 0 ? Math.round((conta.b.justo || conta.b.mediana) * 10) / 10 : null; // 2.11.11
     let co = null, pi = null; // 2.11.28: o começo e o piso do mesmo plano que a principal usaria no anúncio
     try { if (r.tipo !== 'item' && r.ficha && conta && conta.b && conta.b.mediana > 0) { const fx = Object.assign({}, r.ficha, { extra: !!(r.ficha.tmAoe || r.ficha.tmElemental || r.ficha.refinoTotal > 0) }), pl = montarPlano(fx, conta.b, 0); if (pl) { co = Math.round(comecoDe(pl, null)); pi = Math.round(pl.saida); } } } catch (e) {}
     if (co === null && r.tipo !== 'item' && esp > 0) { co = Math.round(1.25 * esp); pi = Math.round(esp); } /* 2.12.73 (24/11, Tyranitar Nv 701 da Vortek77 parado sem anúncio): compra pelo modelo geral não tinha plano de preço no sinal, e a extra ficava esperando a principal por até 15 min. Agora vai o começo de 1,25 vez a revenda esperada, que é o teto que a extra já usa. */
-    try { if (r.tipo !== 'item' && r.ficha) { const sv = reforcoServe(Object.assign({}, r.ficha, { id: r.pokemonId || r.ficha.id })); pv = { g: sv ? Math.round((sv.ganho - 1) * 1000) / 10 : 0, t: sv ? 'no lugar do ' + sv.sai.nome : 'não serve ao time', min: Math.round(reforcoCfg().guarda * 100) }; } } catch (e) { pv = null; }
-    try { const pidL = r.pokemonId || (r.ficha && r.ficha.id); if (pidL && r.tipo !== 'item') { const lp = est('lancePid', {}) || {}; lp[r.id] = { pid: pidL, g: Math.round((r.moeda === 'orb' ? (r.precoUnit || r.preco) : (r.precoUnit || r.preco) / COINS_POR_GEMA) * 100) / 100, t: Date.now(), pv: pv && pv.g > 0 && pv.g >= pv.min ? 1 : 0, esp: conta && conta.saida > 0 && isFinite(conta.saida) ? Math.round(conta.saida * 10) / 10 : 0 }; const ks = Object.keys(lp); if (ks.length > 400) ks.sort((a, b) => lp[a].t - lp[b].t).slice(0, ks.length - 400).forEach((k) => delete lp[k]); salvar('lancePid', lp); } } catch (e) { /* nada */ } // 2.11.41
+    /* 3/12 09h50, decisão dela: a parte do PvP é só da principal. Compra de extra é revenda: anuncia sozinha, inclusive shiny, pelo preço de shiny (começo e piso vêm no sinal). */
+    if (co === null && conta && conta.co > 0) { co = Math.round(conta.co); pi = Math.round(conta.pi > 0 ? conta.pi : conta.co); }
+    try { const pidL = r.pokemonId || (r.ficha && r.ficha.id); if (pidL && r.tipo !== 'item') { const lp = est('lancePid', {}) || {}; lp[r.id] = { pid: pidL, g: Math.round((r.moeda === 'orb' ? (r.precoUnit || r.preco) : (r.precoUnit || r.preco) / COINS_POR_GEMA) * 100) / 100, t: Date.now(), esp: conta && conta.saida > 0 && isFinite(conta.saida) ? Math.round(conta.saida * 10) / 10 : 0 }; const ks = Object.keys(lp); if (ks.length > 400) ks.sort((a, b) => lp[a].t - lp[b].t).slice(0, ks.length - 400).forEach((k) => delete lp[k]); salvar('lancePid', lp); } } catch (e) { /* nada */ } // 2.11.41
     quadroPublicar({ k: 'lance', id: r.id, lib: Math.round((r.compravelEm || agoraServidor()) - difServidor), p: r.precoUnit || r.preco, qtd: r.qtdCompra || 1, m: r.moeda === 'orb' ? 'orb' : 'gold',
-      nome: String(linha(r)).slice(0, 90), via: String(via).slice(0, 30), cls, pes: pes ? Math.round(pes * 10) / 10 : null, esp, ju, pv, co, pi, it: r.tipo === 'item' ? 1 : 0, pid: r.tipo === 'item' ? null : (r.pokemonId || (r.ficha && r.ficha.id) || null) }); // 2.12.57: o código do pokemon vai junto, para a extra anunciar na hora
+      nome: String(linha(r)).slice(0, 90), via: String(via).slice(0, 30), cls, pes: pes ? Math.round(pes * 10) / 10 : null, esp, ju, co, pi, it: r.tipo === 'item' ? 1 : 0, pid: r.tipo === 'item' ? null : (r.pokemonId || (r.ficha && r.ficha.id) || null) }); // 2.12.57: o código do pokemon vai junto, para a extra anunciar na hora
     if (cls) { try { setTimeout(lerExtrasGitHub, 25e3); setTimeout(lerExtrasGitHub, 70e3); } catch (e) {} } /* 2.14.24: lê logo o que cada extra respondeu, para a mensagem da compra dizer quantas contas entraram */
     const lg = est('sinaisExtras', []); lg.push([Date.now(), r.id, cls, via, String(linha(r)).slice(0, 90), Math.round(((r.compravelEm || agoraServidor()) - agoraServidor()) / 1000)]); while (lg.length > 300) lg.shift(); salvar('sinaisExtras', lg);
     /* 2.14.12 (28/11, pedido dela): guarda por qual caminho (regra, geral, IA, shiny) cada lance foi passado às extras, para a medição dizer o caminho das compras delas. */
@@ -6053,7 +6057,7 @@
       if (!p || !p.id || feitos[p.id] || planosExtras[p.id] || an.some((a) => a.pid === p.id)) continue;
       const c = v3CompraDaExtra(p.id);
       if (!c || !(c.g > 0) || agora - c.t > V3_EXTRA_AUTO_H * 3600e3 || agora - c.t < 3 * 60e3) continue;
-      if (p.shiny || ehLendario(p.nome) || c.pv) continue; // esses esperam você
+      if (p.shiny || ehLendario(p.nome)) continue; // esses esperam você
       if (!(p.potencia >= 5 || (p.level >= 50 && p.nota >= 3.5))) continue;
       feitos[p.id] = agora; const ks = Object.keys(feitos); if (ks.length > 300) delete feitos[ks[0]]; salvar('v3ExtraAuto', feitos);
       v3ExtraAutoEm = agora;
@@ -6681,12 +6685,12 @@
             if (reg.forte && est('simAuto', true) !== false && !reg.vitrine && dg > 0 && it.preco <= cabe && (tudo || g24 + it.preco <= SIM_AUTO_DIA * (gRef + g24))) {
               if (it.preco <= g && temSaldo(r, ler())) {
                 const liqIa = Math.round(liquido(ia)), liqPes = Math.round(liquido(reg.pes));
-                /* 3/12 09h30, print dela: a CapivaraZen levou o Bastiodon shiny a 2.300 e a mensagem não dizia quanto ele vale. O sinal das extras saía sem a estimativa; agora leva a da IA e a pessimista. */
-                try { sinalExtras(r, 'shiny caro (automático)', true, { pes: reg.pes, b: { justo: ia } }); } catch (e) { console.warn('[monitor] sinal do shiny caro', e); }
+                /* 3/12 09h30, print dela: a CapivaraZen levou o Bastiodon shiny a 2.300 e a mensagem não dizia quanto ele vale. O sinal das extras saía sem a estimativa; agora leva o preço de shiny (o menor entre a IA e o modelo) e o pessimista, e a extra anuncia sozinha por ele. */
+                try { sinalExtras(r, 'shiny caro (automático)', true, { pes: reg.pes, b: { justo: ref }, co: ref, pi: reg.pes }); } catch (e) { console.warn('[monitor] sinal do shiny caro', e); }
                 try { agendarLance(r, 'shiny caro (automático)', 'caso forte da trilha de shiny caro: custa ' + it.preco + ', IA ' + ia + ', pessimista ' + reg.pes + ', modelo ' + it.m.valor, '', true, null); } catch (e) { return enviar('Não consegui dar o lance automático no shiny caro: ' + String(e && e.message || e).slice(0, 120) + '. Pelo celular: comprar anuncio ' + r.id + ' ' + r.preco, true); }
                 return registrar(r, 'shiny caro, caso forte: dei o lance sozinho (degrau de ' + Math.round(100 * dg) + '% sobre ' + fmt(Math.round(gRef)) + ' Gemas; sem mensagem no Telegram, ela só quer saber quando levar). A IA estima ' + fmt(ia) + ' (pessimista ' + fmt(reg.pes) + ') e o modelo ' + fmt(it.m.valor) + '. Custa ' + fmt(it.preco) + ', ' + Math.round(100 * fr) + '% do menor dos dois. Revendendo pela estimativa você recebe ~' + fmt(liqIa) + '; no pessimista, ~' + fmt(liqPes) + '. Se eu levar, aviso e NÃO anuncio: o preço de venda é seu. Motivo da IA: ' + reg.motivo, true);
               }
-              try { if (sinalSoExtras(r, 'shiny caro (automático)', { pes: reg.pes, b: { justo: ia } }, 'shiny caro, caso forte dentro do degrau de ' + Math.round(100 * dg) + '% (custa ' + it.preco + '; a principal tem ' + Math.round(g) + '): chamei as extras')) return; } catch (e) {}
+              try { if (sinalSoExtras(r, 'shiny caro (automático)', { pes: reg.pes, b: { justo: ref }, co: ref, pi: reg.pes }, 'shiny caro, caso forte dentro do degrau de ' + Math.round(100 * dg) + '% (custa ' + it.preco + '; a principal tem ' + Math.round(g) + '): chamei as extras')) return; } catch (e) {}
             } }
           if (reg.forte && it.preco <= teto && temSaldo(r, ler()) && est('simPerguntarV2', false) === true) { /* 2.26.0 (30/11 14h06, ela: "ou avisa que comprou, ou não é pra avisar nada"): a pergunta com botão fica desligada por padrão */
             /* 2.14.9 (27/11 13:35, formato pedido por ela): pergunta curta em quatro linhas; estimativas separadas, porcentagem e motivo da IA ficam só no relatório. */
@@ -8615,5 +8619,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

@@ -307,11 +307,11 @@ caso('1/12 11h56, print dela: seis comandos colados numa mensagem só são execu
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de ordem e chave');
 });
 
-caso('1/12 15h14, Charmander shiny de 1.115 Gemas: shiny comprado pela principal avisa uma vez só, com o valor e a oferta de anúncio', () => {
+caso('1/12 15h14, Charmander shiny de 1.115 Gemas: shiny comprado pela principal avisa uma vez só, com o valor e a oferta de anúncio (3/12 09h50, decisão dela: o valor é o da função única de preço de shiny, o menor entre a IA e o modelo)', () => {
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   igual(/Levei o shiny caro/.test(fonte), false, 'a segunda mensagem ("Levei o shiny caro... Diga o preço") ainda existe');
-  contem(fonte, "'. Posso anunciar a ' + fmt(av.ia) + '? Você recebe ~'", 'oferta de anúncio na mensagem de compra do shiny, como nas extras');
-  contem(fonte, "() => tgComando('anunciar #' + p.id + ' ' + av.ia, {})", 'o botão manda o comando de anunciar pelo valor que justificou a compra');
+  contem(fonte, "'. Posso anunciar a ' + fmt(av.valor) + '? Você recebe ~'", 'oferta de anúncio na mensagem de compra do shiny, como nas extras');
+  contem(fonte, "() => tgComando('anunciar #' + p.id + ' ' + av.valor, {})", 'o botão manda o comando de anunciar pelo valor que justificou a compra');
 });
 
 caso('1/12 16h17, pedido dela: mensagem privada de amigo vira aviso no Telegram com o texto (conversa com o yetz sobre o Charmander shiny); a mensagem dela mesma não avisa', () => {
@@ -427,9 +427,15 @@ caso('3/12 08h48, medida da tela travada (seção "Onde o bot gasta tempo"): a c
 
 caso('3/12 09h39, print dela: o Bastiodon shiny comprado a 2.300 pela trilha de shiny caro (modelo 6.003, IA 6.800) recebeu "começar a 3.000" no comando de preço, por outro caminho. Decisão dela (09h44): um número só. No comando de preço, shiny responde pela conta da trilha de compra', () => {
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, "const ms = preverShiny(f);\n        if (ms) {\n          const rg = f.id ? simLista()", 'o comando de preço usa o modelo de shiny da compra');
-  contem(fonte, "if (fim && usaIa) return acabar({ sugerido: valor, piso: rg.pes > 0 ? Math.min(rg.pes, valor) : valor, topo: valor", '09h47: anunciar sem preço um shiny avaliado pela trilha usa o mesmo número (antes sairia pelos 3.000 do caminho antigo)');
-  contem(fonte, "valor = usaIa ? Math.min(rg.ia, ms.valor) : ms.valor", 'vale o menor entre a IA guardada pela trilha e o modelo, como na compra');
+  contem(fonte, "if (fim) return acabar({ sugerido: u.valor, piso: u.pes > 0 ? u.pes : u.valor, topo: u.valor", '09h47: anunciar sem preço um shiny usa o mesmo número (antes sairia pelos 3.000 do caminho antigo)');
+  const { T } = timeDeTeste();
+  T.salvar('simShiny', [{ t: Date.now(), ad: 2504547, pid: 138043354, ia: 6800, modelo: 6003, pes: 4500, conf: 'média' }]);
+  const u = T.precoShiny({ id: 138043354, nome: 'Bastiodon', shiny: true, level: 2545, nota: 5.854, quality: 1.03, potencia: 3 });
+  igual(u.valor, 6003, '09h50, função única de preço de shiny: vale o menor entre a IA (6.800) e o modelo (6.003)'); igual(u.pes, 4500, 'o pessimista é o da IA');
+  for (const uso of ['const u = precoShiny(f, r.id);', 'const u = precoShiny(f);', "const av = p.shiny && origem === 'compra' ? precoShiny(p) : null;", "{ pes: reg.pes, b: { justo: ref }, co: ref, pi: reg.pes }"]) contem(fonte, uso, 'reforço, comando de preço, anunciar, pergunta do shiny que chega e sinal das extras usam o mesmo número');
+  const extra = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
+  igual(extra.indexOf('Serve ao PvP'), -1, '09h50, decisão dela: a parte do PvP é só da principal; compra de extra é revenda e anuncia sozinha');
+  contem(extra, "(shinyDoSinal(linha) && !temPlano)", 'shiny comprado pela extra com preço no sinal é anunciado na hora, com a mensagem "comprou e já anunciou"');
 });
 
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {
