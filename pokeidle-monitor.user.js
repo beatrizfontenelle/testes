@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.70.0
+// @version      2.71.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6668,6 +6668,8 @@
             if (reg.forte && est('simAuto', true) !== false && !reg.vitrine && dg > 0 && it.preco <= cabe && (tudo || g24 + it.preco <= SIM_AUTO_DIA * (gRef + g24))) {
               if (it.preco <= g && temSaldo(r, ler())) {
                 const liqIa = Math.round(liquido(ia)), liqPes = Math.round(liquido(reg.pes));
+                /* 3/12 09h30, print dela: a CapivaraZen levou o Bastiodon shiny a 2.300 e a mensagem não dizia quanto ele vale. O sinal das extras saía sem a estimativa; agora leva a da IA e a pessimista. */
+                try { sinalExtras(r, 'shiny caro (automático)', true, { pes: reg.pes, b: { justo: ia } }); } catch (e) { console.warn('[monitor] sinal do shiny caro', e); }
                 try { agendarLance(r, 'shiny caro (automático)', 'caso forte da trilha de shiny caro: custa ' + it.preco + ', IA ' + ia + ', pessimista ' + reg.pes + ', modelo ' + it.m.valor, '', true, null); } catch (e) { return enviar('Não consegui dar o lance automático no shiny caro: ' + String(e && e.message || e).slice(0, 120) + '. Pelo celular: comprar anuncio ' + r.id + ' ' + r.preco, true); }
                 return registrar(r, 'shiny caro, caso forte: dei o lance sozinho (degrau de ' + Math.round(100 * dg) + '% sobre ' + fmt(Math.round(gRef)) + ' Gemas; sem mensagem no Telegram, ela só quer saber quando levar). A IA estima ' + fmt(ia) + ' (pessimista ' + fmt(reg.pes) + ') e o modelo ' + fmt(it.m.valor) + '. Custa ' + fmt(it.preco) + ', ' + Math.round(100 * fr) + '% do menor dos dois. Revendendo pela estimativa você recebe ~' + fmt(liqIa) + '; no pessimista, ~' + fmt(liqPes) + '. Se eu levar, aviso e NÃO anuncio: o preço de venda é seu. Motivo da IA: ' + reg.motivo, true);
               }

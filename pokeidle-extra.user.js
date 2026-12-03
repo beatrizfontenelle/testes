@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.72
+// @version      1.73
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.72';
+  const VERSAO = '1.73';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -791,7 +791,7 @@
     const justo = info.ju || info.co || (info.esp ? info.esp * 1.1 : null), pess = info.pes || info.pi || info.esp || null;
     if (justo) L.push('Vale ~' + fmt(Math.round(justo)) + (pess && pess < justo ? ' (pessimista ~' + fmt(Math.round(pess)) + ')' : '') + '.');
     const pv = info.pv;
-    if (pv && pv.g >= pv.min) L.push('Serve ao PvP da principal: subiria o time em ' + pct(pv.g) + '%.');
+    if (pv && pv.g >= pv.min) L.push('Serve ao PvP da principal' + (pv.t ? ' (' + pv.t + ')' : '') + ': subiria o time em ' + pct(pv.g) + '%. Não anunciei: você decide.');
     { const ps = precoShinyComprado(ev, linha); if (ps) L.push('Posso anunciar a ' + fmt(ps) + '? Você recebe ~' + fmt(Math.round(liquidoPk(ps))) + '. Para outro preço: "' + String(S.nick || '').toLowerCase() + ' anunciar #' + Number(info.pid) + ' PREÇO".'); }
     return L.join(' ');
   }
