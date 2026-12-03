@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.78.0
+// @version      2.79.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -685,33 +685,25 @@
     while (dias.length > PRECO_ITEM_DIAS) delete precosItens[dias.shift()];
     salvar('precosItens', precosItens); precosItensMudaram = false;
   }
-  /* 3/12 13h24, pedido dela: shiny anunciado bem abaixo do que o Fragmento de Ovo Shiny paga é comprado para o altar (desde 02/12, 1 shiny = 1 fragmento). Ela pediu folga grande, porque o fragmento está caindo: o teto é metade do que o fragmento rende depois da taxa, pela menor mediana dos dois últimos dias, e só vale com venda do fragmento nesses dois dias. Com SACRIFICIO_GUARDA comprados ainda na Coleção, para. Só a principal. */
-  const SACRIFICIO_FOLGA = 0.5, SACRIFICIO_GUARDA = 3, SACRIFICIO_ITEM = 'Shiny Egg Fragment', SACRIFICIO_VIA = 'shiny para sacrifício';
+  /* 3/12 13h24, pedido dela: shiny anunciado bem abaixo do que o Fragmento de Ovo Shiny paga é comprado para o altar (desde 02/12, 1 shiny = 1 fragmento). Ela pediu folga grande, porque o fragmento está caindo: o teto é metade do que o fragmento rende depois da taxa, pela menor mediana dos dois últimos dias, e só vale com venda do fragmento nesses dois dias. 13h33, decisão dela: as extras entram no sorteio como em todo shiny e não há limite de comprados. */
+  const SACRIFICIO_FOLGA = 0.5, SACRIFICIO_ITEM = 'Shiny Egg Fragment', SACRIFICIO_VIA = 'shiny para sacrifício';
   function sacrificioTeto() {
     if (!precosItens) return null;
     const desde = diaLocal(Date.now() - 24 * 3600e3), meds = Object.keys(precosItens).filter((d) => d >= desde).map((d) => { const x = precosItens[d][SACRIFICIO_ITEM]; return x ? (x.v ? medianaDe(x.v) : x.med) : 0; }).filter((m) => m > 0);
     if (!meds.length) return null;
     const frag = Math.min(...meds); return { frag, rende: liquidoItem(frag), teto: Math.floor(liquidoItem(frag) * SACRIFICIO_FOLGA) };
   }
-  function sacrificioGuardados() {
-    const g = est('sacrificio', {}) || {}, cc = contaCache; let mudou = false;
-    if (cc && cc.todos) for (const id of Object.keys(g)) if (!cc.todos.has(Number(id)) && Date.now() - g[id].em > 3600e3) { delete g[id]; mudou = true; }
-    if (mudou) salvar('sacrificio', g);
-    return g;
-  }
   function sacrificioOlhar(r, preco) {
     const ts = sacrificioTeto(); if (!ts || preco > ts.teto || ehLendario(r.ficha.nome)) return;
-    const n = Object.keys(sacrificioGuardados()).length + [...lances.values()].filter((L) => L.via === SACRIFICIO_VIA && !L.fim).length;
-    if (n >= SACRIFICIO_GUARDA) return registrar(r, 'shiny para sacrifício: sem lance, já há ' + n + ' comprados sem sacrificar');
-    agendarLance(r, 'shiny para sacrifício', 'custa ' + preco + ', até ' + ts.teto + ' (metade das ' + ts.rende + ' Gemas que o fragmento de ' + ts.frag + ' rende sem a taxa)', '', true, null);
+    agendarLance(r, 'shiny para sacrifício', 'custa ' + preco + ', até ' + ts.teto + ' (metade das ' + ts.rende + ' Gemas que o fragmento de ' + ts.frag + ' rende sem a taxa)', '', false, null);
   }
   function sacrificioChegou(p) {
     let L = null; for (const x of lances.values()) if (x.via === SACRIFICIO_VIA && Number(x.r.pokemonId || (x.r.ficha && x.r.ficha.id)) === p.id) L = x;
     if (!L) return '';
-    const g = est('sacrificio', {}) || {}, ts = sacrificioTeto(); g[p.id] = { em: Date.now(), custo: Number(L.r.preco) || 0 }; salvar('sacrificio', g);
+    const ts = sacrificioTeto();
     return '\n🥚 Comprado para o altar' + (ts ? ': o fragmento rende ~' + fmt(ts.rende) + ' hoje' : '') + '. Sacrifique pelo jogo.';
   }
-  const sacrificioTexto = () => { const ts = sacrificioTeto(); return ts ? 'até ' + fmt(ts.teto) + ' Gemas hoje (fragmento a ' + fmt(ts.frag) + ', rende ' + fmt(ts.rende) + '); ' + Object.keys(sacrificioGuardados()).length + ' de ' + SACRIFICIO_GUARDA + ' comprados sem sacrificar' : 'parada, sem venda do fragmento em dois dias'; };
+  const sacrificioTexto = () => { const ts = sacrificioTeto(); return ts ? 'até ' + fmt(ts.teto) + ' Gemas hoje (fragmento a ' + fmt(ts.frag) + ', rende ' + fmt(ts.rende) + ')' : 'parada, sem venda do fragmento em dois dias'; };
   function precosItensTexto() {
     if (!precosItens) return 'Preço dos itens por dia: ainda sem vendas anotadas.';
     const dias = Object.keys(precosItens).sort(), itens = new Map(), n1 = (x) => dec(Math.round(x * 10) / 10);
@@ -1809,7 +1801,7 @@
     if (!r || r.moeda !== 'orb' || !r.ficha || r.tipo === 'item') return;
     const V = vigiaManual(), pid = Number(r.pokemonId || r.ficha.id) || 0, t = Date.now();
     let k = pid && V['#' + pid] ? '#' + pid : null;
-    if (!k) { const kn = nomeVig(r.ficha.nome) + '|' + r.ficha.level; if (V[kn] && !V[kn].pid) k = kn; }
+    if (!k) { const kn = nomeVig(r.ficha.nome) + '|' + r.ficha.level; if (V[kn] && !V[kn].pid && (!V[kn].pot || (r.ficha.potencia || 1) === V[kn].pot) && (r.ficha.ivTotal || 0) >= (V[kn].ivMin || 0)) k = kn; }
     if (!k) return;
     let v = V[k];
     if (t - v.em > 7 * 86400e3) { delete V[k]; salvar('vigiaManual', V); return; }
@@ -1825,7 +1817,7 @@
   }
   function comandoVigiar(b) {
     const V = vigiaManual(); let m;
-    const txt = (v) => v.nome + ' Nv ' + v.level + (v.pid ? ' (#' + v.pid + ')' : ' (código ainda não visto)');
+    const txt = (v) => v.nome + ' Nv ' + v.level + (v.pot ? ' P' + v.pot : '') + (v.ivMin ? ' IV ' + v.ivMin + '+' : '') + (v.pid ? ' (#' + v.pid + ')' : ' (código ainda não visto)');
     if (/^\/?vigiar$/.test(b)) { const ks = Object.keys(V); return enviar(ks.length ? '👀 Vigiando:\n' + ks.map((k) => '• ' + txt(V[k]) + ': compro até ' + fmt(V[k].limite) + (V[k].visto ? ', visto a ' + fmt(V[k].visto) : '')).join('\n') : '👀 Nada na vigia. Escreva assim: "vigiar tyranitar 1689 ate 950".', true); }
     if ((m = b.match(/^\/?vigiar tirar (?:#(\d{5,})|([a-z][a-z .'-]*?) (\d{1,5}))$/))) {
       const k = Object.keys(V).find((x) => (m[1] ? V[x].pid === Number(m[1]) : nomeVig(V[x].nome) === m[2].trim() && (V[x].level === Number(m[3]) || V[x].levelPedido === Number(m[3]))));
@@ -1836,11 +1828,11 @@
       enviar('👀 Vigiando ' + txt(V['#' + pid]) + ': dou o lance se aparecer por até ' + fmt(limite) + ' Gemas.' + (achado ? ' Hoje está a ' + fmt(achado.preco) + '.' : ' Ainda não vi anúncio desse código; aviso quando vir.') + ' Vale por 7 dias.', true);
       if (achado) { try { olharVigiaManual(achado); } catch (e) {} } return;
     }
-    if ((m = b.match(/^\/?vigiar ([a-z][a-z .'-]*?) (?:nv )?(\d{1,5}) (?:ate|por|a) (\d{1,6})$/))) {
-      const nome = m[1].trim(), level = Number(m[2]), limite = Number(m[3]); if (!(limite > 0)) return enviar('O preço precisa ser maior que zero.', true);
-      let achado = null; try { for (const r of recentes.values()) if (r && r.ficha && r.moeda === 'orb' && nomeVig(r.ficha.nome) === nome && r.ficha.level === level) achado = r; } catch (e) {}
+    if ((m = b.match(/^\/?vigiar ([a-z][a-z .'-]*?) (?:nv )?(\d{1,5})(?: p([1-5]))?(?: iv (\d{1,3}))? (?:ate|por|a) (\d{1,6})$/))) {
+      const nome = m[1].trim(), level = Number(m[2]), pot = Number(m[3]) || 0, ivMin = Number(m[4]) || 0, limite = Number(m[5]); if (!(limite > 0)) return enviar('O preço precisa ser maior que zero.', true);
+      let achado = null; try { for (const r of recentes.values()) if (r && r.ficha && r.moeda === 'orb' && nomeVig(r.ficha.nome) === nome && r.ficha.level === level && (!pot || (r.ficha.potencia || 1) === pot) && (r.ficha.ivTotal || 0) >= ivMin) achado = r; } catch (e) {}
       const pid = achado ? Number(achado.pokemonId || achado.ficha.id) || 0 : 0, k = pid ? '#' + pid : nome + '|' + level;
-      V[k] = { nome: achado ? achado.ficha.nome : nome.replace(/\b[a-z]/g, (c) => c.toUpperCase()), level, levelPedido: level, pid: pid || 0, limite, em: Date.now(), visto: achado ? Number(achado.preco) || 0 : 0 }; salvar('vigiaManual', V);
+      V[k] = { nome: achado ? achado.ficha.nome : nome.replace(/\b[a-z]/g, (c) => c.toUpperCase()), level, levelPedido: level, pot, ivMin, pid: pid || 0, limite, em: Date.now(), visto: achado ? Number(achado.preco) || 0 : 0 }; salvar('vigiaManual', V);
       enviar('👀 Vigiando ' + txt(V[k]) + ': dou o lance se aparecer por até ' + fmt(limite) + ' Gemas.' + (achado ? ' Hoje está a ' + fmt(achado.preco) + '. Sigo o código, mesmo se o nível mudar.' : ' Ainda não vi o anúncio; quando vir, guardo o código e passo a seguir por ele.') + ' Vale por 7 dias.', true);
       if (achado) { try { olharVigiaManual(achado); } catch (e) {} } return;
     }
@@ -2675,7 +2667,7 @@
           '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + COINS_REVENDA_MIN + ' Gemas ou mais, ou sem avaliação nenhuma.',
           '4. Ordens de reforço do PvP: ' + (reforcoCfg().ordens.length ? reforcoCfg().ordens.map((o) => o.n + ') ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + ' Gemas, força do time x' + dec(o.rende || REFORCO_RENDE) + ' a cada 1.000 Gemas, modo ' + o.modo + (o.lance ? ', lance dado' : '')).join('; ') : 'nenhuma aberta') + '. Preço até ' + Math.round(reforcoCfg().tolerancia * 100) + '% acima do justo (pessimista com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas); time até ' + fmt(reforcoCfg().tetoTime) + ' Gemas (esticado ' + fmt(reforcoCfg().tetoEsticado) + ', perguntando); reserva da principal ' + fmt(reforcoCfg().reserva) + '. Compra de revenda, de fora ou ovo que sobe a força do time ' + Math.round(reforcoCfg().guarda * 100) + '% ou mais fica guardada, fora da venda, e eu aviso (nas extras a compra espera você, com a mesma medida); nada entra no time sozinho fora de ordem.',
           '5. Vigia manual: o limite que ela digita em cada pedido.',
-          '8. Shiny para sacrifício (só a principal; ' + pc(SACRIFICIO_FOLGA) + ' do que o Fragmento de Ovo Shiny rende sem a taxa, pela menor mediana dos dois últimos dias; lendário e mítico fora): ' + sacrificioTexto() + '.',
+          '8. Shiny para sacrifício (as extras entram no sorteio; ' + pc(SACRIFICIO_FOLGA) + ' do que o Fragmento de Ovo Shiny rende sem a taxa, pela menor mediana dos dois últimos dias; lendário e mítico fora): ' + sacrificioTexto() + '.',
           'Cautela por espécie (compra automática só até uma parte da revenda esperada): ' + cautelaTexto() + '.',
           '6. Item para revenda: item barato pelo lucro por unidade.',
           '7. Estoque de item para uso dela (só em Gemas): ' + textoEstoques() + '.',
@@ -8671,5 +8663,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
