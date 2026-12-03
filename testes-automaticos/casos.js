@@ -453,7 +453,7 @@ caso('3/12 13h24, pedido dela: shiny anunciado bem abaixo do que o Fragmento de 
   T.sacrificioOlhar(anuncio(31, 'Silcoon', 703, 200, true), 200); igual(T.lances.size, 1, 'Silcoon shiny a 200: lance'); igual([...T.lances.values()][0].via, 'shiny para sacrifício', 'a via aparece no registro');
   T = comFragmento(); T.sacrificioOlhar(anuncio(32, 'Infernape', 583, 390, true), 390); igual(T.lances.size, 0, 'Infernape shiny a 390: acima do teto, sem lance');
   T = comFragmento(); T.sacrificioOlhar(anuncio(33, 'Mewtwo', 100, 100, true), 100); igual(T.lances.size, 0, 'lendário o altar não aceita');
-  igual([...T.lances.values()].length, 0, 'conferência'); T = comFragmento(); T.sacrificioOlhar(anuncio(34, 'Silcoon', 703, 200, true), 200); igual([...T.lances.values()][0].paraPvp, false, '3/12 13h33, decisão dela: as extras entram no sorteio como em todo shiny, e saiu o limite de 3 comprados');
+  igual([...T.lances.values()].length, 0, 'conferência'); T = comFragmento(); T.sacrificioOlhar(anuncio(34, 'Silcoon', 703, 200, true), 200); igual(T.lances.size, 1, '3/12 13h33, decisão dela: saiu o limite de 3 comprados'); igual(T.classeExtras(anuncio(35, 'Silcoon', 703, 200, true), 'shiny para sacrifício', true, null), 'shiny', '13h33, decisão dela: as extras entram no sorteio; o lance vai marcado como guardado para a trava de lucro da revenda não cancelar na hora (2.79.0 cancelaria)');
   T = principal(6000).T; igual(T.sacrificioTeto(), null, 'sem venda do fragmento em dois dias a porta fica parada');
 });
 caso('3/12 13h33, pedido dela para o teste da casa (P5 Nv 100 para upar e revender): a vigia por nome aceita potência e IV mínimo, para não comprar um P1 ou um de IV baixo', () => {

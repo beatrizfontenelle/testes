@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.79.0
+// @version      2.80.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -695,7 +695,7 @@
   }
   function sacrificioOlhar(r, preco) {
     const ts = sacrificioTeto(); if (!ts || preco > ts.teto || ehLendario(r.ficha.nome)) return;
-    agendarLance(r, 'shiny para sacrifício', 'custa ' + preco + ', até ' + ts.teto + ' (metade das ' + ts.rende + ' Gemas que o fragmento de ' + ts.frag + ' rende sem a taxa)', '', false, null);
+    agendarLance(r, 'shiny para sacrifício', 'custa ' + preco + ', até ' + ts.teto + ' (metade das ' + ts.rende + ' Gemas que o fragmento de ' + ts.frag + ' rende sem a taxa)', '', true, null);
   }
   function sacrificioChegou(p) {
     let L = null; for (const x of lances.values()) if (x.via === SACRIFICIO_VIA && Number(x.r.pokemonId || (x.r.ficha && x.r.ficha.id)) === p.id) L = x;
@@ -5598,7 +5598,7 @@
   }
   // Classe do lance na regra das contas extras ('' = as extras não entram)
   function classeExtras(r, via, paraPvp, conta) {
-    if (/^shiny caro/.test(String(via || '')) && r && r.ficha && r.ficha.shiny && r.moeda === 'orb') return 'shiny'; /* 2.14.9 (27/11, anotação do assistente): o lance de shiny caro é agendado com a bandeira "para o PvP" (para o bot não anunciar o shiny), e a linha de baixo devolvia vazio antes de chegar na regra da 2.14.4. Por isso as extras seguiam fora (Gengar shiny Nv 1907 a 500, 16:09). */
+    if (/^shiny (caro|para sacrifício)/.test(String(via || '')) && r && r.ficha && r.ficha.shiny && r.moeda === 'orb') return 'shiny'; /* 2.14.9 (27/11, anotação do assistente): o lance de shiny caro é agendado com a bandeira "para o PvP" (para o bot não anunciar o shiny), e a linha de baixo devolvia vazio antes de chegar na regra da 2.14.4. Por isso as extras seguiam fora (Gengar shiny Nv 1907 a 500, 16:09). */
     if (paraPvp) return '';
     const f = r.ficha || {}, custoG = emGemas(r) / Math.max(1, r.tipo === 'item' ? 1 : 1), pes = conta && (conta.pes || conta.saida);
     if (r.tipo === 'item') { const unitG = r.moeda === 'orb' ? (r.precoUnit || r.preco) : (r.precoUnit || r.preco) / COINS_POR_GEMA; return pes && unitG <= EXTRA_ITEM_FATOR * pes ? 'item' : ''; }
@@ -8663,5 +8663,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
