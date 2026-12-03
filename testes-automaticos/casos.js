@@ -446,6 +446,16 @@ caso('3/12 09h53, pedido dela: anúncio de extra que chega ao piso pergunta com 
   contem(fonte, "sbPisoDela: degrau, sbAvisou: false", 'cada sim baixa um degrau e esse preço vira o piso; depois pergunta de novo');
 });
 
+caso('3/12 13h24, pedido dela: shiny anunciado bem abaixo do que o Fragmento de Ovo Shiny paga é comprado para o altar, com folga grande porque o fragmento está caindo (700 em 02/12, 598 em 03/12). O Silcoon shiny a 200 de 03/12 01h21, que a trilha recusou, entra; o Infernape a 390 não', () => {
+  const comFragmento = (guardado) => { const { T } = principal(6000, guardado); for (const u of [700, 700, 674]) T.precoItemDia(Date.now() - 24 * 3600e3, 'Shiny Egg Fragment', u); for (const u of [599, 598, 598]) T.precoItemDia(Date.now(), 'Shiny Egg Fragment', u); return T; };
+  let T = comFragmento(); const ts = T.sacrificioTeto();
+  igual(ts.frag, 598, 'vale a menor mediana dos dois últimos dias'); igual(ts.rende, 508, 'o fragmento paga 15% de taxa'); igual(ts.teto, 254, 'o teto é metade do que ele rende');
+  T.sacrificioOlhar(anuncio(31, 'Silcoon', 703, 200, true), 200); igual(T.lances.size, 1, 'Silcoon shiny a 200: lance'); igual([...T.lances.values()][0].via, 'shiny para sacrifício', 'a via aparece no registro');
+  T = comFragmento(); T.sacrificioOlhar(anuncio(32, 'Infernape', 583, 390, true), 390); igual(T.lances.size, 0, 'Infernape shiny a 390: acima do teto, sem lance');
+  T = comFragmento(); T.sacrificioOlhar(anuncio(33, 'Mewtwo', 100, 100, true), 100); igual(T.lances.size, 0, 'lendário o altar não aceita');
+  T = comFragmento({ sacrificio: { 1: { em: Date.now() }, 2: { em: Date.now() }, 3: { em: Date.now() } } }); T.sacrificioOlhar(anuncio(34, 'Silcoon', 703, 200, true), 200); igual(T.lances.size, 0, 'com 3 comprados sem sacrificar, para');
+  T = principal(6000).T; igual(T.sacrificioTeto(), null, 'sem venda do fragmento em dois dias a porta fica parada');
+});
 caso('3/12 12h13, pedido dela com o Druddigon (espécie nova, preço caindo, três compras a 500 só com contas dela no sorteio): cautela por espécie, a compra automática só sai até uma parte da revenda esperada, por alguns dias', () => {
   const { T } = timeDeTeste();
   T.comandoCautela('cautela druddigon 50 7');
