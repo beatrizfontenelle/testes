@@ -303,7 +303,7 @@ caso('1/12 11h56, print dela: seis comandos colados numa mensagem só são execu
   T.tgComando('ordens teto 3500\nordens esticado 3700\nordens tolerancia 5\nordens reserva 3300\nordens\nordens parar', {});
   igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
+  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de ordem e chave');
 });
 
@@ -435,7 +435,8 @@ caso('3/12 09h39, print dela: o Bastiodon shiny comprado a 2.300 pela trilha de 
   for (const uso of ['const u = precoShiny(f, r.id);', 'const u = precoShiny(f);', "const av = p.shiny && origem === 'compra' ? precoShiny(p) : null;", "{ pes: reg.pes, b: { justo: ref }, co: ref, pi: reg.pes }"]) contem(fonte, uso, 'reforço, comando de preço, anunciar, pergunta do shiny que chega e sinal das extras usam o mesmo número');
   const extra = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
   igual(extra.indexOf('Serve ao PvP'), -1, '09h50, decisão dela: a parte do PvP é só da principal; compra de extra é revenda e anuncia sozinha');
-  contem(extra, "(shinyDoSinal(linha) && !temPlano)", 'shiny comprado pela extra com preço no sinal é anunciado na hora, com a mensagem "comprou e já anunciou"');
+  contem(extra, "|| info.item || shinyDoSinal(linha) ||", '3/12 12h13, decisão dela (desfaz a leitura das 09h50): shiny comprado avisa com o valor e ela dá o ok no botão para anunciar, na principal e nas extras');
+  contem(extra, "'✅ Anunciar a ' + fmt(preco)", 'o botão de anunciar o shiny segue na mensagem da extra');
 });
 
 caso('3/12 09h53, pedido dela: anúncio de extra que chega ao piso pergunta com botão se baixa mais um degrau; ela não precisa escrever "mudar #código PREÇO"', () => {
@@ -443,6 +444,15 @@ caso('3/12 09h53, pedido dela: anúncio de extra que chega ao piso pergunta com 
   igual(fonte.indexOf('Para baixar mais: "'), -1, 'a mensagem que pedia o comando saiu');
   contem(fonte, "{ rotulos: ['✅ Baixar', '❌ Manter'] }", 'a pergunta do piso tem botão');
   contem(fonte, "sbPisoDela: degrau, sbAvisou: false", 'cada sim baixa um degrau e esse preço vira o piso; depois pergunta de novo');
+});
+
+caso('3/12 12h13, pedido dela com o Druddigon (espécie nova, preço caindo, três compras a 500 só com contas dela no sorteio): cautela por espécie, a compra automática só sai até uma parte da revenda esperada, por alguns dias', () => {
+  const { T } = timeDeTeste();
+  T.comandoCautela('cautela druddigon 50 7');
+  const c = T.cautelaDe({ nome: 'Druddigon' }); igual(!!c && c.pct === 50, true, 'a cautela fica ligada para a espécie'); igual(T.cautelaDe({ nome: 'Golem' }), null, 'as outras espécies seguem a regra normal');
+  T.comandoCautela('cautela tirar druddigon'); igual(T.cautelaDe({ nome: 'Druddigon' }), null, 'ela tira por comando');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "!(sd > 0 && cg <= sd * ct.pct / 100)", 'com cautela, o lance só é marcado se o preço couber no percentual da revenda esperada (Druddigon: 500 contra 855 × 50% = 427, recusa)');
 });
 
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {

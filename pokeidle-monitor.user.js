@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.76.0
+// @version      2.77.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1445,7 +1445,7 @@
     setTimeout(() => fim(null), 4000);
   }
   /* 1/12 12h02, pedido dela: vários comandos numa mensagem só, executados de cima para baixo (4 s entre eles). Só quando TODAS as linhas começam por um comando conhecido; texto livre de várias linhas segue como antes. */
-  const COMANDO_DE_LINHA = /^\/?(ordem|ordens|vigiar|casa|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\b/;
+  const COMANDO_DE_LINHA = /^\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\b/;
   function tgComando(texto, opc) {
     opc = opc || {};
     let t = String(texto || '').trim(), b = semAcento(t.toLowerCase());
@@ -1485,6 +1485,7 @@
     if (/^\/?lucro m[ií]nimo\b/.test(b)) return enviar('💰 Lucro mínimo da revenda: ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior. Vale para as 4 contas.', true);
     if (/^\/?(recarregar|recarrega|f5)( a)?( pagina| página)?$/.test(b)) { enviar('🔄 Recarregando a página do jogo da principal. Volto em menos de 1 minuto.', true); setTimeout(() => { try { salvar('recarregouEm', Date.now()); location.reload(); } catch (e) {} }, 4000); return; } /* 2.25.0 */
     if (/^\/?casa\b/.test(b) && comandoCasa(b)) return;
+    if (/^\/?cautela\b/.test(b) && comandoCautela(b)) return;
     if (/^\/?orde(m|ns)\b/.test(b) && comandoOrdem(b)) return; /* 2.52.0: ordens de reforço do PvP */
     if (/^\/?leil[aã]o\b/.test(b) && comandoLeilao(b)) return; /* 2.15.2 */
     if (v3Comando(b, t)) return; // 2.12.0
@@ -2647,6 +2648,7 @@
           '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + COINS_REVENDA_MIN + ' Gemas ou mais, ou sem avaliação nenhuma.',
           '4. Ordens de reforço do PvP: ' + (reforcoCfg().ordens.length ? reforcoCfg().ordens.map((o) => o.n + ') ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + ' Gemas, força do time x' + dec(o.rende || REFORCO_RENDE) + ' a cada 1.000 Gemas, modo ' + o.modo + (o.lance ? ', lance dado' : '')).join('; ') : 'nenhuma aberta') + '. Preço até ' + Math.round(reforcoCfg().tolerancia * 100) + '% acima do justo (pessimista com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas); time até ' + fmt(reforcoCfg().tetoTime) + ' Gemas (esticado ' + fmt(reforcoCfg().tetoEsticado) + ', perguntando); reserva da principal ' + fmt(reforcoCfg().reserva) + '. Compra de revenda, de fora ou ovo que sobe a força do time ' + Math.round(reforcoCfg().guarda * 100) + '% ou mais fica guardada, fora da venda, e eu aviso (nas extras a compra espera você, com a mesma medida); nada entra no time sozinho fora de ordem.',
           '5. Vigia manual: o limite que ela digita em cada pedido.',
+          'Cautela por espécie (compra automática só até uma parte da revenda esperada): ' + cautelaTexto() + '.',
           '6. Item para revenda: item barato pelo lucro por unidade.',
           '7. Estoque de item para uso dela (só em Gemas): ' + textoEstoques() + '.',
           'Fora do bot: a extensão Rotom Sniper tem regras próprias, que este script não vê.'); } catch (e) { P.push('', '## Regras de compra ativas', 'não consegui montar: ' + String(e && e.message || e)); }
@@ -5678,7 +5680,7 @@
     let co = null, pi = null; // 2.11.28: o começo e o piso do mesmo plano que a principal usaria no anúncio
     try { if (r.tipo !== 'item' && r.ficha && conta && conta.b && conta.b.mediana > 0) { const fx = Object.assign({}, r.ficha, { extra: !!(r.ficha.tmAoe || r.ficha.tmElemental || r.ficha.refinoTotal > 0) }), pl = montarPlano(fx, conta.b, 0); if (pl) { co = Math.round(comecoDe(pl, null)); pi = Math.round(pl.saida); } } } catch (e) {}
     if (co === null && r.tipo !== 'item' && esp > 0) { co = Math.round(1.25 * esp); pi = Math.round(esp); } /* 2.12.73 (24/11, Tyranitar Nv 701 da Vortek77 parado sem anúncio): compra pelo modelo geral não tinha plano de preço no sinal, e a extra ficava esperando a principal por até 15 min. Agora vai o começo de 1,25 vez a revenda esperada, que é o teto que a extra já usa. */
-    /* 3/12 09h50, decisão dela: a parte do PvP é só da principal. Compra de extra é revenda: anuncia sozinha, inclusive shiny, pelo preço de shiny (começo e piso vêm no sinal). */
+    /* 3/12 09h50, decisão dela: a parte do PvP é só da principal. Compra de extra é revenda. Shiny (12h13) não é anunciado sozinho em conta nenhuma: a extra avisa com o preço de shiny e ela dá o ok no botão. */
     if (co === null && conta && conta.co > 0) { co = Math.round(conta.co); pi = Math.round(conta.pi > 0 ? conta.pi : conta.co); }
     try { const pidL = r.pokemonId || (r.ficha && r.ficha.id); if (pidL && r.tipo !== 'item') { const lp = est('lancePid', {}) || {}; lp[r.id] = { pid: pidL, g: Math.round((r.moeda === 'orb' ? (r.precoUnit || r.preco) : (r.precoUnit || r.preco) / COINS_POR_GEMA) * 100) / 100, t: Date.now(), esp: conta && conta.saida > 0 && isFinite(conta.saida) ? Math.round(conta.saida * 10) / 10 : 0 }; const ks = Object.keys(lp); if (ks.length > 400) ks.sort((a, b) => lp[a].t - lp[b].t).slice(0, ks.length - 400).forEach((k) => delete lp[k]); salvar('lancePid', lp); } } catch (e) { /* nada */ } // 2.11.41
     quadroPublicar({ k: 'lance', id: r.id, lib: Math.round((r.compravelEm || agoraServidor()) - difServidor), p: r.precoUnit || r.preco, qtd: r.qtdCompra || 1, m: r.moeda === 'orb' ? 'orb' : 'gold',
@@ -6217,9 +6219,23 @@
   setInterval(vigiaExtras, 60e3);
   if (!TELEGRAM_TOKEN) setTimeout(() => { try { console.warn('[monitor] sem o token do Telegram'); if (typeof GM_notification === 'function') GM_notification({ title: 'PokeIdle: falta o token do Telegram', text: 'Abra o menu do Tampermonkey e use "Colar o token do Telegram".', timeout: 0 }); } catch (e) {} }, 8000); // um sinal a cada 30 minutos sem lance, para medir o atraso das extras
   const TETO_UNICO = 0.5;
+  /* Cautela por espécie (3/12 12h13, pedido dela com o Druddigon: espécie nova, preço caindo, três compras a 500 em que só as contas dela entraram). Não é para parar de comprar: por alguns dias a compra automática
+     dessa espécie só sai se o preço for até PCT% da revenda esperada. Ela liga com "cautela druddigon 50 7" (50%, 7 dias) e tira com "cautela tirar druddigon". Vigia manual e ordem de reforço não passam por aqui. */
+  function cautelaDe(f) { if (!f || !f.nome) return null; const c = (est('cautela', {}) || {})[nomeVig(f.nome)]; return c && c.ate > Date.now() ? c : null; }
+  const cautelaTexto = () => { const c = est('cautela', {}) || {}, v = Object.keys(c).filter((k) => c[k].ate > Date.now()); return v.length ? v.map((k) => k + ' só até ' + c[k].pct + '% da revenda esperada, até ' + new Date(c[k].ate).toLocaleDateString('pt-BR')).join('; ') : 'nenhuma'; };
+  function comandoCautela(b) {
+    const c = est('cautela', {}) || {}; let m;
+    if (/^\/?cautela$/.test(b)) { enviar('🐢 Cautela por espécie: ' + cautelaTexto() + '. Para ligar: "cautela druddigon 50 7" (compra só até 50% da revenda esperada, por 7 dias). Para tirar: "cautela tirar druddigon".', true); return true; }
+    if ((m = b.match(/^\/?cautela tirar ([a-z][a-z .'-]*)$/))) { const k = m[1].trim(); if (!c[k]) { enviar('Não há cautela para "' + k + '".', true); return true; } delete c[k]; salvar('cautela', c); enviar('✅ Cautela do ' + k + ' retirada: volta a regra normal.', true); return true; }
+    if ((m = b.match(/^\/?cautela ([a-z][a-z .'-]*?) (\d{1,2})(?: (\d{1,2}))?$/))) { const k = m[1].trim(), pct = Number(m[2]), dias = Number(m[3]) || 7; if (!(pct >= 5 && pct <= 95)) { enviar('O percentual vai de 5 a 95.', true); return true; }
+      c[k] = { pct, ate: Date.now() + dias * 864e5 }; salvar('cautela', c); enviar('🐢 Cautela: ' + k + ' só entra em compra automática até ' + pct + '% da revenda esperada, por ' + dias + ' dias. Vale para a principal e as extras.', true); return true; }
+    enviar('Escreva assim: "cautela" (mostra), "cautela druddigon 50 7" ou "cautela tirar druddigon".', true); return true;
+  }
   function agendarLance(r, via, porque, revenda, paraPvp, conta) {
     if (lances.has(r.id)) return;
     if (r && ehMarcado(r.ficha)) return; /* 2.15.1 */
+    { const ct = cautelaDe(r && r.ficha), sd = conta && conta.saida > 0 ? conta.saida : 0, cg = r.moeda === 'orb' ? Number(r.precoUnit || r.preco) || 0 : (Number(r.precoUnit || r.preco) || 0) / COINS_POR_GEMA;
+      if (ct && !/^(vigia manual|ordem|reforço)/.test(String(via || '')) && !(sd > 0 && cg <= sd * ct.pct / 100)) { if (!barradosRev.has(r.id)) { barradosRev.add(r.id); registrar(r, 'recusado (cautela dela para ' + r.ficha.nome + ': só até ' + ct.pct + '% da revenda esperada' + (sd > 0 ? ', que é ' + dec(Math.round(sd)) : '') + '); seria ' + via); } return; } }
     if (r.soExtras) { if (!paraPvp) sinalSoExtras(r, via, conta || null, 'só para as extras (a principal não tem saldo): ' + String(porque || '').slice(0, 300)); return; } // 2.12.54
     { const nao = filtroRevenda(r, via, paraPvp, conta); if (nao) { if (!barradosRev.has(r.id)) { barradosRev.add(r.id); if (barradosRev.size > 3000) barradosRev.clear(); registrar(r, 'recusado (filtro de revenda da 2.11.0): ' + nao + '; seria ' + via + ': ' + porque); } return; } }
     /* 2.28.0 (30/11 15h30): trava única. Todo lance automático passa por aqui; antes, cada regra tinha (ou não tinha) o seu teto, e a "shiny abaixo do piso" gastou 86% do saldo. Fora da trilha de shiny caro, da vigia manual e do Coach, uma compra em Gemas usa no máximo TETO_UNICO do saldo da principal. */
@@ -6691,7 +6707,7 @@
             if (reg.forte && est('simAuto', true) !== false && !reg.vitrine && dg > 0 && it.preco <= cabe && (tudo || g24 + it.preco <= SIM_AUTO_DIA * (gRef + g24))) {
               if (it.preco <= g && temSaldo(r, ler())) {
                 const liqIa = Math.round(liquido(ia)), liqPes = Math.round(liquido(reg.pes));
-                /* 3/12 09h30, print dela: a CapivaraZen levou o Bastiodon shiny a 2.300 e a mensagem não dizia quanto ele vale. O sinal das extras saía sem a estimativa; agora leva o preço de shiny (o menor entre a IA e o modelo) e o pessimista, e a extra anuncia sozinha por ele. */
+                /* 3/12 09h30, print dela: a CapivaraZen levou o Bastiodon shiny a 2.300 e a mensagem não dizia quanto ele vale. O sinal das extras saía sem a estimativa; agora leva o preço de shiny (o menor entre a IA e o modelo) e o pessimista; a extra mostra esse valor e oferece o botão de anunciar por ele (12h13: shiny sempre com o ok dela). */
                 try { sinalExtras(r, 'shiny caro (automático)', true, { pes: reg.pes, b: { justo: ref }, co: ref, pi: reg.pes }); } catch (e) { console.warn('[monitor] sinal do shiny caro', e); }
                 try { agendarLance(r, 'shiny caro (automático)', 'caso forte da trilha de shiny caro: custa ' + it.preco + ', IA ' + ia + ', pessimista ' + reg.pes + ', modelo ' + it.m.valor, '', true, null); } catch (e) { return enviar('Não consegui dar o lance automático no shiny caro: ' + String(e && e.message || e).slice(0, 120) + '. Pelo celular: comprar anuncio ' + r.id + ' ' + r.preco, true); }
                 return registrar(r, 'shiny caro, caso forte: dei o lance sozinho (degrau de ' + Math.round(100 * dg) + '% sobre ' + fmt(Math.round(gRef)) + ' Gemas; sem mensagem no Telegram, ela só quer saber quando levar). A IA estima ' + fmt(ia) + ' (pessimista ' + fmt(reg.pes) + ') e o modelo ' + fmt(it.m.valor) + '. Custa ' + fmt(it.preco) + ', ' + Math.round(100 * fr) + '% do menor dos dois. Revendendo pela estimativa você recebe ~' + fmt(liqIa) + '; no pessimista, ~' + fmt(liqPes) + '. Se eu levar, aviso e NÃO anuncio: o preço de venda é seu. Motivo da IA: ' + reg.motivo, true);
@@ -8625,5 +8641,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

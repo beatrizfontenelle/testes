@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.74
+// @version      1.75
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.74';
+  const VERSAO = '1.75';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -719,7 +719,7 @@
     setTimeout(() => { try {
       const info = linha[12] || {}, nomeC = String(ev.descricao || linha[9] || '');
       const emCoins = ev.moeda !== 'orb', temPlano = Number(info.co) >= 1 && Number(info.pid) > 0;
-      const direto = (emCoins && !temPlano) || info.item || (shinyDoSinal(linha) && !temPlano) || !/ Nv \d+/.test(nomeC); /* 1.74 (3/12 09h50, decisão dela): compra de extra é revenda; shiny com preço no sinal é anunciado na hora como os outros, e o aviso de PvP é só da principal */
+      const direto = (emCoins && !temPlano) || info.item || shinyDoSinal(linha) || !/ Nv \d+/.test(nomeC); /* 1.75 (3/12 12h13, decisão dela): shiny comprado, na principal e nas extras, avisa com o valor e ela dá o ok no botão para anunciar; o aviso de PvP é só da principal */
       /* 1.50 (26/11, vendas da CapivaraZen sem custo: Dragonite comprado em Coins): o custo é guardado antes do aviso direto também (compra em Coins sem plano, shiny, reforço), não só no caminho do anúncio na hora. */
       try { const pid0 = Number(info.pid) || 0, tot0 = Number(ev.total) || 0, cg0 = emCoins ? Math.round(tot0 / 5e6 * 10) / 10 : tot0; if (pid0 > 0 && cg0 > 0 && !info.item) { if (!M.custos) M.custos = {}; M.custos[pid0] = { v: cg0, moeda: 'orb', t: linha[0], nome: nomeC.replace(/ Nv \d+.*$/, ''), coins: emCoins ? tot0 : 0 }; salvar(); } } catch (e8) { /* nada */ }
       if (direto) return avisar(textoGanhou(ev, linha), botaoAnunciarShiny(ev, linha));
