@@ -303,7 +303,7 @@ caso('1/12 11h56, print dela: seis comandos colados numa mensagem só são execu
   T.tgComando('ordens teto 3500\nordens esticado 3700\nordens tolerancia 5\nordens reserva 3300\nordens\nordens parar', {});
   igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
+  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de ordem e chave');
 });
 
@@ -392,6 +392,22 @@ caso('3/12 06h18, a tela da principal travou com a ordem de reforço aberta: a m
   contem(fonte, "(scout && scout.ordem === o.n) || emGemas(r) > o.ate) continue;", 'anúncio acima do teto da ordem não é medido');
   const t0 = Date.now(); for (let i = 0; i < 200; i++) T.reforcoServe(ficha('Rhyperior', 1400 + i, 5, 1.585, 16));
   igual(Date.now() - t0 < 4000, true, '200 medidas em menos de 4 segundos (' + (Date.now() - t0) + ' ms)');
+});
+
+caso('3/12 06h43 a 06h56, decisões dela sobre a casa: a fila do XP Share sobe até o Nv 50 quem é para vender e, ao chegar, pergunta se anuncia; com a fila vazia o posto fica com o titular do PvP que mais sobe a força do time; titular nunca entra na fila de venda; a fila de subida antiga (time da caça) saiu do código', () => {
+  const { T, fx } = timeDeTeste(), pup = { id: 777001, nome: 'Pupitar', level: 40, nota: 3.7, potencia: 4, stats: { hp: 100 } };
+  const conta = (nivel, atual) => ({ e: { casa: { lista: [{ id: 5849, emUso: true, anunciada: false, postos: [atual] }] } }, todos: new Map(fx.time.map((p) => [p.id, p]).concat([[pup.id, Object.assign({}, pup, { level: nivel })]])) });
+  contem(T.casaEntrar(pup), 'entrou na fila da casa (1º)', 'entra na fila com a meta 50');
+  let d = T.casaDecide(conta(40, null)); igual(d.alvo, pup.id, 'quem está na fila vai para o posto'); igual(d.prontos.length, 0, 'abaixo da meta ninguém é oferecido para venda');
+  d = T.casaDecide(conta(50, pup.id)); igual(d.prontos.map((p) => p.id).join(), String(pup.id), 'no Nv 50 sai da fila e vai para a pergunta de anúncio');
+  igual(d.porque, 'time', 'com a fila vazia o posto vai para um titular do PvP'); igual(fx.time.some((p) => p.id === d.alvo), true, 'o escolhido é do time');
+  igual(T.casaFila().length, 0, 'a fila esvaziou');
+  T.salvar('casaFila', [{ id: fx.time[0].id, nome: fx.time[0].nome, meta: 9999 }]);
+  d = T.casaDecide(conta(50, pup.id)); igual(d.prontos.length + T.casaFila().length, 0, 'titular do PvP posto na fila é descartado: nunca recebe pergunta de venda');
+  igual(T.casaDecide({ e: { casa: { lista: [] } }, todos: new Map() }), null, 'sem casa em uso não faz nada');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  for (const resto of ['filaSubida', 'proximaSubida', 'colocarNoTime']) igual(fonte.indexOf(resto), -1, 'resto da fila antiga (' + resto + ')');
+  contem(fonte, "pedirAoJogo({ t: 'xpshare.escolher', casaId: d.posto.casaId, slot: d.posto.slot, pokemonId: d.alvo })", 'o pedido ao jogo é o que ela gravou no clique');
 });
 
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {

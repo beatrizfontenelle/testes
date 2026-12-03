@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.63.0
+// @version      2.64.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -299,7 +299,6 @@
   const LENDARIOS = /\b(articuno|zapdos|moltres|mewtwo|mew|raikou|entei|suicune|lugia|ho-oh|celebi|regirock|regice|registeel|latias|latios|kyogre|groudon|rayquaza|jirachi|deoxys|uxie|mesprit|azelf|dialga|palkia|heatran|regigigas|giratina|cresselia|phione|manaphy|darkrai|shaymin|arceus)\b/i;
   // 2.4.4: capturas. Avalia shiny, lendário, P4+ ou nota 4+ (o resto do Auto Coleção, como qualidade alta sozinha, quase nunca vale).
   const CAPTURA_GANHO_MIN = 100;      // 2.5 (pedido dela): avisa e sobe só se, depois da taxa e do custo da subida, sobrarem 100+ Gemas
-  const CUSTO_SUBIDA_GEMAS_H = 8;     // a subida tira a hunt do Larvitar: ~5 Gemas por hora de shiny, P4 e P5 que deixam de vir (conta de 14/11)
   const CAPTURA_NOTA_MIN = 4;
   // 2.5: itens com preço errado (escolhas dela em 14/11): lucro em Gemas (Coins a 5 milhões por Gema), não percentual
   const ITEM_LUCRO_MIN = 30;          // lucro mínimo, já com a taxa de 15% de item
@@ -1427,7 +1426,7 @@
     setTimeout(() => fim(null), 4000);
   }
   /* 1/12 12h02, pedido dela: vários comandos numa mensagem só, executados de cima para baixo (4 s entre eles). Só quando TODAS as linhas começam por um comando conhecido; texto livre de várias linhas segue como antes. */
-  const COMANDO_DE_LINHA = /^\/?(ordem|ordens|vigiar|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\b/;
+  const COMANDO_DE_LINHA = /^\/?(ordem|ordens|vigiar|casa|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\b/;
   function tgComando(texto, opc) {
     opc = opc || {};
     let t = String(texto || '').trim(), b = semAcento(t.toLowerCase());
@@ -1466,6 +1465,7 @@
         return enviar('🔑 ' + textoEstoques().split('; ')[1] + '. Para mudar: "chave 10 2" (desconto em % e quantos por dia), "chave desligar" ou "chave ligar".', true); } }
     if (/^\/?lucro m[ií]nimo\b/.test(b)) return enviar('💰 Lucro mínimo da revenda: ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior. Vale para as 4 contas.', true);
     if (/^\/?(recarregar|recarrega|f5)( a)?( pagina| página)?$/.test(b)) { enviar('🔄 Recarregando a página do jogo da principal. Volto em menos de 1 minuto.', true); setTimeout(() => { try { salvar('recarregouEm', Date.now()); location.reload(); } catch (e) {} }, 4000); return; } /* 2.25.0 */
+    if (/^\/?casa\b/.test(b) && comandoCasa(b)) return;
     if (/^\/?orde(m|ns)\b/.test(b) && comandoOrdem(b)) return; /* 2.52.0: ordens de reforço do PvP */
     if (/^\/?leil[aã]o\b/.test(b) && comandoLeilao(b)) return; /* 2.15.2 */
     if (v3Comando(b, t)) return; // 2.12.0
@@ -1568,13 +1568,13 @@
             continue;
           }
           const f50 = Object.assign({}, f, { level: 50 }), b = basePreco(f50, lista);
-          const ganho = b ? liquido(b.mediana) - horasSubida(p.level, 50) * CUSTO_SUBIDA_GEMAS_H : 0;
+          const ganho = b ? liquido(b.mediana) : 0;
           if (b && ganho >= CAPTURA_GANHO_MIN) g.subir.push(nome + ': ~' + fmt(Math.round(b.mediana)) + ' Gemas no Nv 50');
           else { g.sacrificio.push(nome + (b ? ': no Nv 50 valeria ~' + fmt(Math.round(b.mediana)) + ', não compensa subir' : ': quase sem vendas parecidas')); lixoIds.push(p.id); }
         }
         const L = ['📦 Coleção (' + ps.length + '):'];
         if (g.vender.length) L.push('💰 Vender (eu calculo e anuncio com "anunciar #código"):\n• ' + g.vender.join('\n• '));
-        if (g.subir.length) L.push('🆙 Vale subir até o 50 e vender (entram na fila de subida sozinhos quando são capturas novas; para estes, "subir #código até 50"):\n• ' + g.subir.join('\n• '));
+        if (g.subir.length) L.push('🆙 Vale subir até o 50 e vender (entram na fila da casa sozinhos quando são capturas novas; para estes, "casa upar #código"):\n• ' + g.subir.join('\n• '));
         if (g.sacrificio.length) L.push('🪙 Pouco valor (nota 3,5+ mas não compensa subir até o 50):\n• ' + g.sacrificio.join('\n• '));
         if (g.lixo.length) L.push('🗑️ Sem valor (nota abaixo de 3,5: não vende no Mercado nem vai ao Sacrifício). Mova para o Depot e venda ao NPC:\n• ' + g.lixo.join('\n• '));
         if (g.pvp.length) L.push('⚔️ No time de PvP (ficam): ' + g.pvp.join('; '));
@@ -2645,7 +2645,7 @@
       P.push('', '## Partidas de PvP (2.9.4; id, quando, venceu, delta, pontos antes, oponente, pontos do oponente, motivo, segundos)', ...(est('pvpPartidas', []) || []).map((x) => x.join(',')));
       P.push('', '## Tempo no Mercado (2.11.59; ' + Object.keys(tempoMercado).length + '; id da venda, minutos entre a hora do preço e a venda)', ...Object.entries(tempoMercado).map(([k, v]) => k + ',' + v));
       P.push('', '## Capturas por hunt (2.11.56; ' + capturasHunt.length + '; minuto, hunt, espécie, nível, qualidade×1000, potência, IVs hp/atk/def/spAtk/spDef/speed, shiny, nível do selvagem)', ...capturasHunt.map((x) => x.join(',')));
-      P.push('', '## Fila de subida e capturas pendentes', 'Fila: ' + JSON.stringify(est('filaSubida', [])), 'Pendentes: ' + JSON.stringify(est('capturasPendentes', {})), 'Subida agora: ' + JSON.stringify(subida));
+      P.push('', '## Casa (fila do XP Share) e capturas pendentes', 'Casa: ' + casaTexto(contaCache).replace(/\n/g, ' | '), 'Fila: ' + JSON.stringify(casaFila()), 'Pendentes: ' + JSON.stringify(est('capturasPendentes', {})), 'Subida agora: ' + JSON.stringify(subida));
       { const tr = est('trackerPvp', null), tm = est('trackerMeta', null); // 2.11.36
         P.push('', '## Tracker do PvP, página inteira (2.11.36; ' + (tr ? 'lida em ' + quando(tr.em) : 'ainda não lida') + ')', tr ? tr.texto : '(nada)');
         P.push('', '## Tracker do PvP, meta (2.11.36; ' + (tm ? 'lido em ' + quando(tm.em) : 'ainda não lido') + ')', tm ? tm.texto : '(nada)'); }
@@ -2937,7 +2937,7 @@
     if (!subida.faltaAtivo && huntAtual !== hunt && subida.voltarId) { subida.faltaAtivo = true; salvarSubida(); return executar([{ t: 'team.active', pokemonId: subida.voltarId }, { t: 'centro.ir' }, { t: 'hunt.select', slug: hunt }]); } // o fraco já está em campo na caça errada: tira ele antes
     executar([{ t: 'centro.ir' }, { t: 'hunt.select', slug: hunt }]);
   }
-  function pararSubida(msg, depois) { if (msg) enviar(msg); const s0 = subida; subida = null; salvarSubida(); if (depois && s0) setTimeout(() => destino(s0.alvoId, 'captura', null, 0, typeof depois === 'object' ? depois : null), 60e3); setTimeout(proximaSubida, 2 * 60e3); }
+  function pararSubida(msg, depois) { if (msg) enviar(msg); const s0 = subida; subida = null; salvarSubida(); if (depois && s0) setTimeout(() => destino(s0.alvoId, 'captura', null, 0, typeof depois === 'object' ? depois : null), 60e3); }
   function conferirSubida() {
     if (!subida || !subida.etapa) return;
     const agora = Date.now();
@@ -2990,13 +2990,6 @@
   let capBase = est('capturasBase', 0), esperaTimeCaptura = est('esperaTimeCaptura', null), avaliandoCaptura = false;
   const filaCapturas = [];
   const salvarCap = () => salvar('capturasVistas', [...capVistos].slice(-3000));
-  const xpNivel = (L) => 50 / 3 * (L * L * L - 6 * L * L + 17 * L - 12);
-  function horasSubida(de, ate) { // ritmo medido em 14/11: ~170 mil XP/h no Vulpix (até o 30), ~530 mil XP/h no Pichu
-    let h = 0;
-    if (de < 30) { h += (xpNivel(Math.min(30, ate)) - xpNivel(de)) / 170e3; de = 30; }
-    if (ate > de) h += (xpNivel(ate) - xpNivel(de)) / 530e3;
-    return h;
-  }
   const minhaCaptura = (o, nick) => o.caughtBy === true || (typeof o.caughtBy === 'string' && !!nick && o.caughtBy.toLowerCase() === nick);
   function acharFichas(o, saida, prof) { // anda no JSON atrás de objetos com cara de pokemon
     if (!o || typeof o !== 'object' || prof > 8) return;
@@ -3103,23 +3096,14 @@
           enviar(cabCap + (f0.potencia >= 5 ? ' É P5 e quase não tem venda parecida: não anuncio sem você.' : ''));
           return fim();
         }
-        const valor = ref.mediana, horas = precisaNivel ? horasSubida(f0.level, 50) : 0;
-        const ganho = liquido(valor) - horas * CUSTO_SUBIDA_GEMAS_H;
+        const valor = ref.mediana, ganho = liquido(valor);
         const base = 'mediana de ' + ref.vendas + ' vendas reais parecidas' + (precisaNivel ? ' no Nv 50' : '') + (b ? '' : ', de qualquer nota: base fraca');
-        relatorio.push([Date.now(), nome, 'captura avaliada: ~' + Math.round(valor) + ' (' + base + '); sobra ~' + Math.round(ganho) + ' depois da taxa' + (precisaNivel ? ' e da subida' : '')]);
+        relatorio.push([Date.now(), nome, 'captura avaliada: ~' + Math.round(valor) + ' (' + base + '); sobra ~' + Math.round(ganho) + ' depois da taxa' + (precisaNivel ? '; precisa subir ao Nv 50 na casa' : '')]);
         salvar('relatorio', relatorio);
         if (ganho < CAPTURA_GANHO_MIN || !b) { enviar(cabCap, true); return fim(); } /* não compensa subir nem anunciar sozinho: só o aviso da captura */
         if (b.vendas < 5) { enviar(cabCap + ' Base fraca: só ' + b.vendas + ' vendas parecidas. Não subo nem anuncio sozinho.'); return fim(); }
         if (!precisaNivel) { destino(p.id, 'captura', null, 0, { cab: cabCap, seguir: '↪️ ' + f0.nome + ' (#' + p.id + '):' }); return fim(); }
-        const rota = (p.tipos || []).includes('GROUND'), hTxt = '~' + dec(Math.round(horas * 10) / 10) + ' h';
-        const txt = cabCap;
-        if (!rota) { enviar(txt + ' Precisa do Nv 50, mas não tenho rota segura para o tipo dele: suba no jogo e me avise.'); return fim(); }
-        /* 2.19.2 (30/11 06h56, ela: "essa subida automática não está funcionando, né? eu preciso fazer na mão"): a subida está desligada desde a 2.12.42 e a mensagem seguia dizendo "vou subir até o 50"; a fila ainda punha o pokemon no time da hunt antes de desistir calada. Agora, com a subida desligada, diz a verdade e não mexe no time. */
-        if (!est('v3SubidaOk', false)) { enviar(txt + ' Precisa do Nv 50 (' + hTxt + ' de caça). A subida automática está desligada: suba no jogo e depois mande "anunciar #' + p.id + '".'); return fim(); }
-        const fila = est('filaSubida', []);
-        if (!fila.some((x) => x.id === p.id)) { fila.push({ id: p.id, nome, meta: 50, desde: Date.now(), tentativas: 0 }); salvar('filaSubida', fila); }
-        enviar(txt + (subida || fila.length > 1 ? ' Entrou na fila de subida (' + fila.length + 'º); começo quando a atual terminar.' : ' Vou subir até o 50 (' + hTxt + ') e depois decido: PvP ou anúncio.'));
-        setTimeout(proximaSubida, 5000);
+        enviar(cabCap + ' Precisa do Nv 50: ' + casaEntrar(p) + '.');
         fim();
       } catch (e) { console.warn('[monitor] captura', e); fim(); }
     });
@@ -3128,37 +3112,78 @@
     if (esperaTimeCaptura) { esperaTimeCaptura = null; salvar('esperaTimeCaptura', null); }
   }
 
-  // ---------- 2.5: fila de subida (capturas que valem) ----------
-  function proximaSubida() {
-    const fila = est('filaSubida', []);
-    if (subida || !fila.length || !est('v3SubidaOk', false)) return; /* 2.19.2: com a subida desligada a fila não põe ninguém no time */
-    lerConta((c) => {
-      if (!c || subida) return;
-      const it = fila[0], p = c.todos.get(it.id);
-      if (!p) { fila.shift(); salvar('filaSubida', fila); return setTimeout(proximaSubida, 3000); } // saiu da conta
-      const nivel = estadoConta.ativo && estadoConta.ativo.id === p.id ? estadoConta.ativo.nivel : p.level;
-      if (nivel >= it.meta) { fila.shift(); salvar('filaSubida', fila); destino(p.id, 'captura', null); return setTimeout(proximaSubida, 3000); }
-      if (c.time.some((x) => x.id === p.id)) { fila.shift(); salvar('filaSubida', fila); return iniciarSubida(p, it.meta, c, null, 'captura'); }
-      it.tentativas = (it.tentativas || 0) + 1; salvar('filaSubida', fila);
-      if (it.tentativas <= 2) { colocarNoTime(p, c); return setTimeout(proximaSubida, 20e3); }
-      if (it.tentativas === 3) enviar('🆙 Não consegui pôr o ' + it.nome + ' (#' + p.id + ') no time da hunt sozinho. Ponha ele em qualquer vaga que eu subo até o 50 na hora.');
-    });
+  /* ---------- Casa: fila do XP Share (3/12/2026; pedido dela às 06h43, decisões das 06h50 e 06h56) ----------
+     Uma função só para subir pokemon de nível. Substitui a fila de subida de 14/11, que punha a captura no time da caça e estava desligada.
+     Quem está na fila é pokemon PARA VENDER: sobe no posto da casa até a meta (50, o mínimo do Mercado) e, ao chegar, sai da fila e eu pergunto com botão se anuncio (a mesma pergunta do ovo e da compra de fora).
+     Com a fila vazia, o posto fica com o titular do time de PvP que mais sobe a força do time (conta da ordem de reforço, com 100 níveis a mais em cada um), revisto uma vez por dia.
+     Titular do time nunca entra na fila nem recebe pergunta de venda. Pedido do jogo, gravado no clique dela: {"t":"xpshare.escolher","casaId":5849,"slot":0,"pokemonId":265376901};
+     o estado traz casa.lista[{ id, emUso, anunciada, postos: [pokemonId] }]. */
+  const CASA_META = 50, CASA_MS = 2 * 60e3, CASA_REVER_TIME_MS = 24 * 3600e3;
+  const casaFila = () => est('casaFila', []) || [];
+  let casaPedido = null;
+  function casaPosto(c) { const l = ((c && c.e && c.e.casa && c.e.casa.lista) || []).find((x) => x.emUso && !x.anunciada && Array.isArray(x.postos) && x.postos.length); return l ? { casaId: l.id, slot: 0, atual: l.postos[0] || null } : null; }
+  function casaEntrar(p, meta) {
+    const f = casaFila(), m = meta || CASA_META; if (!f.some((x) => x.id === p.id)) { f.push({ id: p.id, nome: p.nome, meta: m, desde: Date.now() }); salvar('casaFila', f); }
+    setTimeout(casaTick, 3000);
+    return 'entrou na fila da casa (' + (f.findIndex((x) => x.id === p.id) + 1) + 'º); quando chegar ao Nv ' + m + ' eu pergunto se anuncio';
   }
-  setInterval(proximaSubida, 2 * 60e3);
-  function colocarNoTime(p, c) {
-    const ocupadas = new Set(c.time.map((x) => x.slot));
-    let vaga = [0, 1, 2, 3, 4].find((v) => !ocupadas.has(v));
-    if (vaga === undefined) { // troca o mais fraco do time da hunt (nunca quem está lutando)
-      const ativo = (estadoConta.ativo && estadoConta.ativo.id) || c.e.activeId;
-      const sai = c.time.filter((x) => x.id !== ativo && !x.starter).sort((a, z) => (a.poder || 0) - (z.poder || 0))[0];
-      if (!sai) return;
-      vaga = sai.slot;
+  function casaTitular(c) {
+    const time = timeDoPvp(), ativo = (estadoConta.ativo && estadoConta.ativo.id) || (c && c.e && c.e.activeId), base = time.map(medirLuta); if (time.length < 2 || base.some((x) => !x)) return null;
+    const antes = notaDoTime(base); if (antes === null) return null; let melhor = null;
+    time.forEach((p, i) => { if (p.id === ativo) return; const k = (p.level + 100) / p.level, st = {}; for (const a of Object.keys(p.stats || {})) st[a] = p.stats[a] * k;
+      const m = medirLuta(Object.assign({}, p, { level: p.level + 100, stats: st })); if (!m) return; const g = notaDoTime(base.map((x, j) => (j === i ? m : x))) - antes; if (!melhor || g > melhor.g) melhor = { p, g }; });
+    return melhor && melhor.p;
+  }
+  function casaDecide(c) {
+    const posto = casaPosto(c); if (!posto || !c.todos) return null;
+    const time = new Set(est('timePvp', []) || []), prontos = [], antes = casaFila();
+    const fila = antes.filter((it) => { const p = c.todos.get(it.id); if (!p || time.has(it.id)) return false; if (p.level >= it.meta) { prontos.push(p); return false; } return true; });
+    if (fila.length !== antes.length) salvar('casaFila', fila);
+    let alvo = fila.length ? fila[0].id : posto.atual, porque = 'fila';
+    if (!fila.length && !(time.has(posto.atual) && Date.now() - est('casaTimeEm', 0) < CASA_REVER_TIME_MS)) { const t = casaTitular(c); if (t) { alvo = t.id; porque = 'time'; } }
+    return { posto, alvo, porque, prontos, fila };
+  }
+  function casaTick() {
+    if (est('casaOff', false)) return;
+    lerConta((c) => { try {
+      const d = casaDecide(c); if (!d) return;
+      if (d.alvo && d.alvo !== d.posto.atual) {
+        const p = c.todos.get(d.alvo), nome = p ? p.nome + ' Nv ' + p.level : '#' + d.alvo;
+        if (casaPedido && casaPedido.alvo === d.alvo && casaPedido.n >= 3) {
+          if (!casaPedido.avisou) { casaPedido.avisou = true; enviar('🏠 Não consegui pôr o ' + nome + ' (#' + d.alvo + ') no posto da casa (pedi 3 vezes e o jogo não trocou). Ponha pelo jogo; tirei ele da fila.', true); }
+          if (d.porque === 'fila') salvar('casaFila', d.fila.filter((x) => x.id !== d.alvo)); else salvar('casaTimeEm', Date.now());
+        } else {
+          casaPedido = casaPedido && casaPedido.alvo === d.alvo ? Object.assign(casaPedido, { n: casaPedido.n + 1 }) : { alvo: d.alvo, n: 1 };
+          pedirAoJogo({ t: 'xpshare.escolher', casaId: d.posto.casaId, slot: d.posto.slot, pokemonId: d.alvo });
+          if (casaPedido.n === 1) { if (d.porque === 'time') salvar('casaTimeEm', Date.now()); relatorio.push([Date.now(), nome, 'casa: pedi para entrar no posto do XP Share (' + (d.porque === 'time' ? 'titular do PvP que mais sobe a força do time' : 'fila de venda, meta Nv ' + d.fila[0].meta) + ')']); salvar('relatorio', relatorio); }
+        }
+      } else casaPedido = null;
+      d.prontos.forEach((p, i) => setTimeout(() => destinoComBotao(p, '🏠 ' + nomeCaptura(p) + ' (#' + p.id + ') chegou ao Nv ' + p.level + ' na casa. Vagas de anúncio livres: ' + vagas().livres + '.', 'casa', null), 4000 + i * 6000));
+    } catch (e) { console.warn('[monitor] casa', e); } });
+  }
+  setInterval(casaTick, CASA_MS);
+  function casaTexto(c) {
+    const posto = casaPosto(c), fila = casaFila(), nomeDe = (id) => { const p = c && c.todos && c.todos.get(id); return p ? p.nome + ' Nv ' + p.level + ' (#' + id + ')' : '#' + id; };
+    return '🏠 Casa: ' + (est('casaOff', false) ? 'fila desligada ("casa ligar"). ' : '') + (posto ? 'no posto, ' + (posto.atual ? nomeDe(posto.atual) : 'ninguém') + '.' : 'não vi casa em uso.') +
+      '\nFila para vender (' + fila.length + '): ' + (fila.length ? fila.map((x) => nomeDe(x.id) + ' até o Nv ' + x.meta).join('; ') : 'vazia') + '.' +
+      '\nCom a fila vazia, o posto fica com o titular do PvP que mais sobe a força do time (revejo uma vez por dia). Comandos: "casa upar pupitar", "casa upar #código 50", "casa tirar #código", "casa desligar".';
+  }
+  function comandoCasa(b) {
+    let m;
+    if (/^\/?casa$/.test(b)) { lerConta((c) => enviar(casaTexto(c), true)); return true; }
+    if ((m = b.match(/^\/?casa (ligar|desligar)$/))) { salvar('casaOff', m[1] === 'desligar'); enviar(m[1] === 'ligar' ? '✅ Fila da casa ligada.' : '✅ Fila da casa desligada: não mexo mais no posto.', true); if (m[1] === 'ligar') setTimeout(casaTick, 2000); return true; }
+    if ((m = b.match(/^\/?casa tirar #(\d{5,})$/))) { const f = casaFila(), n = f.filter((x) => x.id !== Number(m[1])); salvar('casaFila', n); enviar(n.length < f.length ? '✅ Tirei da fila da casa.' : 'Esse código não está na fila da casa.', true); return true; }
+    if ((m = b.match(/^\/?casa upar (?:#(\d{5,})|([a-z][a-z .'-]*?))(?: (?:ate |nv )?(\d{2,4}))?$/))) {
+      lerConta((c) => {
+        const time = new Set(est('timePvp', []) || []), meta = Number(m[3]) || CASA_META, todos = c && c.todos ? [...c.todos.values()] : [];
+        const quais = todos.filter((p) => (m[1] ? p.id === Number(m[1]) : nomeVig(p.nome) === m[2].trim() && !p.shiny && (p.potencia >= 5 || p.nota >= 3.5)) && p.level < meta && !time.has(p.id));
+        if (!quais.length) return enviar('🏠 Não achei pokemon para a fila: precisa estar na conta, fora do time de PvP, abaixo do Nv ' + meta + (m[1] ? '' : ' e ter nota 3,5 ou mais (ou ser P5)') + '.', true);
+        quais.forEach((p) => casaEntrar(p, meta));
+        enviar('🏠 Na fila da casa até o Nv ' + meta + ': ' + quais.map((p) => p.nome + ' Nv ' + p.level + ' (#' + p.id + ')').join('; ') + '. Quando cada um chegar lá, pergunto se anuncio.', true);
+      });
+      return true;
     }
-    // 2.6: o jogo só mexe no time no Centro. Vai ao Centro, põe no time e, se a subida não começar, volta para a hunt de antes.
-    const huntAntes = huntAtual && huntAtual !== 'centro' ? huntAtual : c.e.huntSlug;
-    executar([{ t: 'centro.ir' }, { t: 'team.move', pokemonId: p.id, slot: vaga }]);
-    setTimeout(() => { if (!subida && huntAtual === 'centro' && huntAntes) executar([{ t: 'hunt.select', slug: huntAntes }]); }, 45e3);
-    relatorio.push([Date.now(), nomeCaptura(p), 'tentei pôr no time da hunt (vaga ' + vaga + ', pelo Centro)']); salvar('relatorio', relatorio);
+    enviar('Escreva assim: "casa" (mostra o posto e a fila), "casa upar pupitar", "casa upar #código 50", "casa tirar #código", "casa desligar" ou "casa ligar".', true); return true;
   }
 
   // ---------- 2.5: destino de captura e compra: PvP (troca sozinho) ou anúncio (com a IA conferindo, sem ok) ----------
@@ -3795,7 +3820,7 @@
         try {
           const anunciados = new Set(meus.map((r) => r.pokemonId)), vendidos = new Set(est('vendidosIds', []));
           const todos = (c.e.pokemons && c.e.pokemons.length ? c.e.pokemons : [...c.todos.values()]).filter((p) => !anunciados.has(p.id) && !vendidos.has(p.id));
-          const fila = new Set((est('filaSubida', []) || []).map((x) => x.id)); if (subida) fila.add(subida.alvoId);
+          const fila = new Set(casaFila().map((x) => x.id)); if (subida) fila.add(subida.alvoId);
           const ativo = (estadoConta.ativo && estadoConta.ativo.id) || c.e.activeId;
           const travados = new Set((c.e.automation && c.e.automation.pokemonTravado) || []);
           // 2) o que devia estar anunciado e não está
@@ -4035,7 +4060,7 @@
 
   // ---------- 2.7: Depot vendido ao NPC (a cada 1 h e pelo botão da "coleção") ----------
   // O pedido do jogo vende o Depot até um código ({"t":"shop.sellAllPokemons","ateId":N}). Só vai até antes do primeiro que não é lixo
-  // (nota abaixo de 3,5 sem shiny, P5, lendário, TM ou refino; nem do PvP, da fila de subida, capturas pendentes ou o ativo). Os que você mandou do
+  // (nota abaixo de 3,5 sem shiny, P5, lendário, TM ou refino; nem do PvP, da fila da casa, capturas pendentes ou o ativo). Os que você mandou do
   // botão da "coleção" (pouco valor) também contam como lixo. A Coleção e o time nunca são vendidos (regra do jogo).
   const colecaoAoVivo = new Map(), depotCapturas = new Map(), vendidosNpc = new Set();
   let depotPedido = null;
@@ -4061,7 +4086,7 @@
       const trav = new Set((c.e.automation && c.e.automation.pokemonTravado) || []);
       for (const [id, na] of colecaoAoVivo) { if (na) trav.add(id); else trav.delete(id); }
       const anunciados = new Set(((estadoConta.meus && estadoConta.meus.linhas) || []).map((r) => r.pokemonId));
-      const ctx = { pvp: new Set(est('timePvp', []) || []), fila: new Set((est('filaSubida', []) || []).map((x) => x.id).concat(subida ? [subida.alvoId] : [])),
+      const ctx = { pvp: new Set(est('timePvp', []) || []), fila: new Set(casaFila().map((x) => x.id).concat(subida ? [subida.alvoId] : [])),
         pend: new Set(Object.keys(est('capturasPendentes', {})).map(Number)), ativo: (estadoConta.ativo && estadoConta.ativo.id) || c.e.activeId, semValor: new Set(est('semValor', [])) };
       const lista = new Map();
       for (const p of (c.e.pokemons && c.e.pokemons.length ? c.e.pokemons : [...c.todos.values()])) if ((p.slot === null || p.slot === undefined) && !trav.has(p.id)) lista.set(p.id, p);
@@ -4443,15 +4468,9 @@
                 fim('vender: perguntei se anuncio a ' + pv.comeco);
               }, true);
             }
-            const horas = horasSubida(f0.level, 50), ganho = liquido(valor) - horas * CUSTO_SUBIDA_GEMAS_H, hTxt = '~' + dec(Math.round(horas * 10) / 10) + ' h';
-            if (ganho < OVO_SUBIDA_MIN) { enviar(cab + '\n' + valeTxt + ' Para vender precisa do Nv 50, e a subida (' + hTxt + ', ~' + fmt(Math.round(horas * CUSTO_SUBIDA_GEMAS_H)) + ' Gemas de hunt parada) não se paga. Destino: guardar na Coleção.'); return fim('guardar (a subida não se paga)'); }
-            if (!(p.tipos || []).includes('GROUND')) { enviar(cab + '\n' + valeTxt + ' Destino: subir até o 50 e vender, mas só tenho rota segura de subida para tipo Terra. Fica na Coleção; se subir no jogo, mande "anunciar #' + p.id + '".'); return fim('subir e vender (sem rota segura; fica na Coleção)'); }
-            if (!est('v3SubidaOk', false)) { enviar(cab + '\n' + valeTxt + ' Destino: subir até o 50 (' + hTxt + ' de caça) e vender. A subida automática está desligada: fica na Coleção; se subir no jogo, mande "anunciar #' + p.id + '".'); return fim('subir e vender (subida automática desligada; fica na Coleção)'); }
-            const fila = est('filaSubida', []);
-            if (!fila.some((x) => x.id === p.id)) { fila.push({ id: p.id, nome: nomeCaptura(p), meta: 50, desde: Date.now(), tentativas: 0 }); salvar('filaSubida', fila); }
-            enviar(cab + '\n' + valeTxt + ' Destino: subir até o 50 (' + hTxt + ') e revender. ' + (subida || fila.length > 1 ? 'Entrou na fila de subida (' + fila.length + 'º).' : 'Já está na fila: começo agora.'));
-            setTimeout(proximaSubida, 5000);
-            fim('subir até o 50 e revender');
+            if (liquido(valor) < OVO_SUBIDA_MIN) { enviar(cab + '\n' + valeTxt + ' Para vender precisa do Nv 50 e rende pouco. Destino: guardar na Coleção.'); return fim('guardar (rende pouco)'); }
+            enviar(cab + '\n' + valeTxt + ' Destino: subir até o 50 na casa e vender: ' + casaEntrar(p) + '.');
+            fim('subir na casa e vender');
           } catch (e) { console.warn('[monitor] destino', e); }
         });
       } catch (e) { console.warn('[monitor] destino', e); }
@@ -8539,5 +8558,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
