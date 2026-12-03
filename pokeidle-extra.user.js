@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.75
+// @version      1.76
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.75';
+  const VERSAO = '1.76';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -835,7 +835,7 @@
     if (M.sumidos.some((x) => x.pid === pid)) return;
     if (M.vendidosJa && M.vendidosJa[pid]) return; // 1.25: essa venda já foi avisada na hora
     if (Number(l.expiraEm) > 0 && agora() >= Number(l.expiraEm) - 10 * 60e3) { if (!M.venceuEm || typeof M.venceuEm !== 'object') M.venceuEm = {}; M.venceuEm[pid] = agora(); const kv = Object.keys(M.venceuEm); if (kv.length > 60) delete M.venceuEm[kv[0]]; }
-    M.sumidos.push({ pid, nome: l.ficha ? fichaTxt(l.ficha) : 'pokemon', preco: Number(l.preco) || 0, moeda: l.moeda, em: agora(), venceu: !!(Number(l.expiraEm) > 0 && agora() >= Number(l.expiraEm) - 10 * 60e3) /* 1.53: só anúncio que VENCEU volta sozinho; o que ela cancelou à mão não */ }); salvar();
+    M.sumidos.push({ pid, nome: l.ficha ? fichaTxt(l.ficha) : 'pokemon', preco: Number(l.preco) || 0, moeda: l.moeda, caughtBy: l.ficha ? l.ficha.caughtBy : null, em: agora(), venceu: !!(Number(l.expiraEm) > 0 && agora() >= Number(l.expiraEm) - 10 * 60e3) /* 1.53: só anúncio que VENCEU volta sozinho; o que ela cancelou à mão não */ }); salvar();
   }
   // 1.25 (V3): o jogo avisa a venda na hora ({k:"marketVendido", descricao, valor, bruto, moeda}). O aviso sai já; o anúncio que casa com ela não é avisado de novo.
   function vendidoNaHora(ev) {
@@ -847,7 +847,7 @@
     const l = cands.find((a) => (Number(a.preco) || 0) === bruto) || (exatos.length === 1 ? exatos[0] : cands.length === 1 ? cands[0] : null);
     const pid = l ? pidDe(l) : 0;
     if (pid) { if (!M.vendidosJa) M.vendidosJa = {}; M.vendidosJa[pid] = agora(); const ks = Object.keys(M.vendidosJa); if (ks.length > 60) delete M.vendidosJa[ks[0]]; if (Array.isArray(M.sumidos)) M.sumidos = M.sumidos.filter((s) => s.pid !== pid); salvar(); }
-    avisar('💰 ' + S.nick + ' vendeu ' + (l ? fichaTxt(l.ficha) + ' (#' + pid + ')' : desc) + ' por ' + fmt(bruto) + (gemas ? ' Gemas.' : ' Coins.') + (gemas && pid ? origemExtra(pid, bruto) : ''));
+    avisar('💰 ' + S.nick + ' vendeu ' + (l ? fichaTxt(l.ficha) + ' (#' + pid + ')' : desc) + ' por ' + fmt(bruto) + (gemas ? ' Gemas.' : ' Coins.') + (gemas && pid ? origemExtra(pid, bruto, l.ficha) : ''));
     registrar('venda avisada na hora: ' + desc + ' por ' + bruto + (gemas ? ' Gemas' : ' Coins'));
     setTimeout(() => { try { ultimoPedidoMeus = agora(); mandar({ t: 'market.meus' }); } catch (err) {} }, 3000);
     setTimeout(() => { try { subirRelatorio(); } catch (err) {} }, 12000);
@@ -882,7 +882,7 @@
       if (M.vendidosJa && M.vendidosJa[x.pid]) continue;
       if (!M.vendidosJa) M.vendidosJa = {}; M.vendidosJa[x.pid] = agora();
       const gemas = l.moeda !== 'gold', bruto = Number(l.bruto) || x.preco;
-      avisar('💰 ' + S.nick + ' vendeu ' + x.nome + ' (#' + x.pid + ') por ' + fmt(bruto) + (gemas ? ' Gemas.' : ' Coins.') + (gemas ? origemExtra(x.pid, bruto) : ''));
+      avisar('💰 ' + S.nick + ' vendeu ' + x.nome + ' (#' + x.pid + ') por ' + fmt(bruto) + (gemas ? ' Gemas.' : ' Coins.') + (gemas ? origemExtra(x.pid, bruto, { caughtBy: x.caughtBy }) : ''));
       registrar('venda confirmada no histórico da conta: ' + x.nome + ' por ' + bruto);
     }
     M.sumidos = resta; salvar();
@@ -1101,9 +1101,9 @@
     }
     if (mudou) { const ks = Object.keys(cs); while (ks.length > 300) delete cs[ks.shift()]; salvar(); }
   }
-  function origemExtra(pid, preco) {
+  function origemExtra(pid, preco, ficha) { /* 3/12 19h57, Larvitar Nv 51 da Vortek77: na venda o pokemon já saiu da conta e a mensagem ficava sem "Captura desta conta"; a ficha do anúncio traz quem capturou */
     try {
-      const c = (M.custos || {})[pid], p = S.pk && S.pk.get(Number(pid));
+      const c = (M.custos || {})[pid], p = (S.pk && S.pk.get(Number(pid))) || ficha;
       if (c) return ' Custo ' + (c.coins > 0 ? fmt(c.coins) + ' Coins (~' + fmt(c.v) + ' Gemas)' : fmt(c.v) + (c.moeda === 'orb' ? '' : ' Coins')) + (preco && c.moeda === 'orb' ? (liquidoPk(preco) >= c.v ? ', lucro ~' : ', prejuízo ~') + fmt(Math.abs(Math.round(liquidoPk(preco) - c.v))) : '') + '.'; /* o mesmo texto nas quatro contas */
       if (minhaCapturaExtra(p)) return ' Captura desta conta, sem custo.';
     } catch (e) { /* nada */ }

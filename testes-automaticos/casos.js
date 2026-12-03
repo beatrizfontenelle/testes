@@ -477,6 +477,12 @@ caso('3/12 13h51, pedido dela: "anunciar fragmento TIPO" propõe o preço um pou
   T.recebeuResumoItens({ medias: {}, resumo: { 70017: { minOrb: 10 } } }); igual(T.precoFragmento(70017, 'Shiny Egg Fragment').preco, 598, 'alguém anunciou a 10 por engano: vale a mediana, não 9');
   igual(T.precoFragmento(70011, 'Key Fragment'), null, 'sem venda nos dois dias não inventa preço');
 });
+caso('3/12 19h57, Vortek77 vendeu o Larvitar Nv 51 (captura dela) por 284 e a mensagem veio sem custo nem lucro: na venda o pokemon já saiu da conta, então a origem vem da ficha do anúncio', () => {
+  const { X, avisos } = extra(1526), agora = Date.now(); X.S.nick = 'Vortek77'; X.S.pk = new Map(); X.S.pkEm = agora;
+  X.M.sumidos = [{ pid: 232902037, nome: 'Larvitar Nv 51 (P4, Q 1,8, nota 3,624)', preco: 284, moeda: 'orb', caughtBy: 'vortek77', em: agora - 12 * 60e3, venceu: false }];
+  X.vendasDaConta([{ id: 2, pokemonId: 232902037, bruto: 284, moeda: 'orb', em: agora - 60e3 }]);
+  igual(avisos.filter((a) => /vendeu Larvitar Nv 51.*por 284 Gemas\. Captura desta conta, sem custo\./.test(a.texto || a)).length, 1, 'venda de captura diz que é captura, sem custo');
+});
 caso('3/12 12h13, pedido dela com o Druddigon (espécie nova, preço caindo, três compras a 500 só com contas dela no sorteio): cautela por espécie, a compra automática só sai até uma parte da revenda esperada, por alguns dias', () => {
   const { T } = timeDeTeste();
   T.comandoCautela('cautela druddigon 50 7');
