@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.72.0
+// @version      2.73.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1300,13 +1300,15 @@
       const un = precoUnico(f, lista); /* 2.15.0 */
       /* 3/12 09h44, ela: "é para ter sempre um número só". O Bastiodon shiny foi comprado com modelo 6.003 e IA 6.800, e o comando de preço respondeu 3.000 por outro caminho.
          No comando de preço, shiny responde pela mesma conta da trilha de compra de shiny: o modelo de shiny e, se a trilha já avaliou este pokemon nos últimos 7 dias, a estimativa da IA que ela guardou. Vale o menor dos dois, como na compra. */
-      if (f.shiny && !fim) {
+      if (f.shiny) {
         const ms = preverShiny(f);
         if (ms) {
           const rg = f.id ? simLista().filter((x) => x.pid === f.id).pop() : null, usaIa = !!rg && Date.now() - rg.t < 7 * 864e5 && rg.ia > 0, valor = usaIa ? Math.min(rg.ia, ms.valor) : ms.valor;
-          enviar([L[0]].concat(avisos, ['Vale ~' + fmt(valor) + ' Gemas' + (usaIa && rg.pes > 0 && rg.pes < valor ? ' (pessimista ~' + fmt(rg.pes) + ')' : '') + '. Mesma conta da compra de shiny: modelo ' + fmt(ms.valor) +
+          /* 3/12 09h47: "anunciar" sem preço de um shiny também sai por esta conta (começo no valor, piso no pessimista da IA). Sem avaliação guardada da trilha, o anúncio segue pelo caminho antigo, que pergunta. */
+          if (fim && usaIa) return acabar({ sugerido: valor, piso: rg.pes > 0 ? Math.min(rg.pes, valor) : valor, topo: valor, base: 'trilha de shiny (modelo ' + ms.valor + ', IA ' + rg.ia + ')' });
+          if (!fim) enviar([L[0]].concat(avisos, ['Vale ~' + fmt(valor) + ' Gemas' + (usaIa && rg.pes > 0 && rg.pes < valor ? ' (pessimista ~' + fmt(rg.pes) + ')' : '') + '. Mesma conta da compra de shiny: modelo ' + fmt(ms.valor) +
             (usaIa ? ', IA ' + fmt(rg.ia) + ' (confiança ' + rg.conf + ')' : '; a IA da compra ainda não avaliou este') + '; ' + ms.n + ' vendas da espécie.' + (f.id ? ' (#' + f.id + ')' : '')]).join('\n'));
-          return acabar(null);
+          if (!fim) return acabar(null);
         }
       }
       if (forte || media) {
