@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.68.0
+// @version      2.69.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -3178,10 +3178,20 @@
           if (casaPedido.n === 1) { if (d.porque === 'time') salvar('casaTimeEm', Date.now()); relatorio.push([Date.now(), nome, 'casa: pedi para entrar no posto do XP Share (' + (d.porque === 'time' ? 'titular do PvP que mais sobe a força do time' : 'fila de venda, meta Nv ' + d.fila[0].meta) + ')']); salvar('relatorio', relatorio); }
         }
       } else casaPedido = null;
-      d.prontos.forEach((p, i) => setTimeout(() => destinoComBotao(p, '🏠 ' + nomeCaptura(p) + ' (#' + p.id + ') chegou ao Nv ' + p.level + ' na casa. Vagas de anúncio livres: ' + vagas().livres + '.', 'casa', null), 4000 + i * 6000));
+      d.prontos.forEach((p, i) => setTimeout(() => casaPerguntar(p), 4000 + i * 6000));
     } catch (e) { console.warn('[monitor] casa', e); } });
   }
   setInterval(casaTick, CASA_MS);
+  /* 3/12 07h21, ela: a pergunta da casa saiu "gigantesca" e dizia 10 vagas livres (o bot tinha acabado de recarregar e ainda não conhecia os anúncios). Agora são duas linhas e as vagas vêm de uma leitura dos anúncios feita na hora. */
+  function casaPerguntar(p) {
+    const cab = '🏠 ' + p.nome + ' Nv ' + p.level + ' (P' + (p.potencia || 1) + ', nota ' + dec3(p.nota) + ') pronto na casa.';
+    if (p.shiny || ehLendario(p.nome)) return enviar(cab + ' Shiny e lendário eu não anuncio: fica na Coleção (#' + p.id + ').', true);
+    planoVenda(p, (pv) => {
+      if (!pv) return enviar(cab + ' Não consegui montar o preço agora: "anunciar #' + p.id + '".', true);
+      meusAgora((ls) => propor(cab + '\nAnuncio a ' + fmt(pv.comeco) + ' Gemas (você recebe ~' + fmt(liquido(pv.comeco)) + ')? Vagas livres: ' + Math.max(0, VAGAS_MERCADO - ls.length) + ' de ' + VAGAS_MERCADO + '.',
+        () => anunciarProposto(p.id, pv.comeco, pv.piso), { rotulos: ['✅ Anunciar', '❌ Guardar'], aoNegar: () => negarDepois(p.id) }));
+    });
+  }
   function casaTexto(c) {
     const posto = casaPosto(c), fila = casaFila(), nomeDe = (id) => { const p = c && c.todos && c.todos.get(id); return p ? p.nome + ' Nv ' + p.level + ' (#' + id + ')' : '#' + id; };
     return '🏠 Casa: ' + (est('casaOff', false) ? 'fila desligada ("casa ligar"). ' : '') + (posto ? 'no posto, ' + (posto.atual ? nomeDe(posto.atual) : 'ninguém') + '.' : 'não vi casa em uso.') +

@@ -410,6 +410,7 @@ caso('3/12 06h43 a 06h56, decisões dela sobre a casa: a fila do XP Share sobe a
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   for (const resto of ['filaSubida', 'proximaSubida', 'colocarNoTime']) igual(fonte.indexOf(resto), -1, 'resto da fila antiga (' + resto + ')');
   contem(fonte, "pedirAoJogo({ t: 'xpshare.escolher', casaId: d.posto.casaId, slot: d.posto.slot, pokemonId: d.alvo })", 'o pedido ao jogo é o que ela gravou no clique');
+  contem(fonte, "Vagas livres: ' + Math.max(0, VAGAS_MERCADO - ls.length) + ' de ' + VAGAS_MERCADO", '3/12 07h21, print dela: a pergunta da casa tem duas linhas e conta as vagas pelos anúncios lidos na hora (dizia 10 livres com 9 ocupadas)');
   contem(fonte, "Date.now() - casaPedido.em < 100e3) return;", '3/12 07h06: o bot disse que não conseguiu pôr o Pupitar no posto, mas tinha conseguido (três pedidos em segundos); agora espera 100 s entre pedidos antes de contar falha');
 });
 
