@@ -463,6 +463,20 @@ caso('3/12 13h33, pedido dela para o teste da casa (P5 Nv 100 para upar e revend
   T.olharVigiaManual(anuncio(42, 'Charizard', 100, 30, false, { ficha: { id: 900042, nome: 'Charizard', level: 100, shiny: false, quality: 1.2, potencia: 5, ivTotal: 95, nota: 4 } })); igual(T.lances.size, 0, 'P5 de IV 95: não compra');
   T.olharVigiaManual(anuncio(43, 'Charizard', 100, 30, false, { ficha: { id: 900043, nome: 'Charizard', level: 100, shiny: false, quality: 1.2, potencia: 5, ivTotal: 118, nota: 4 } })); igual(T.lances.size, 1, 'P5 de IV 118 a 30: lance');
 });
+caso('3/12 13h51, decisão dela: a vigia só sai da lista quando a compra acontece; lance que perde o sorteio deixa a vigia de pé, e ela dá um lance por vez', () => {
+  const { T, guardado } = principal(6000); T.comandoVigiar('vigiar charizard 100 p5 iv 110 ate 50');
+  const p5 = (n, iv) => anuncio(n, 'Charizard', 100, 30, false, { ficha: { id: 900000 + n, nome: 'Charizard', level: 100, shiny: false, quality: 1.2, potencia: 5, ivTotal: iv, nota: 4 } });
+  T.olharVigiaManual(p5(51, 118)); igual(T.lances.size, 1, 'primeiro que serve: lance'); igual(!!guardado.get('vigiaManual')['charizard|100'], true, 'a vigia continua na lista depois do lance');
+  T.olharVigiaManual(p5(52, 120)); igual(T.lances.size, 1, 'com um lance em andamento, não dá outro');
+  T.vigiaComprou([...T.lances.values()][0]); igual(guardado.get('vigiaManual')['charizard|100'], undefined, 'compra confirmada: sai da lista');
+});
+caso('3/12 13h51, pedido dela: "anunciar fragmento TIPO" propõe o preço um pouco abaixo do mais barato anunciado; anúncio muito abaixo da mediana do dia é erro de digitação e não puxa o preço', () => {
+  const { T } = principal(6000); for (const u of [599, 598, 598]) T.precoItemDia(Date.now(), 'Shiny Egg Fragment', u);
+  igual(T.precoFragmento(70017, 'Shiny Egg Fragment').preco, 598, 'sem anúncio lido: a mediana de hoje');
+  T.recebeuResumoItens({ medias: {}, resumo: { 70017: { minOrb: 620 } } }); igual(T.precoFragmento(70017, 'Shiny Egg Fragment').preco, 614, 'mais barato a 620: anuncia a 614 (1% abaixo)');
+  T.recebeuResumoItens({ medias: {}, resumo: { 70017: { minOrb: 10 } } }); igual(T.precoFragmento(70017, 'Shiny Egg Fragment').preco, 598, 'alguém anunciou a 10 por engano: vale a mediana, não 9');
+  igual(T.precoFragmento(70011, 'Key Fragment'), null, 'sem venda nos dois dias não inventa preço');
+});
 caso('3/12 12h13, pedido dela com o Druddigon (espécie nova, preço caindo, três compras a 500 só com contas dela no sorteio): cautela por espécie, a compra automática só sai até uma parte da revenda esperada, por alguns dias', () => {
   const { T } = timeDeTeste();
   T.comandoCautela('cautela druddigon 50 7');
