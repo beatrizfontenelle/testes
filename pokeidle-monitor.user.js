@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.66.0
+// @version      2.67.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -3132,6 +3132,11 @@
   const CASA_META = 50, CASA_MS = 2 * 60e3, CASA_REVER_TIME_MS = 24 * 3600e3;
   const casaFila = () => est('casaFila', []) || [];
   let casaPedido = null, casaTimer = 0;
+  /* 3/12 07h12, ela: um Pupitar seguia subindo no posto, já no Nv 57. O estado da conta que o bot relê chega atrasado (às 07h13 ainda dizia Nv 47).
+     O jogo avisa cada nível na hora ({"k":"levelup","quem":"pokemon","id":...,"level":...}): o bot guarda esse nível e confere a fila assim que alguém bate a meta. */
+  const casaNivel = new Map();
+  function casaSubiu(id, level) { casaNivel.set(id, level); const it = casaFila().find((x) => x.id === id); if (it && level >= it.meta) { clearTimeout(casaTimer); casaTimer = setTimeout(casaTick, 1500); } }
+  const casaNivelDe = (p) => Math.max(Number(p.level) || 0, casaNivel.get(p.id) || 0);
   function casaPosto(c) { const l = ((c && c.e && c.e.casa && c.e.casa.lista) || []).find((x) => x.emUso && !x.anunciada && Array.isArray(x.postos) && x.postos.length); return l ? { casaId: l.id, slot: 0, atual: l.postos[0] || null } : null; }
   function casaEntrar(p, meta) {
     const f = casaFila(), m = meta || CASA_META; if (!f.some((x) => x.id === p.id)) { f.push({ id: p.id, nome: p.nome, meta: m, desde: Date.now() }); salvar('casaFila', f); }
@@ -3148,7 +3153,7 @@
   function casaDecide(c) {
     const posto = casaPosto(c); if (!posto || !c.todos) return null;
     const time = new Set(est('timePvp', []) || []), prontos = [], antes = casaFila();
-    const fila = antes.filter((it) => { const p = c.todos.get(it.id); if (!p || time.has(it.id)) return false; if (p.level >= it.meta) { prontos.push(p); return false; } return true; });
+    const fila = antes.filter((it) => { const p = c.todos.get(it.id); if (!p || time.has(it.id)) return false; if (casaNivelDe(p) >= it.meta) { prontos.push(Object.assign({}, p, { level: casaNivelDe(p) })); return false; } return true; });
     if (fila.length !== antes.length) salvar('casaFila', fila);
     let alvo = fila.length ? fila[0].id : posto.atual, porque = 'fila';
     if (!fila.length && !(time.has(posto.atual) && Date.now() - est('casaTimeEm', 0) < CASA_REVER_TIME_MS)) { const t = casaTitular(c); if (t) { alvo = t.id; porque = 'time'; } }
@@ -4081,6 +4086,7 @@
     const o = JSON.parse(texto);
     for (const ev of o.ev || []) {
       if (ev.k === 'colecao' && ev.id) colecaoAoVivo.set(ev.id, !!ev.naColecao);
+      if (ev.k === 'levelup' && ev.quem === 'pokemon' && ev.id && ev.level > 0) casaSubiu(ev.id, Number(ev.level));
       if (ev.k === 'venda' && /depot/i.test(ev.nome || '')) {
         const dv = est('depotVendas', []); dv.push([Date.now(), ev.qtd || 0, ev.ganho || 0]); while (dv.length > 300) dv.shift(); salvar('depotVendas', dv);
         if (depotPedido && Date.now() - depotPedido.quando < 60e3 && depotPedido.manual) enviar('🗑️ Vendi ' + (ev.qtd !== undefined ? ev.qtd : '?') + ' pokemon do Depot ao NPC por ' + fmtCoins(ev.ganho || 0) + ' Coins.' + (depotPedido.travou ? ' Parei antes do ' + depotPedido.travou + ', que não é lixo.' : ''));
@@ -7248,7 +7254,7 @@
     if (texto.includes('"k":"marketVendido"')) { try { setTimeout(pedirVendas, 1500); } catch (e) {} } // 2.12.6 (V3): venda avisada na hora
     if (texto.startsWith('{"t":"comercio"')) { try { comercioEvento(texto); } catch (e) { console.warn('[monitor] comércio', e); } }
     if (texto.startsWith('{"t":"amigos"')) { try { amigoEvento(texto); } catch (e) { console.warn('[monitor] amigos', e); } }
-    if (texto.includes('"k":"venda"') || texto.includes('"k":"colecao"')) { try { depotEvento(texto); } catch (e) {} }
+    if (texto.includes('"k":"venda"') || texto.includes('"k":"colecao"') || texto.includes('"k":"levelup"')) { try { depotEvento(texto); } catch (e) {} }
     if (texto.startsWith('{"t":"pvp"') && texto.includes('"timeSalvo"')) { pvpSalvoEm = Date.now(); /* 2.12.5: troca à mão não trava mais o time */ setTimeout(() => { sincEm = 0; sincronizarTimes(); }, 20e3); } // 2.8.1: time do PvP mudou (pelo bot ou por você): a Raid acompanha
     if (texto.startsWith('{"t":"pvp"') && texto.includes('"casas')) { const cm = texto.match(/"casas(?:Salvas)?":(\{[^{}]*\})/); if (cm) { try { salvar('casasPvp', JSON.parse(cm[1])); } catch (e) {} } }
     try { lerPasseTexto(texto); } catch (e) {} // 2.11.28
@@ -8573,5 +8579,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

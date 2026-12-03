@@ -405,6 +405,8 @@ caso('3/12 06h43 a 06h56, decisões dela sobre a casa: a fila do XP Share sobe a
   T.salvar('casaFila', [{ id: fx.time[0].id, nome: fx.time[0].nome, meta: 9999 }]);
   d = T.casaDecide(conta(50, pup.id)); igual(d.prontos.length + T.casaFila().length, 0, 'titular do PvP posto na fila é descartado: nunca recebe pergunta de venda');
   igual(T.casaDecide({ e: { casa: { lista: [] } }, todos: new Map() }), null, 'sem casa em uso não faz nada');
+  T.salvar('casaFila', []); T.casaEntrar(pup); T.casaSubiu(pup.id, 52);
+  d = T.casaDecide(conta(47, pup.id)); igual(d.prontos.length === 1 && d.prontos[0].level === 52, true, '3/12 07h12: o estado da conta dizia Nv 47 com o Pupitar já no 57; o aviso de nível do jogo (levelup) vale mais que o estado atrasado');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   for (const resto of ['filaSubida', 'proximaSubida', 'colocarNoTime']) igual(fonte.indexOf(resto), -1, 'resto da fila antiga (' + resto + ')');
   contem(fonte, "pedirAoJogo({ t: 'xpshare.escolher', casaId: d.posto.casaId, slot: d.posto.slot, pokemonId: d.alvo })", 'o pedido ao jogo é o que ela gravou no clique');
