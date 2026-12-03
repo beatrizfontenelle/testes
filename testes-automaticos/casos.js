@@ -425,6 +425,12 @@ caso('3/12 08h48, medida da tela travada (seção "Onde o bot gasta tempo"): a c
   contem(fonte, "if (m && Date.now() - m.em < 10 * 60e3) return m.v;", 'o valor de saída não é refeito a cada chamada');
 });
 
+caso('3/12 09h39, print dela: o Bastiodon shiny comprado a 2.300 pela trilha de shiny caro (modelo 6.003, IA 6.800) recebeu "começar a 3.000" no comando de preço, por outro caminho. Decisão dela (09h44): um número só. No comando de preço, shiny responde pela conta da trilha de compra', () => {
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "if (f.shiny && !fim) {\n        const ms = preverShiny(f);", 'o comando de preço usa o modelo de shiny da compra');
+  contem(fonte, "valor = usaIa ? Math.min(rg.ia, ms.valor) : ms.valor", 'vale o menor entre a IA guardada pela trilha e o modelo, como na compra');
+});
+
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {
   const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure'), c = T.reforcoCfg(), f = ficha('Numel', 2279, 1, 1.3, 16, true), m = T.reforcoMede(o, f);
   igual(c.tolerancia, 0.05, 'tolerância'); igual(c.tetoTime, 3500, 'teto do time'); igual(c.tetoEsticado, 3700, 'teto esticado');

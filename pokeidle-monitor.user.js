@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.71.0
+// @version      2.72.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1298,6 +1298,17 @@
         return Math.round(sug);
       };
       const un = precoUnico(f, lista); /* 2.15.0 */
+      /* 3/12 09h44, ela: "é para ter sempre um número só". O Bastiodon shiny foi comprado com modelo 6.003 e IA 6.800, e o comando de preço respondeu 3.000 por outro caminho.
+         No comando de preço, shiny responde pela mesma conta da trilha de compra de shiny: o modelo de shiny e, se a trilha já avaliou este pokemon nos últimos 7 dias, a estimativa da IA que ela guardou. Vale o menor dos dois, como na compra. */
+      if (f.shiny && !fim) {
+        const ms = preverShiny(f);
+        if (ms) {
+          const rg = f.id ? simLista().filter((x) => x.pid === f.id).pop() : null, usaIa = !!rg && Date.now() - rg.t < 7 * 864e5 && rg.ia > 0, valor = usaIa ? Math.min(rg.ia, ms.valor) : ms.valor;
+          enviar([L[0]].concat(avisos, ['Vale ~' + fmt(valor) + ' Gemas' + (usaIa && rg.pes > 0 && rg.pes < valor ? ' (pessimista ~' + fmt(rg.pes) + ')' : '') + '. Mesma conta da compra de shiny: modelo ' + fmt(ms.valor) +
+            (usaIa ? ', IA ' + fmt(rg.ia) + ' (confiança ' + rg.conf + ')' : '; a IA da compra ainda não avaliou este') + '; ' + ms.n + ' vendas da espécie.' + (f.id ? ' (#' + f.id + ')' : '')]).join('\n'));
+          return acabar(null);
+        }
+      }
       if (forte || media) {
         const bc = forte || media, bp = basePreco(f, lista), b = bp && bp.mediana > 0 && bp.alto > 0 ? bp : bc, ing = mediaIngenua(f, lista), pl = montarPlano(f, Object.assign({}, b, { ingenua: ing }), f.id); // 2.11.28: a mesma base da compra e do anúncio
         const sug = pl ? comecoDe(pl, conc[0]) : regra(bc), pisoTxt = pl ? pl.piso : Math.round(bc.valor);
