@@ -382,6 +382,18 @@ caso('2/12 21h27, decisão dela: compra de revenda, de fora ou ovo (shiny ou com
   igual((fonte.match(/trocarPvp\(/g) || []).length, 2, 'o time só é trocado pela ordem de reforço (a chamada e a própria função)');
 });
 
+caso('3/12 06h18, a tela da principal travou com a ordem de reforço aberta: a medida relia do armazenamento os times do ranking e as partidas a cada anúncio lido. Agora relê no máximo uma vez por minuto, guarda a nota de time já medido e não mede anúncio acima do teto da ordem', () => {
+  const { T, ficha } = timeDeTeste(), rh = ficha('Rhyperior', 1609, 5, 1.585, 16);
+  const a = T.reforcoServe(rh); igual(!!a, true, 'mede na primeira vez');
+  T.salvar('v3Faixas', null);
+  const b = T.reforcoServe(rh); igual(!!b && b.ganho === a.ganho, true, 'dentro de um minuto não relê as listas grandes: mesma resposta com o armazenamento vazio');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "agora - rivaisCache.lido < 60e3", 'a releitura tem intervalo de um minuto');
+  contem(fonte, "(scout && scout.ordem === o.n) || emGemas(r) > o.ate) continue;", 'anúncio acima do teto da ordem não é medido');
+  const t0 = Date.now(); for (let i = 0; i < 200; i++) T.reforcoServe(ficha('Rhyperior', 1400 + i, 5, 1.585, 16));
+  igual(Date.now() - t0 < 4000, true, '200 medidas em menos de 4 segundos (' + (Date.now() - t0) + ' ms)');
+});
+
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {
   const { T, ficha } = timeDeTeste(), o = ordemT('atirador', 'chandelure'), c = T.reforcoCfg(), f = ficha('Numel', 2279, 1, 1.3, 16, true), m = T.reforcoMede(o, f);
   igual(c.tolerancia, 0.05, 'tolerância'); igual(c.tetoTime, 3500, 'teto do time'); igual(c.tetoEsticado, 3700, 'teto esticado');

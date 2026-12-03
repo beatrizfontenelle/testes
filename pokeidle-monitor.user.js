@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.61.0
+// @version      2.62.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1835,8 +1835,12 @@
   let rivaisCache = null;
   /* as duas referências, com peso igual: os times da faixa do ranking (para onde ela vai) e os adversários das últimas partidas dela (onde ela está) */
   function reforcoRivais() {
-    const g = est('v3Faixas', null), fx = reforcoCfg().faixa || [], pt = est('pvpTimes', []) || [], ult = pt.length ? pt[pt.length - 1][0] : 0;
-    if (rivaisCache && rivaisCache.em === (g && g.em) && rivaisCache.a === fx[0] && rivaisCache.b === fx[1] && rivaisCache.ult === ult && rivaisCache.esp === !!especiesBase) return rivaisCache;
+    /* 3/12 06h18, ela: a tela da principal ficou travada. Com a ordem aberta esta função roda a cada anúncio lido e relia do armazenamento os times do ranking e as partidas (duas listas grandes) todas as vezes.
+       Agora relê no máximo uma vez por minuto, guarda a nota de cada time já medido, e a ordem nem mede anúncio acima do teto dela. */
+    const fx = reforcoCfg().faixa || [], agora = Date.now();
+    if (rivaisCache && agora - rivaisCache.lido < 60e3 && rivaisCache.a === fx[0] && rivaisCache.b === fx[1] && rivaisCache.esp === !!especiesBase) return rivaisCache;
+    const g = est('v3Faixas', null), pt = est('pvpTimes', []) || [], ult = pt.length ? pt[pt.length - 1][0] : 0;
+    if (rivaisCache && rivaisCache.em === (g && g.em) && rivaisCache.a === fx[0] && rivaisCache.b === fx[1] && rivaisCache.ult === ult && rivaisCache.esp === !!especiesBase) { rivaisCache.lido = agora; return rivaisCache; }
     const eu = String(ler().nick || '').toLowerCase(), faixa = [], recentes = [];
     for (const j of (g && Array.isArray(g.jogadores) ? g.jogadores : [])) {
       if (!(j[0] >= fx[0] && j[0] <= fx[1]) || String(j[1]).toLowerCase() === eu || !Array.isArray(j[7]) || !j[7].length) continue;
@@ -1844,7 +1848,7 @@
       if (t.length) faixa.push(t);
     }
     for (const m of pt.slice(-RIVAIS_RECENTES)) { const t = (Array.isArray(m[8]) ? m[8] : []).map(lutaEstimada); if (t.length && t.every((q) => q && q.dano > 0 && q.resist > 0)) recentes.push(t); }
-    rivaisCache = { em: g && g.em, a: fx[0], b: fx[1], ult, esp: !!especiesBase, faixa, recentes };
+    rivaisCache = { em: g && g.em, a: fx[0], b: fx[1], ult, esp: !!especiesBase, faixa, recentes, lido: agora, notas: new Map() };
     return rivaisCache;
   }
   const tipoBate = (ta, tb) => (ta.length && tb.length ? Math.max(...ta.map((a) => multTipo(a, tb))) : 1);
@@ -1854,8 +1858,12 @@
     return tot;
   }
   function notaDoTime(X) {
-    const R = reforcoRivais(), media = (L) => L.reduce((s, Y) => s + Math.log(forcaContra(X, Y) / forcaContra(Y, X)), 0) / L.length, partes = [R.faixa, R.recentes].filter((L) => L.length).map(media);
-    return partes.length ? partes.reduce((a, b) => a + b, 0) / partes.length : null;
+    const R = reforcoRivais(), chave = X.map((q) => q.dano + '|' + q.resist + '|' + q.tipos.join('/')).join(';');
+    if (R.notas.has(chave)) return R.notas.get(chave);
+    const media = (L) => L.reduce((s, Y) => s + Math.log(forcaContra(X, Y) / forcaContra(Y, X)), 0) / L.length, partes = [R.faixa, R.recentes].filter((L) => L.length).map(media);
+    const nota = partes.length ? partes.reduce((a, b) => a + b, 0) / partes.length : null;
+    if (R.notas.size > 400) R.notas.clear();
+    R.notas.set(chave, nota); return nota;
   }
   /* o anúncio serve para a ordem? devolve { sai, ganho, rende, poder, poderSai, zmove, aviso } ou { nao: motivo }. ganho: quanto a força do time sobe; rende: o mesmo ganho levado a 1.000 Gemas (só com o preço).
      Espécie repetida é recusa (2/12 16h40, ela: não quer dois da mesma espécie); dupla de tipos igual à de um titular é aviso na mensagem. */
@@ -1989,7 +1997,7 @@
     { const eu = String(ler().nick || '').toLowerCase(); if (eu && String(r.vendedor || '').toLowerCase() === eu) return; }
     const f = Object.assign({}, r.ficha, { id: r.pokemonId || r.ficha.id });
     for (const o of c.ordens) {
-      if (o.lance || (scout && scout.ordem === o.n)) continue; /* durante a varredura da própria ordem quem decide é o fim da varredura, para comprar o melhor e não o primeiro */
+      if (o.lance || (scout && scout.ordem === o.n) || emGemas(r) > o.ate) continue; /* acima do teto da ordem nem mede; durante a varredura da própria ordem quem decide é o fim da varredura, para comprar o melhor e não o primeiro */
       if (reforcoAgir(c, o, r, f)) return;
     }
   }
