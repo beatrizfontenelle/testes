@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.62.0
+// @version      2.63.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -542,8 +542,14 @@
   }
 
   // ---------- estado guardado (não repete aviso depois de recarregar) ----------
-  const est = (k, padrao) => GM_getValue(k, padrao);
-  const salvar = (k, v) => GM_setValue(k, v);
+  /* 3/12 06h32, ela: a tela da principal continua pesada. Em vez de adivinhar, o bot mede onde gasta tempo (cada leitura e gravação do armazenamento, por chave, e cada mensagem tratada, por canal)
+     e mostra no relatório, na seção "Onde o bot gasta tempo". Só conta o que passa de 1 ms. */
+  const tempoGasto = {}, tempoDesde = Date.now(), agoraMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const marcarTempo = (k, t0) => { const d = agoraMs() - t0; if (d < 1) return; const c = tempoGasto[k] || (tempoGasto[k] = [0, 0, 0]); c[0]++; c[1] += d; if (d > c[2]) c[2] = d; };
+  const tempoTexto = () => { const min = Math.max(1, Math.round((Date.now() - tempoDesde) / 60e3)), L = Object.keys(tempoGasto).map((k) => [k].concat(tempoGasto[k])).sort((a, b) => b[2] - a[2]).slice(0, 30);
+    return ['Desde o refresh (' + min + ' min); o quê | vezes | total em segundos | a mais demorada em ms'].concat(L.map((x) => x[0] + ' | ' + x[1] + ' | ' + Math.round(x[2] / 100) / 10 + ' | ' + Math.round(x[3]))).join('\n'); };
+  const est = (k, padrao) => { const t0 = agoraMs(), v = GM_getValue(k, padrao); marcarTempo('ler ' + k, t0); return v; };
+  const salvar = (k, v) => { const t0 = agoraMs(); GM_setValue(k, v); marcarTempo('gravar ' + k, t0); };
 
   // histórico de estoque para estimar o gasto por hora
   const amostras = { ultra: [], ultimate: [] };
@@ -2608,6 +2614,7 @@
           '6. Item para revenda: item barato pelo lucro por unidade.',
           '7. Estoque de item para uso dela (só em Gemas): ' + textoEstoques() + '.',
           'Fora do bot: a extensão Rotom Sniper tem regras próprias, que este script não vê.'); } catch (e) { P.push('', '## Regras de compra ativas', 'não consegui montar: ' + String(e && e.message || e)); }
+      P.push('', '## Onde o bot gasta tempo (2.63.0)', tempoTexto());
       P.push('', '## Estoque, vagas e planos (2.8)');
       try { P.push('Estoque: ' + JSON.stringify(folgaEstoque()), 'Vagas: ' + JSON.stringify((() => { const v = vagas(); return { livres: v.livres, fraco: v.fraco ? { id: v.fraco.r.pokemonId, lucro: v.fraco.lucro } : null }; })()), 'Planos: ' + JSON.stringify(planos)); } catch (e) { P.push('(falhou: ' + e.message + ')'); }
       { const pb = est('preyBruto', null), pp = est('preyPedidos', {}); // 2.11.58
@@ -7391,6 +7398,8 @@
   }
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data || e.data.fonte !== 'pokeidle-ponte') return;
+    const t0 = agoraMs();
+    try {
     if (!e.data.canal) receber(e.data.dado);
     else if (e.data.canal === 'saida') receberSaida(e.data.dado);
     else if (e.data.canal === 'entrada' && typeof e.data.dado === 'string') entrada(e.data.dado);
@@ -7400,6 +7409,7 @@
     else if (e.data.canal === 'lance') {
       try { const x = JSON.parse(e.data.dado); if (!x.enviado) avisoLocal('ponte-fechada', 'A ponte não conseguiu mandar um pedido ao jogo (conexão fechada). Dê F5 no jogo.'); } catch (err) {}
     }
+    } finally { marcarTempo('mensagem do canal ' + (e.data.canal || 'jogo'), t0); }
   });
   document.addEventListener('pokeidle-ponte', (e) => receber(e.detail));
   document.addEventListener('pokeidle-ponte-saida', (e) => receberSaida(e.detail));
