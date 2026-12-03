@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.58.0
+// @version      2.59.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -312,7 +312,6 @@
   const ITEM_FATOR = 0.6;             // e só abaixo de 60% do preço médio
   // Quanto do saldo um item pode usar: o lucro dividido pelo preço (lucro igual ou maior que o preço libera o saldo todo).
   // Ex.: casa de ~1.385 a 400 (lucro ~777): pode usar tudo; item de 300 para lucrar 30: só 10% do saldo, então não compra.
-  const PVP_TROCA_GANHO = 0.01;       // 2.8.1: troca no time de PvP quando a força do time (já com a harmonia) sobe 1% ou mais
   const REVISAO_H = 6;                // 2.6: a cada 6 h revisa o PvP e o que devia estar anunciado
   const PROPOSTA_LUCRO_MIN = 10;      // só pergunta se vale anunciar quando o líquido (menos o que foi pago) passa de 10 Gemas
   const LANCE_ATRASO_MS = 300;        // lance 0,3 s depois de liberar (o sorteio aceita os 3 primeiros segundos)
@@ -1822,7 +1821,7 @@
   /* padrão da opção "rende" de cada ordem: quanto a força do time tem de subir a cada 1.000 Gemas. 1,1 fica um pouco abaixo do que rendeu o Golem que ela comprou em 2/12 (x1,145 a cada 1.000 Gemas); o Tyranitar Nv 2949 a 800 renderia 1,28 */
   const REFORCO_RENDE = 1.1;
   const REFORCO_VENDAS_MIN = 5; /* com menos vendas parecidas que isto, o limite de preço é o pessimista (decisão dela, 1/12 17h10) */
-  const reforcoCfg = () => Object.assign({ ordens: [], seq: 0, tolerancia: 0.05, tetoTime: 3500, tetoEsticado: 3700, reserva: 3300, faixa: [401, 600] }, est('ordensReforco', null) || {});
+  const reforcoCfg = () => Object.assign({ ordens: [], seq: 0, tolerancia: 0.05, tetoTime: 3500, tetoEsticado: 3700, reserva: 3300, guarda: 0.10, faixa: [401, 600] }, est('ordensReforco', null) || {});
   const reforcoSalvar = (c) => salvar('ordensReforco', c);
   const reforcoPct = (g) => Math.round((g - 1) * 100) + '%';
   const reforcoMil = (x) => (x >= 1e6 ? dec(Math.round(x / 1e4) / 100) + ' mi' : fmt(Math.round(x / 1000)) + ' mil');
@@ -1921,6 +1920,26 @@
       } catch (e) { console.warn('[monitor] reforço shiny', e); justo = 0; base = 'shiny sem avaliação'; }
     }
     return { justo, base, txt: justo > 0 ? 'vale ~' + fmt(Math.round(justo)) + ' (' + base + ')' : base };
+  }
+  /* 2/12 21h27, decisão dela: pokemon que chega de compra de revenda, de fora ou de ovo (shiny ou comum) e serviria ao time não é anunciado nem entra no time: fica guardado e ela decide.
+     Serve quando, no lugar de um titular do mesmo papel, a força do time sobe o mínimo de "ordens guardar" (padrão 10%, perto de 3,5 pontos de vitória pela regressão das partidas dela)
+     e o time, contando o que ele custou, cabe no teto esticado. A conta é a mesma da ordem de reforço (reforcoMede): tipo contra os rivais, lado do ataque, espécie repetida, dupla de tipos. */
+  function reforcoServe(p, custo) {
+    const papel = papelPvp(p), cf = reforcoCfg(), time = timeDoPvp(); let melhor = null;
+    if (!papel || time.length < 5 || time.some((t) => t.id === p.id)) return null;
+    for (const sai of time) {
+      if (papelPvp(sai) !== papel) continue;
+      const m = reforcoMede({ vaga: nomeVig(sai.nome), funcao: papel === 'corpo' ? 'tanque' : 'atirador' }, p, 0);
+      if (!m.nao && m.sai.id === sai.id && m.ganho >= 1 + cf.guarda && reforcoValorTime(sai, custo || 0) <= cf.tetoEsticado && (!melhor || m.ganho > melhor.ganho)) melhor = m;
+    }
+    return melhor;
+  }
+  function reforcoGuardar(p, m, custo) {
+    const g = est('guardadosPvp', {}) || {}, vs = p.shiny ? 0 : valorDeSaida(p); g[p.id] = { em: Date.now(), custo: custo || 0 }; salvar('guardadosPvp', g);
+    relatorio.push([Date.now(), p.nome + ' Nv ' + p.level, 'serve ao time de PvP no lugar do ' + m.sai.nome + ' (força do time ' + reforcoPct(m.ganho) + '): guardado, fora da venda, à espera da decisão dela']); salvar('relatorio', relatorio);
+    return '🥊 Serve ao seu time de PvP: no lugar do ' + m.sai.nome + ' Nv ' + m.sai.level + ' sobe a força do time em ' + reforcoPct(m.ganho) + ' (Poder de luta ' + reforcoMil(m.poder) + '; o ' + m.sai.nome + ' tem ' + reforcoMil(m.poderSai) + ')' +
+      (m.zmove ? ', tem Z-Move' : '') + (m.aviso ? ' (atenção: ' + m.aviso + ')' : '') + '. ' + (custo > 0 ? 'Custou ' + fmt(Math.round(custo)) + ' Gemas' : 'Não custou Gemas') + (vs > 0 ? '; na revenda você receberia ~' + fmt(vs) : '') +
+      '. Não anunciei e não mexi no time: fica guardado (#' + p.id + '). Para usar, ponha no time pelo jogo; para vender, "anunciar #' + p.id + '".';
   }
   const reforcoValorTime = (sai, preco) => timeDoPvp().filter((p) => p.id !== sai.id).reduce((t, p) => t + valorDeSaida(p), 0) + preco;
   /* cabe? devolve { ok } (compra), { push: motivo } (só perguntando a ela) ou { nao: motivo } */
@@ -2093,7 +2112,7 @@
      "ordem tanque garchomp 900", "ordem atirador chandelure 1300": cria e já varre o Mercado. "ordens": mostra tudo.
      "ordem N cancelar", "ordem N opcoes" (só a lista, sem comprar), "ordem N ate 1200", "ordem N rende 1,2" (quanto a força do time tem de subir a cada 1.000 Gemas),
      "ordem N especies jynx, glaceon" (ou "todas"), "ordem N fora blissey" (ou "nenhuma"), "ordem N modo push" ou "auto".
-     Opções gerais: "ordens faixa 401 600" (posições do ranking mensal usadas na comparação), "ordens tolerancia 5", "ordens teto 3500", "ordens esticado 3700", "ordens reserva 3300", "ordens parar" (para a varredura). */
+     Opções gerais: "ordens faixa 401 600" (posições do ranking mensal usadas na comparação), "ordens tolerancia 5", "ordens teto 3500", "ordens esticado 3700", "ordens reserva 3300", "ordens guardar 10" (quanto a força do time tem de subir para uma compra de revenda ficar guardada para o PvP), "ordens parar" (para a varredura). */
   function reforcoTexto(c) {
     const L = [c.ordens.length ? '🥊 Ordens de reforço abertas:' : '🥊 Nenhuma ordem de reforço aberta.'];
     for (const o of c.ordens) { const sai = reforcoSai(o);
@@ -2102,6 +2121,7 @@
     L.push('Preço: até ' + Math.round(c.tolerancia * 100) + '% acima do valor justo; com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas, o limite é o pessimista.');
     L.push('Comparo com os times do ranking mensal das posições ' + c.faixa[0] + ' a ' + c.faixa[1] + ' (' + reforcoRivais().faixa.length + ' times lidos) e com os adversários das suas últimas ' + reforcoRivais().recentes.length + ' partidas.');
     L.push('Time: vale até ' + fmt(c.tetoTime) + ' Gemas (entre isso e ' + fmt(c.tetoEsticado) + ' eu pergunto). Reserva da principal: ' + fmt(c.reserva) + '.');
+    L.push('Compra de revenda (shiny ou comum) que sobe a força do time ' + Math.round(c.guarda * 100) + '% ou mais e cabe no teto esticado: não anuncio, guardo e aviso. Nada entra no time sozinho fora de ordem.');
     L.push('Criar: "ordem tanque NOME 900" ou "ordem atirador NOME 1300" (NOME é quem sai do time).');
     return L.join('\n');
   }
@@ -2113,12 +2133,12 @@
       c.faixa = [Math.min(Number(m[1]), Number(m[2])), Math.max(Number(m[1]), Number(m[2]))]; reforcoSalvar(c); reforcoVistos.clear();
       enviar('🥊 Ok: comparo com os times das posições ' + c.faixa[0] + ' a ' + c.faixa[1] + ' do ranking mensal (' + reforcoRivais().faixa.length + ' times lidos).', true); return true;
     }
-    if ((m = b.match(/^\/?ordens (tolerancia|teto|esticado|reserva) (\d[\d.]*)$/))) {
+    if ((m = b.match(/^\/?ordens (tolerancia|teto|esticado|reserva|guardar) (\d[\d.]*)$/))) {
       const v = num(m[2]);
-      if (m[1] === 'tolerancia') c.tolerancia = Math.min(100, v) / 100; else if (m[1] === 'teto') c.tetoTime = v; else if (m[1] === 'esticado') c.tetoEsticado = v; else c.reserva = v;
+      if (m[1] === 'tolerancia') c.tolerancia = Math.min(100, v) / 100; else if (m[1] === 'teto') c.tetoTime = v; else if (m[1] === 'esticado') c.tetoEsticado = v; else if (m[1] === 'guardar') c.guarda = Math.max(1, Math.min(100, v)) / 100; else c.reserva = v;
       if (c.tetoEsticado < c.tetoTime) c.tetoEsticado = c.tetoTime;
       reforcoSalvar(c); reforcoVistos.clear();
-      enviar('🥊 Ok: preço até ' + Math.round(c.tolerancia * 100) + '% acima do justo; time até ' + fmt(c.tetoTime) + ' (esticado ' + fmt(c.tetoEsticado) + '); reserva ' + fmt(c.reserva) + '.', true); return true;
+      enviar('🥊 Ok: preço até ' + Math.round(c.tolerancia * 100) + '% acima do justo; time até ' + fmt(c.tetoTime) + ' (esticado ' + fmt(c.tetoEsticado) + '); reserva ' + fmt(c.reserva) + '; compra de revenda fica guardada para o PvP se subir a força do time ' + Math.round(c.guarda * 100) + '% ou mais.', true); return true;
     }
     if ((m = b.match(/^\/?ordem (tanque|atirador|atiradora|esponja) (?:o |a )?([a-z][a-z .'-]*?) (?:at[eé] )?(\d[\d.]*)$/))) {
       const funcao = m[1] === 'tanque' || m[1] === 'esponja' ? 'tanque' : 'atirador';
@@ -2606,7 +2626,7 @@
           '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior; classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.',
           '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + COINS_REVENDA_MIN + ' Gemas ou mais, ou sem avaliação nenhuma.',
           '4. Reforço do PvP automático (V3): ' + (v3Cfg().reforco ? (v3Cfg().auto ? 'ligado, compra sozinho' : 'ligado, só pergunta') : 'desligado') + '; até ' + pc(v3Cfg().porCompra) + ' do patrimônio por compra e nunca mais que ' + pc(TETO_UNICO) + ' das Gemas livres. Pede a compra por caminho próprio, fora da função central de lance.',
-          '5. Ordens de reforço do PvP: ' + (reforcoCfg().ordens.length ? reforcoCfg().ordens.map((o) => o.n + ') ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + ' Gemas, força do time x' + dec(o.rende || REFORCO_RENDE) + ' a cada 1.000 Gemas, modo ' + o.modo + (o.lance ? ', lance dado' : '')).join('; ') : 'nenhuma aberta') + '. Preço até ' + Math.round(reforcoCfg().tolerancia * 100) + '% acima do justo (pessimista com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas); time até ' + fmt(reforcoCfg().tetoTime) + ' Gemas (esticado ' + fmt(reforcoCfg().tetoEsticado) + ', perguntando); reserva da principal ' + fmt(reforcoCfg().reserva) + '.',
+          '5. Ordens de reforço do PvP: ' + (reforcoCfg().ordens.length ? reforcoCfg().ordens.map((o) => o.n + ') ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + ' Gemas, força do time x' + dec(o.rende || REFORCO_RENDE) + ' a cada 1.000 Gemas, modo ' + o.modo + (o.lance ? ', lance dado' : '')).join('; ') : 'nenhuma aberta') + '. Preço até ' + Math.round(reforcoCfg().tolerancia * 100) + '% acima do justo (pessimista com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas); time até ' + fmt(reforcoCfg().tetoTime) + ' Gemas (esticado ' + fmt(reforcoCfg().tetoEsticado) + ', perguntando); reserva da principal ' + fmt(reforcoCfg().reserva) + '. Compra de revenda, de fora ou ovo que sobe a força do time ' + Math.round(reforcoCfg().guarda * 100) + '% ou mais e cabe no teto esticado fica guardada, fora da venda, e eu aviso; nada entra no time sozinho fora de ordem.',
           '6. Vigia manual: o limite que ela digita em cada pedido.',
           '7. Item para revenda: item barato pelo lucro por unidade.',
           '8. Estoque de item para uso dela (só em Gemas): ' + textoEstoques() + '.',
@@ -3221,12 +3241,10 @@
   // (HP × defesas no nível da arena, dividido pelo dano que leva dos tipos que mais aparecem nas partidas dela); à distância que entra tem de bater pelo menos tanto.
   const FORMAS_PVP = [[3, 2], [2, 3]];
   const PVP_GANHO_MESMO_PAPEL = 0.15, PVP_GANHO_MUDA_FORMA = 0.15; // 2.11.47 (decisão dela): entre 3+2 e 2+3 tanto faz (era 25%) // compra de reforço (ela não soube dizer; o Claude propôs em 17/11)
-  const PVP_TROCA_MUDA_FORMA = 0.10; // troca sem compra (o que já é dela) que muda a forma pede 10%; mesmo papel segue com PVP_TROCA_GANHO
   const papelPvp = (p) => (especiesBase && p ? (alcanceDe(p, especiesBase) === 1 ? 'corpo' : 'longe') : null);
   function formaPvp(time) { let c = 0, l = 0; for (const p of time) { const x = papelPvp(p); if (x === 'corpo') c++; else if (x === 'longe') l++; else return null; } return [c, l]; }
   const formaOk = (f) => !!f && FORMAS_PVP.some(([a, b]) => f[0] === a && f[1] === b);
   const distForma = (f) => (f ? Math.min(...FORMAS_PVP.map(([a, b]) => Math.abs(f[0] - a) + Math.abs(f[1] - b))) : 99);
-  const formaTxt = (f) => (f ? f[0] + ' corpo a corpo + ' + f[1] + ' à distância' : '?');
   let perfilAdv = null, perfilAdvEm = 0;
   function perfilAdversarios() { // tipos dos adversários nas últimas 300 partidas gravadas; null com menos de 100 pokemon
     if (perfilAdv && Date.now() - perfilAdvEm < 30 * 60e3) return perfilAdv;
@@ -3321,7 +3339,6 @@
   const danoPvp = (p) => { const s = statsArena(p); return s ? (2 * s.n / 5 + 2) * Math.max(s.atk, s.spAtk) * tipoPvp(p).bate : 0; };
   const forcaPvpTipo = (p) => { const t = tipoPvp(p); return forcaPvp(p) * t.bate / t.apanha; };
   const ganhoMinCompra = (mt, cand) => { const pri = cand && prioridadeDe(cand); return mt && mt.troca === 'muda a forma' ? (pri ? PVP_GANHO_PRIORIDADE_FORMA : PVP_GANHO_MUDA_FORMA) : (pri ? PVP_GANHO_PRIORIDADE : PVP_GANHO_MESMO_PAPEL); }; // 2.11.11: tipo prioritário pede menos
-  const ganhoMinTroca = (mt) => (mt && mt.troca === 'muda a forma' ? PVP_TROCA_MUDA_FORMA : PVP_TROCA_GANHO);
   const forcaTime = (time) => time.reduce((t, p) => t + forcaPvpTipo(p), 0) * harmonia(time).fator;
   // A melhor entrada do candidato no time: no lugar de quem a força do time (com a harmonia) mais sobe. Devolve { sai (null = vaga livre), ganho, antes, depois }
   function melhorTroca(c, cand, soSai) { /* 2.16.1: soSai (opcional) limita quem pode sair do time; usado pelo reforço V3 quando ela fixa a vaga com "reforco sai NOME" */
@@ -3437,19 +3454,16 @@
       if (!p) { if ((tentativa || 0) < 8) setTimeout(() => destino(id, origem, info, (tentativa || 0) + 1, rel), rel && rel.junto && !rel.feito && (tentativa || 0) < 5 ? 6e3 : 2 * 60e3); return; } /* 2.12.60: compra recém-feita tenta de novo em 6 s; 2.12.71: cinco vezes */
       if (origem === 'compra' && reforcoChegou(p, c, rel)) return; /* 2.52.0: comprado por uma ordem de reforço: entra no time na vaga e a ordem se encerra */
       if (p.shiny || ehLendario(p.nome)) {
+        const sv = daFicha ? null : reforcoServe(p, custoEmGemas(p.id)), svTxt = sv ? '\n' + reforcoGuardar(p, sv, custoEmGemas(p.id)) : '';
         /* 1/12 15h15, pedido dela (Charmander shiny de 1.115): shiny comprado chega numa mensagem só, com o que vale e a oferta de anúncio, igual às extras. O valor é a avaliação que justificou a compra. */
         const av = p.shiny && origem === 'compra' ? simLista().filter((x) => x.pid === p.id && x.ia > 0 && Date.now() - x.t < 6 * 3600e3).pop() : null;
-        if (av) return relatarMsg(rel, 'Vale ~' + fmt(av.ia) + (av.pes > 0 && av.pes < av.ia ? ' (pessimista ~' + fmt(av.pes) + ')' : '') + '. Posso anunciar a ' + fmt(av.ia) + '? Você recebe ~' + fmt(Math.round(liquido(av.ia))) + '. Para outro preço: "anunciar #' + p.id + ' PREÇO".',
+        if (av) return relatarMsg(rel, 'Vale ~' + fmt(av.ia) + (av.pes > 0 && av.pes < av.ia ? ' (pessimista ~' + fmt(av.pes) + ')' : '') + '. Posso anunciar a ' + fmt(av.ia) + '? Você recebe ~' + fmt(Math.round(liquido(av.ia))) + '. Para outro preço: "anunciar #' + p.id + ' PREÇO".' + svTxt,
           () => tgComando('anunciar #' + p.id + ' ' + av.ia, {}));
-        return relatarMsg(rel, ((rel && rel.aval) || '') + 'Fica na Coleção: shiny e lendário eu não anuncio sozinho.');
+        return relatarMsg(rel, ((rel && rel.aval) || '') + 'Fica na Coleção: shiny e lendário eu não anuncio sozinho.' + svTxt);
       }
-      const time = est('timePvp', []) || [];
-      if (!time.includes(p.id)) {
-        const cabe = time.length < 5, mt = p.poder ? melhorTroca(c, p) : null; // 2.11.10: pelo papel, sem limite de nível
-        if (daFicha && mt && (cabe ? mt.troca === 'vaga livre' : (mt.sai && mt.ganho >= Math.min(ganhoMinTroca(mt), ganhoMinCompra(mt, p))))) { rel.fichaCompra = null; setTimeout(() => destino(id, origem, info, (tentativa || 0) + 1, rel), 30e3); return; } // candidato ao time: espera o pokemon aparecer na conta
-        if (!timeTravado() && mt && (cabe ? mt.troca === 'vaga livre' : (mt.sai && mt.ganho >= ganhoMinTroca(mt)))) return trocarPvp(p, cabe ? null : mt.sai, c, origem, info, rel);
-        if (timeTravado() && mt && mt.sai && !(est('pvpNaoTrocar', []) || []).includes(p.id) && (origem === 'compra' && compradoParaPvp(p.id) ? mt.ganho >= ganhoMinTroca(mt) : mt.ganho >= ganhoMinCompra(mt, p))) return perguntarTrocaTravada(p, mt, origem, info, rel);
-      }
+      const serve = reforcoServe(p, custoEmGemas(p.id));
+      if (serve && daFicha) { rel.fichaCompra = null; setTimeout(() => destino(id, origem, info, (tentativa || 0) + 1, rel), 30e3); return; }
+      if (serve) return relatarMsg(rel, reforcoGuardar(p, serve, custoEmGemas(p.id)));
       autoAnunciar(p, origem, info, rel);
     });
   }
@@ -3589,7 +3603,6 @@
   setInterval(sincronizarTimes, 30 * 60e3);
   // 2.11.2: trava do time de PvP (ela testa composições à mão; o bot não desfaz)
   const timeTravado = () => !!est('timeTravado', 0);
-  let pvpPediEm = 0;
   function travarTime(liga, como) {
     if (liga) { if (timeTravado()) return enviar('🔒 O time do PvP já está travado. Para eu voltar a montar: "soltar time".', true); salvar('timeTravado', Date.now()); relatorio.push([Date.now(), 'times', 'time do PvP travado (' + como + ')']); salvar('relatorio', relatorio);
       return enviar('🔒 ' + (como === 'troca à mão' ? 'Você mudou o time do PvP no jogo: ' : '') + 'não mexo mais no time do PvP. Compras e revisão seguem iguais, só sem trocar ninguém no time. Para eu voltar a montar: "soltar time".', como === 'troca à mão'); }
@@ -3611,28 +3624,15 @@
       trocarPvpCom(p, sai, c, origem, info, rel, ids, casas, !!m);
     });
   }
-  // 2.11.10: com o time travado por ela, o bot não troca sozinho: pergunta (vale 24 h). Sim = troca só essa vez (a trava continua); Não = fica na Coleção.
   const compradoParaPvp = (id) => { const cl = est('comprasLog', []) || []; return cl.some((x) => x.pid === id && x.pvp); };
-  function perguntarTrocaTravada(p, mt, origem, info, rel) {
-    const nome = p.nome + ' Nv ' + p.level, sai = mt.sai;
-    relatorio.push([Date.now(), nome, 'time travado: perguntei se troca pelo ' + sai.nome + ' Nv ' + sai.level + ' (+' + dec(Math.round(mt.ganho * 1000) / 10) + '%, ' + mt.troca + ')']); salvar('relatorio', relatorio);
-    propor('⚔️ O ' + nome + ' (#' + p.id + ') sobe a força do time de PvP em ' + dec(Math.round(mt.ganho * 1000) / 10) + '% no lugar do ' + sai.nome + ' Nv ' + sai.level + ' (' + mt.troca + '; o time fica ' + formaTxt(mt.forma) + ').' +
-      ' O time está travado por você: troco só se você disser sim (a trava continua; as casas saem pelo auto-place do jogo). Ele fica na Coleção, fora da venda, até você responder.',
-      () => lerConta((c2) => {
-        const p2 = c2 && c2.todos.get(p.id), s2 = c2 && c2.todos.get(sai.id), t2 = est('timePvp', []) || [];
-        if (!p2 || !s2 || !t2.includes(s2.id) || t2.includes(p2.id)) return enviar('O time ou a conta mudou desde a pergunta. Não troquei nada.');
-        trocarPvp(p2, s2, c2, origem, info, rel, true);
-      }),
-      { validade: 24 * 3600e3, rotulos: ['✅ Trocar', '❌ Não'], aoNegar: () => { const nt = est('pvpNaoTrocar', []) || []; if (!nt.includes(p.id)) nt.push(p.id); salvar('pvpNaoTrocar', nt); enviar('Ok: o ' + nome + ' fica na Coleção e eu não pergunto de novo. Para vender: "anunciar #' + p.id + '".', true); } });
-  }
   function trocarPvpCom(p, sai, c, origem, info, rel, ids, casas, autoPosto) {
-    const pedidoEm = Date.now(); pvpPediEm = pedidoEm;
+    const pedidoEm = Date.now();
     pedirAoJogo({ t: 'pvp.time.salvar', pokemonIds: ids, casas });
     setTimeout(() => {
       const ok = pvpSalvoEm >= pedidoEm;
       if (ok && origem === 'compra') { const cp = est('comprasPvp', {}); cp[p.id] = Date.now(); salvar('comprasPvp', cp);
         const cl = est('comprasLog', []); const x = cl.slice().reverse().find((y) => String(y.nome || '').startsWith(p.nome + ' ') && Date.now() - y.em < 3 * 3600e3); if (x) { x.pvp = true; x.foiParaPvp = true; salvar('comprasLog', cl); } }
-      if (ok) { salvar('timePvp', ids); salvar('casasPvp', casas); salvar('ultimaTrocaPvp', { entra: p.id, sai: sai ? sai.id : null, em: Date.now() }); }
+      if (ok) { salvar('timePvp', ids); salvar('casasPvp', casas); }
       relatorio.push([Date.now(), nomeCaptura(p), (ok ? 'entrou' : 'não confirmei a entrada') + ' no time de PvP' + (sai ? ' no lugar do ' + sai.nome + ' Nv ' + sai.level : '') + ' (' + origem + (autoPosto ? '; posições pelo auto-place' : '') + ')']); salvar('relatorio', relatorio);
       const t = '⚔️ ' + (rel ? 'PvP: entrou' : nomeCaptura(p) + ' (#' + p.id + ') entrou no PvP') + (sai ? ' no lugar do ' + sai.nome + ' Nv ' + sai.level : '') +
         ' (força ' + fmt(Math.round(forcaPvp(p))) + (sai ? ' contra ' + fmt(Math.round(forcaPvp(sai))) : '') + ').' + (ok ? '' : ' O jogo não confirmou: confira na tela de PvP.'); // 2.7.7: curto
@@ -3938,46 +3938,11 @@
           const fila = new Set((est('filaSubida', []) || []).map((x) => x.id)); if (subida) fila.add(subida.alvoId);
           const ativo = (estadoConta.ativo && estadoConta.ativo.id) || c.e.activeId;
           const travados = new Set((c.e.automation && c.e.automation.pokemonTravado) || []);
-          // 1) PvP: o mais forte de fora entra no lugar do mais fraco do time, se for 10%+ mais forte (uma troca por revisão)
-          const time = est('timePvp', []) || [];
-          let saiu = null, entrou = null;
-          if (time.length) {
-            const naoTrocar = new Set(est('pvpNaoTrocar', []));
-            const cands = todos.filter((p) => !time.includes(p.id) && !fila.has(p.id) && !naoTrocar.has(p.id) && p.poder).map((p) => ({ p, mt: melhorTroca(c, p) })).sort((a, z) => z.mt.ganho - a.mt.ganho);
-            const melhor = cands[0] && cands[0].p, mtR = cands[0] && cands[0].mt; // 2.8.1: o de fora que mais sobe a força do time, já com a harmonia
-            // 2.9.7: os que o bot anunciou também concorrem (o Electivire Nv 820 ficou na vitrine em 16/11 já podendo lutar). Anúncio feito à mão não é mexido.
-            const oaR = est('origemAuto', {});
-            const vitrine = meus.filter((r) => r.ficha && r.ficha.poder && !r.ficha.shiny && oaR[r.pokemonId] && !time.includes(r.pokemonId) && !naoTrocar.has(r.pokemonId))
-              .map((r) => ({ r, p: Object.assign({}, r.ficha, { id: r.pokemonId }) }));
-            const lutam = vitrine.map((x) => Object.assign(x, { mt: melhorTroca(c, x.p) })).sort((a, z) => z.mt.ganho - a.mt.ganho);
-            const daVitrine = time.length >= 5 && lutam[0] && lutam[0].mt.sai && lutam[0].mt.ganho >= ganhoMinTroca(lutam[0].mt) && (!mtR || lutam[0].mt.ganho > mtR.ganho) ? lutam[0] : null;
-            const tirarDaVitrine = (x, depois) => {
-              const oa2 = est('origemAuto', {}); delete oa2[x.r.pokemonId]; salvar('origemAuto', oa2);
-              delete planos[x.r.pokemonId]; salvarPlanos();
-              acaoMercado = { quando: Date.now(), texto: 'cancelar o ' + x.p.nome };
-              pedirAoJogo({ t: 'market.cancelar', id: x.r.id });
-              const olhar = (n) => setTimeout(() => lerConta((c2) => { // a conta inteira só chega de tempos em tempos: tenta por até 8 minutos antes de avisar
-                const p2 = c2 && c2.todos.get(x.r.pokemonId);
-                if (p2) return depois(c2, p2);
-                if (n < 4) return olhar(n + 1);
-                relatorio.push([Date.now(), x.p.nome + ' Nv ' + x.p.level, 'tirei da vitrine para o PvP, mas ele não apareceu na conta: confira']); salvar('relatorio', relatorio);
-                enviar('⚠️ Tirei o ' + x.p.nome + ' Nv ' + x.p.level + ' da vitrine para o PvP, mas não o achei na conta. Confira no jogo.');
-              }), n ? 2 * 60e3 : 9000);
-              olhar(0);
-            };
-            if (daVitrine && !timeTravado()) {
-              entrou = daVitrine.p; saiu = daVitrine.mt.sai;
-              relatorio.push([Date.now(), daVitrine.p.nome + ' Nv ' + daVitrine.p.level, 'estava anunciado a ' + daVitrine.r.preco + ' e sobe a força do time em ' + dec(Math.round(daVitrine.mt.ganho * 1000) / 10) + '%: tiro da vitrine e ponho no PvP']); salvar('relatorio', relatorio);
-              tirarDaVitrine(daVitrine, (c2, p2) => { const mt2 = melhorTroca(c2, p2); if (mt2.sai && mt2.ganho >= ganhoMinTroca(mt2)) trocarPvp(p2, mt2.sai, c2, 'revisão: saiu da vitrine', null, null); });
-            } else if (!timeTravado() && melhor && (time.length < 5 ? mtR.troca === 'vaga livre' : (mtR.sai && mtR.ganho >= ganhoMinTroca(mtR)))) {
-              entrou = melhor; saiu = time.length < 5 ? null : mtR.sai;
-              trocarPvp(melhor, saiu, c, 'revisão', null, null);
-            }
-          }
           // 2) o que devia estar anunciado e não está
+          const guardados = est('guardadosPvp', {}) || {}; { let mud = false; for (const id of Object.keys(guardados)) if (anunciados.has(Number(id)) || vendidos.has(Number(id))) { delete guardados[id]; mud = true; } if (mud) salvar('guardadosPvp', guardados); }
           const timeAgora = new Set(est('timePvp', []) || []), oa = est('origemAuto', {}), np = est('naoPerguntar', {}), pg = est('perguntado', {});
           { let mudou = false; for (const id of timeAgora) if (oa[id]) { delete oa[id]; mudou = true; } if (mudou) salvar('origemAuto', oa); } // 2.11.12: quem está no time não é mais "anunciado sozinho" (Garchomp 829 ficou com a marca e seria reanunciado sem perguntar ao sair do time)
-          const cands = todos.filter((p) => podeAnunciar(p) && !timeAgora.has(p.id) && !(saiu && p.id === saiu.id) && !(entrou && p.id === entrou.id) && !p.shiny && !ehLendario(p.nome) &&
+          const cands = todos.filter((p) => podeAnunciar(p) && !timeAgora.has(p.id) && !guardados[p.id] && !p.shiny && !ehLendario(p.nome) &&
             !p.starter && p.id !== ativo && !fila.has(p.id) && !filaAnuncio().some((x) => x.id === p.id) && !v3NaReserva(p.id) && !fichaDaConta(p).extra).sort((a, z) => z.level - a.level).slice(0, 12);
           const relistar = [], perguntar = [];
           for (const p of cands) {
@@ -4014,9 +3979,9 @@
               pg[p.id] = Date.now();
             }
             salvar('perguntado', pg);
-            relatorio.push([Date.now(), 'revisão', (entrou ? 'PvP: ' + entrou.nome + ' entra' + (saiu ? ' no lugar do ' + saiu.nome : '') + '; ' : 'PvP sem troca; ') + relistar.length + ' anunciado(s) de novo; ' +
+            relatorio.push([Date.now(), 'revisão', relistar.length + ' anunciado(s) de novo; ' +
               achados.length + ' com lucro de ' + PROPOSTA_LUCRO_MIN + '+ (perguntei ' + Math.min(3, achados.length) + ')']); salvar('relatorio', relatorio);
-            fim(achados.length || entrou || relistar.length ? null : '🔎 Revisão feita: PvP em ordem e nada parado que valha anunciar.');
+            fim(achados.length || relistar.length ? null : '🔎 Revisão feita: nada parado que valha anunciar.');
           };
           proximo();
         } catch (e) { console.warn('[monitor] revisão', e); fim('A revisão falhou: ' + e.message); }
@@ -4601,7 +4566,7 @@
     relatorio.push([agora, nomeCaptura(p), 'chegou de compra que não foi do bot' + pago]); salvar('relatorio', relatorio);
     destinoComBotao(p, '🛒 Chegou um ' + nomeCaptura(p) + ' (#' + p.id + ') comprado no Mercado' + pago + ' (não foi lance meu: Sniper ou você).', 'compra de fora', null);
   }
-  // Destino com botão (ovo e compra de fora): PvP sozinho se for 10%+ mais forte que o mais fraco do time; vender pergunta com botão;
+  // Destino com botão (ovo e compra de fora): o que serve ao time de PvP fica guardado e ela decide; vender pergunta com botão;
   // subir até o 50 entra direto na fila (só tipo Terra tem rota segura); o resto fica na Coleção, com o motivo.
   function destinoComBotao(p, cab, origem, aoFim) {
     const fim = (d) => { if (aoFim) try { aoFim(d); } catch (e) {} };
@@ -4609,11 +4574,8 @@
       try {
         const f0 = fichaDaConta(p);
         if (f0.shiny || ehLendario(f0.nome)) { enviar(cab + '\n✨ Fica na Coleção: shiny e lendário eu nunca anuncio. Para ver quanto vale: "preço #' + p.id + '".'); return fim('shiny, fica na Coleção'); }
-        const time = est('timePvp', []) || [];
-        if (c && !time.includes(p.id) && !(est('pvpNaoTrocar', []) || []).includes(p.id)) {
-          const cabe = time.length < 5, mtc = p.poder ? melhorTroca(c, p) : null; // 2.11.10: pelo papel, sem limite de nível
-          if (!timeTravado() && mtc && (cabe ? mtc.troca === 'vaga livre' : (mtc.sai && mtc.ganho >= ganhoMinTroca(mtc)))) { fim('time de PvP'); return trocarPvp(p, cabe ? null : mtc.sai, c, origem, null, { cab }); }
-        }
+        const serve = c ? reforcoServe(f0, custoEmGemas(p.id)) : null;
+        if (serve) { enviar(cab + '\n' + reforcoGuardar(f0, serve, custoEmGemas(p.id))); return fim('serve ao time de PvP: guardado, à espera dela'); }
         if (!(f0.potencia >= 5) && f0.nota < 3.5) {
           propor(cab + '\nNota ' + dec3(f0.nota) + ': abaixo de 3,5 o Mercado não aceita. Destino: Depot e venda ao NPC. Posso mandar?', () => limparColecao([p.id]), { rotulos: ['🗑️ Depot e vender', '❌ Guardar'] });
           return fim('sem valor no Mercado (nota abaixo de 3,5); perguntei se vai ao NPC');
@@ -8147,13 +8109,7 @@
     if (!texto.startsWith('{"t":"pvp","rank"')) return;
     const tm = texto.match(/"time":\[([\d,]+)\]/);
     if (tm) {
-      const novo = tm[1].split(',').map(Number), ut = est('ultimaTrocaPvp', null);
-      // 2.6: ela desfez a última troca automática (o que saiu voltou e o que entrou saiu): não refaço essa troca
-      if (ut && ut.sai && novo.includes(ut.sai) && !novo.includes(ut.entra)) { const nt = est('pvpNaoTrocar', []); if (!nt.includes(ut.entra)) nt.push(ut.entra); salvar('pvpNaoTrocar', nt); salvar('ultimaTrocaPvp', null); }
-      { // 2.12.5: quem ela tirou do time à mão, o bot não põe de volta sozinho
-        const velho = est('timePvp', []) || [];
-        if (Date.now() - pvpPediEm > 30e3 && velho.length && novo.join() !== velho.join()) { const nt = est('pvpNaoTrocar', []) || []; let mud = false; for (const id of velho) if (!novo.includes(id) && !nt.includes(id)) { nt.push(id); mud = true; } for (const id of novo) { const k = nt.indexOf(id); if (k >= 0) { nt.splice(k, 1); mud = true; } } if (mud) salvar('pvpNaoTrocar', nt); }
-      }
+      const novo = tm[1].split(',').map(Number);
       salvar('timePvp', novo);
     }
     const n = (k) => { const m = texto.match(new RegExp('"' + k + '":(-?\\d+)')); return m ? Number(m[1]) : null; };
@@ -8857,5 +8813,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
