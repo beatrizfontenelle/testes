@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.75.0
+// @version      2.76.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1760,13 +1760,13 @@
     const y = Number(m[1]), mo = Number(m[2]), ult = new Date(Date.UTC(y, mo, 0)), dia = ult.getUTCDate() - ((ult.getUTCDay() + 1) % 7);
     return Date.UTC(y, mo - 1, dia, 26, 59, 59, 999); // 23:59:59 em Brasília (UTC-3)
   }
-  /* 3/12 08h48, medida dela na 2.65.0: o painel de metas travava a tela 5 s a cada 5 min, quase tudo aqui (a base de preço dos cinco titulares, refeita toda vez). O valor fica guardado por 10 minutos por pokemon e nível. */
+  /* 3/12 08h48, medida dela na 2.65.0: o painel de metas travava a tela 5 s a cada 5 min, quase tudo aqui (a base de preço dos cinco titulares, refeita toda vez). O valor fica guardado por pokemon. 3/12 12h02: com 10 minutos o painel ainda travava 5 s uma vez sim, outra não; passa a valer 1 hora, ou até o pokemon subir 20 níveis. */
   const valorSaidaMemo = new Map();
   function valorDeSaida(p) {
     try {
-      if (!p) return 0; const k = p.id + '|' + p.level, m = p.id ? valorSaidaMemo.get(k) : null; if (m && Date.now() - m.em < 10 * 60e3) return m.v;
+      if (!p) return 0; const k = p.id, m = p.id ? valorSaidaMemo.get(k) : null; if (m && Date.now() - m.em < 60 * 60e3 && Math.abs((p.level || 0) - m.nv) < 20) return m.v;
       const b = basePrecoModelo(fichaDaConta(p)), v = b ? Math.round(liquido(b.esperado > 0 ? b.esperado : 0.85 * b.mediana)) : 0;
-      if (p.id) { if (valorSaidaMemo.size > 500) valorSaidaMemo.clear(); valorSaidaMemo.set(k, { v, em: Date.now() }); }
+      if (p.id) { if (valorSaidaMemo.size > 500) valorSaidaMemo.clear(); valorSaidaMemo.set(k, { v, nv: p.level || 0, em: Date.now() }); }
       return v;
     } catch (e) { return 0; }
   }

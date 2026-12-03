@@ -422,7 +422,7 @@ caso('3/12 07h08, print dela: "anunciar #252189517" de um Pupitar que o bot tinh
 caso('3/12 08h48, medida da tela travada (seção "Onde o bot gasta tempo"): a correção do modelo travava 12,6 s de uma vez e o painel de metas 5 s a cada 5 min. A correção anda em pedaços e o valor de saída de um pokemon fica guardado por 10 minutos', () => {
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   contem(fonte, "if (i + 150 < fila.length) setTimeout(() => pedaco(i + 150), 400); else fecha();", 'a correção do modelo solta a tela a cada 150 vendas');
-  contem(fonte, "if (m && Date.now() - m.em < 10 * 60e3) return m.v;", 'o valor de saída não é refeito a cada chamada');
+  contem(fonte, "if (m && Date.now() - m.em < 60 * 60e3 && Math.abs((p.level || 0) - m.nv) < 20) return m.v;", 'o valor de saída não é refeito a cada chamada');
 });
 
 caso('3/12 09h39, print dela: o Bastiodon shiny comprado a 2.300 pela trilha de shiny caro (modelo 6.003, IA 6.800) recebeu "começar a 3.000" no comando de preço, por outro caminho. Decisão dela (09h44): um número só. No comando de preço, shiny responde pela conta da trilha de compra', () => {
