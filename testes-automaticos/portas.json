@@ -21,7 +21,7 @@
       "market.comprarLote": 1,
       "shop.buy": 1
     },
-    "ondeFicamOsPedidos": "market.comprar: verificarLances (função central), pedirCompraAnuncio (comando dela e reforço da V3) e o teste manual de compra em Coins. market.comprarLote: compra de item em lote, sempre com pergunta. shop.buy: reposição de Ultra Ball e poção no NPC."
+    "ondeFicamOsPedidos": "market.comprar: verificarLances (função central), pedirCompraAnuncio (só o comando dela de comprar anúncio) e o teste manual de compra em Coins. market.comprarLote: compra de item em lote, sempre com pergunta. shop.buy: reposição de Ultra Ball e poção no NPC."
   },
   "extra": {
     "pedidosDeCompraAoJogo": {

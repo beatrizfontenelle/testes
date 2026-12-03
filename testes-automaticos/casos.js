@@ -369,17 +369,17 @@ caso('2/12 19h08, a conta da ordem é a do Claude: o Tyranitar Nv 2949 P1 Q 1,8 
   T.comandoOrdem('ordens faixa 300 700'); igual(T.reforcoCfg().faixa.join('-'), '300-700', 'faixa do ranking por comando');
 });
 
-caso('2/12 21h27, decisão dela: compra de revenda, de fora ou ovo (shiny ou comum) que sobe a força do time 10% ou mais e cabe no teto esticado fica guardada, fora da venda, com um aviso, e ela decide; nada entra no time sozinho fora de ordem. A troca solta antiga (na chegada, na revisão tirando da vitrine, e a pergunta do time travado) saiu do código. Muda as regras de 16/11 (2.8.1, troca com 1%) e de 2.11.10', () => {
+caso('2/12 21h27, decisão dela: compra de revenda, de fora ou ovo (shiny ou comum) que sobe a força do time 10% ou mais fica guardada (sem teto de custo, 2/12 21h47), fora da venda, com um aviso, e ela decide; nada entra no time sozinho fora de ordem. A troca solta antiga (na chegada, na revisão tirando da vitrine, e a pergunta do time travado) saiu do código. Muda as regras de 16/11 (2.8.1, troca com 1%) e de 2.11.10', () => {
   const { T, ficha } = timeDeTeste(), rh = ficha('Rhyperior', 1609, 5, 1.585, 16);
-  const s = T.reforcoServe(rh, 300); igual(!!s && s.ganho >= 1.1, true, 'Rhyperior de 300 Gemas serve ao time');
-  igual(T.reforcoServe(rh, 4000), null, 'custando 4.000 o time passa do teto esticado: segue para a revenda (caso do Lucario de 3.600)');
-  igual(T.reforcoServe(ficha('Blissey', 1453, 5, 1.5, 16), 100), null, 'quem não sobe a força do time segue para a revenda');
+  const s = T.reforcoServe(rh); igual(!!s && s.ganho >= 1.1, true, 'Rhyperior de 300 Gemas serve ao time');
+  igual(!!T.reforcoServe(rh), true, '2/12 21h47, ela: sem teto de custo no aviso ("só me avisa e eu tomo a decisão"); a medida não olha o preço');
+  igual(T.reforcoServe(ficha('Blissey', 1453, 5, 1.5, 16)), null, 'quem não sobe a força do time segue para a revenda');
   const txt = T.reforcoGuardar(rh, s, 300); contem(txt, 'Não anunciei e não mexi no time', 'a mensagem diz que ficou guardado'); contem(txt, 'Custou 300 Gemas', 'a mensagem diz o custo');
   igual(!!T.est('guardadosPvp', {})[rh.id], true, 'fica marcado para a revisão não anunciar de novo');
-  T.comandoOrdem('ordens guardar 90'); igual(T.reforcoCfg().guarda, 0.9, 'ela muda o mínimo por comando'); igual(T.reforcoServe(rh, 300), null, 'com mínimo de 90% o Rhyperior não serve');
+  T.comandoOrdem('ordens guardar 90'); igual(T.reforcoCfg().guarda, 0.9, 'ela muda o mínimo por comando'); igual(T.reforcoServe(rh), null, 'com mínimo de 90% o Rhyperior não serve');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  for (const resto of ['pvpNaoTrocar', 'ultimaTrocaPvp', 'perguntarTrocaTravada', 'ganhoMinTroca', 'tirarDaVitrine', 'PVP_TROCA_GANHO', 'PVP_TROCA_MUDA_FORMA', "'revisão: saiu da vitrine'", "trocarPvp(melhor"]) igual(fonte.indexOf(resto), -1, 'resto da troca solta (' + resto + ')');
-  igual((fonte.match(/trocarPvp\(/g) || []).length, 3, 'o time só é trocado pela ordem de reforço e pela compra de reforço aprovada (mais a própria função)');
+  for (const resto of ['melhorTroca', 'orcamentoPvp', 'v3Reforco', 'v3OlharReforco', 'v3Varrer', 'ALVOS_PVP', 'candidato ao time de PvP', 'tanquePvp', 'danoPvp', 'forcaPvpTipo', 'tiposPrioritarios', 'ganhoMinCompra', 'paraPvp: true', 'pvpNaoTrocar', 'ultimaTrocaPvp', 'perguntarTrocaTravada', 'ganhoMinTroca', 'tirarDaVitrine', 'PVP_TROCA_GANHO', 'PVP_TROCA_MUDA_FORMA', "'revisão: saiu da vitrine'", "trocarPvp(melhor"]) igual(fonte.indexOf(resto), -1, 'resto da troca solta (' + resto + ')');
+  igual((fonte.match(/trocarPvp\(/g) || []).length, 2, 'o time só é trocado pela ordem de reforço (a chamada e a própria função)');
 });
 
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {
@@ -457,7 +457,7 @@ caso('ordem de reforço: duas ordens ao mesmo tempo (um tanque e um atirador), c
   const o2 = T.reforcoCfg().ordens; igual(o2[0].ate, 1200, 'ajuste do teto'); igual(o2[1].modo, 'push', 'modo push'); igual(o2[1].especies.join(','), 'rhyperior,steelix', 'espécies');
   T.comandoOrdem('ordem 1 cancelar'); igual(T.reforcoCfg().ordens.length, 1, 'cancelar tira só a ordem pedida');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, "!/^(shiny caro|vigia manual|reforço do Coach$)/.test(String(L.via || ''))", 'o orçamento antigo de PvP não cancela mais o lance da ordem');
+  igual(fonte.indexOf('orcamentoPvp'), -1, 'o orçamento antigo de PvP saiu do código (2/12 21h47) e não cancela lance de ordem');
   contem(fonte, "if (origem === 'ordem de reforço') return relatarMsg(rel, ok ? 'É o reforço da ordem de '", 'quem sai do time fica guardado, sem anunciar');
   for (const resto of ['coachCfg', 'coachRegra', 'olharAlvoCoach', 'comandoCoach', 'comandoScout', 'coachAlvo', 'coachForca']) igual(fonte.indexOf(resto), -1, 'resto do Coach no monitor (' + resto + ')');
 });
