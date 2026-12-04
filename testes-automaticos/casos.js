@@ -720,6 +720,43 @@ caso('30/11 16h15, pedido de fixar feito com o quadro ocupado ("exportar tudo"):
   contem(Buffer.from(JSON.parse(gh[0].data).content, 'base64').toString('utf8'), '"k":"pulso"', 'conteúdo gravado');
 });
 
+/* ---------- shiny anunciado numa extra não muda de preço sozinho (4/12 19h16, Magikarp shiny da Vortek77, #198217852) ---------- */
+const FORMATO_EDITAR = { 'json:market.editar:id,preco,t': { exemplo: '{"t":"market.editar","id":1,"preco":2}', resposta: '', vezes: 1, primeira: 1, ultima: 1 } };
+caso('4/12 19h16, Magikarp shiny da Vortek77 baixado de 1.944 para 1.847 sem o ok dela: shiny de extra não desce sozinho; o comum sem base segue descendo', () => {
+  const t = Date.now(), h30 = t - 30 * 3600e3;
+  const c = principal(4225, { tgChat: '1', formatos: FORMATO_EDITAR, planosExtras: {
+    198217852: { nick: 'Vortek77', pid: 198217852, nome: 'Magikarp Nv 1', f: { nome: 'Magikarp', level: 1, shiny: true }, pl: null, semBase: true, criado: h30, inicio: h30, ultimaMudanca: h30, ultimoPreco: 1944, pedido: null, fixo: false, seguraAte: 0 },
+    5: { nick: 'Vortek77', pid: 5, nome: 'Gengar Nv 508', f: { nome: 'Gengar', level: 508, shiny: false }, pl: null, semBase: true, criado: h30, inicio: h30, ultimaMudanca: h30, ultimoPreco: 100, pedido: null, fixo: false, seguraAte: 0 } } });
+  c.T.cuidarAnunciosExtras('Vortek77', { em: t, meusEm: t, pk: [], an: [{ id: 1, pid: 198217852, preco: 1944, moeda: 'orb', f: { nome: 'Magikarp', level: 1, shiny: true } }, { id: 2, pid: 5, preco: 100, moeda: 'orb', f: { nome: 'Gengar', level: 508 } }] });
+  const cmds = (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((s) => s.k === 'cmd' && s.a === 'mudar');
+  igual(cmds.filter((s) => s.pid === 198217852).length, 0, 'mudanças de preço pedidas para o shiny');
+  igual(cmds.filter((s) => s.pid === 5).length, 1, 'mudanças de preço pedidas para o comum sem base');
+  igual(cmds.filter((s) => s.pid === 5)[0].p, 85, 'preço novo do comum (15% abaixo)');
+});
+caso('4/12 20h12, decisão dela: anúncio de shiny de extra que vence volta no mesmo preço, sem o degrau de 5%', () => {
+  const t = Date.now(), d3 = t - 72 * 3600e3;
+  const c = principal(4225, { tgChat: '1', formatos: FORMATO_EDITAR, planosExtras: {
+    267007433: { nick: 'CapivaraZen', pid: 267007433, nome: 'Poliwrath Nv 96', f: { nome: 'Poliwrath', level: 96, shiny: true }, pl: null, semBase: true, criado: d3, inicio: d3, ultimaMudanca: d3, ultimoPreco: 5499, pedido: null, fixo: false, seguraAte: 0, expira: t - 60e3, relistes: 0 } } });
+  c.T.cuidarAnunciosExtras('CapivaraZen', { em: t, meusEm: t, pk: [{ id: 267007433, nome: 'Poliwrath', level: 96, shiny: true }], an: [] });
+  const cmds = (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((s) => s.k === 'cmd' && s.a === 'anunciar' && s.pid === 267007433);
+  igual(cmds.length, 1, 'pedidos de anunciar de novo'); igual(cmds[0].p, 5499, 'preço do anúncio refeito');
+});
+
+/* ---------- teto de estoque da principal (4/12 16h04 a 18h55: 7 compras barradas com "7.840 de 7.842") ---------- */
+caso('4/12 19h51, teto de estoque: a principal mede só o estoque dela (com o Lucario shiny de 3.600 da trilha de shiny caro) sobre as Gemas dela; shiny das extras e reforço do Coach ficam fora', () => {
+  const t = Date.now() - 3600e3, cp = {}, bots = {}, log = [], pvp = {};
+  const compra = (pid, nome, g, via, guardada) => { cp[pid] = { em: t, moeda: 'orb', bruto: g }; bots[pid] = t; log.push({ em: t, nome: nome + ' por ' + g + ' Gemas', custoG: g, pvp: !!guardada, item: false, pid, via }); if (guardada) pvp[pid] = t; };
+  compra(274544717, 'Druddigon Nv 100', 500, 'regra fixa'); compra(91097538, 'Slaking Nv 768', 30, 'modelo geral'); compra(258560495, 'Charizard Nv 80', 30, 'IA'); compra(52223879, 'Charizard Nv 754', 12, 'modelo geral');
+  compra(226693355, 'Lucario shiny Nv 2195', 3600, 'shiny caro (automático)', true);
+  compra(227302782, 'Venusaur Nv 2003', 529, 'reforço do Coach', true);
+  const c = principal(4225, { comprasPorPokemon: cp, compradosPeloBot: bots, comprasLog: log, comprasPvp: pvp,
+    sorteios: [[t, 2560001, 4, 'Bastiodon shiny Nv 2545 (Q 1,03, P3, IV 113, nota 5,854) por 2.300 Gemas', 'perdeu', 138043354], [t, 2570002, 4, 'Poliwrath shiny Nv 96 (Q 1,291, P1, IV 115, nota 6,216) por 2.695 Gemas', 'perdeu', 267007433]],
+    familiaSorteios: { 2560001: { levou: 'CapivaraZen', t }, 2570002: { levou: 'CapivaraZen', t } } });
+  const e = c.T.folgaEstoque();
+  igual(Math.round(e.parado), 4172, 'estoque da principal ao custo'); igual(Math.round(e.total), 8397, 'total da principal'); igual(Math.round(e.teto), 5458, 'teto de 65%');
+  if (!(e.folga > 1000)) throw new Error('a principal devia ter folga para comprar; veio ' + e.folga);
+});
+
 /* Casos que ainda falham de propósito: ficam anotados e não seguram a publicação. Saem daqui para a lista de cima quando a correção for aprovada por ela. */
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',

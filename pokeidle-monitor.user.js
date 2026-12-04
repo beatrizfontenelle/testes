@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.81.0
+// @version      2.82.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1734,9 +1734,11 @@
   // 2.8 (pedidos dela em 15/11): o lucro mínimo é o maior entre 30 Gemas, 30% do custo e 4% do patrimônio (Gemas livres + estoque de revenda ao custo),
   // medido na revenda ESPERADA; na PESSIMISTA tem de sobrar metade disso (15 hoje). Cresce junto com o patrimônio.
   const LUCRO_MIN_FIXO = 30, LUCRO_MIN_CUSTO = 0.3, COINS_REVENDA_MIN = 20, VAGAS_MERCADO = 10; /* 2.35.0 (30/11 19h56, decisão dela depois do estudo 19, segundo corte): o lucro mínimo da revenda comum é o maior entre 30 Gemas e 30% do custo. Saiu a fatia do patrimônio (4%, 2%, 1% e 0,65% entre 15/11 e 30/11), que crescia com o bolo e cortava as revendas pequenas. Os 20 da regra de Coins quase de graça (30/11 13h45) seguem à parte. */
-  function estoqueRevenda() { try { return medirCompras().abertas.reduce((t, a) => t + (a.custo || 0), 0); } catch (e) { return 0; } }
+  /* 4/12 20h12, decisão dela: o teto de estoque da principal mede só a principal (o estoque dela sobre as Gemas livres dela mais esse estoque). Antes o estoque das 4 contas era dividido só pelas Gemas da principal, e o shiny comprado pela trilha de shiny caro ficava fora por estar marcado como PvP: em 4/12 o teto barrou 7 compras da principal com 50% de estoque de verdade. Cada extra mede o dela no script dela. O estoque da família segue servindo ao patrimônio do painel. */
+  const ehDeExtra = (a) => /^extra /.test(String(a.via || ''));
+  function estoqueRevenda(soPrincipal) { try { return medirCompras().abertas.reduce((t, a) => t + (soPrincipal && ehDeExtra(a) ? 0 : a.custo || 0), 0); } catch (e) { return 0; } }
   function folgaEstoque(fora) {
-    const parado = estoqueRevenda(), livre = ler().gemas || 0, total = livre + parado, teto = estoqueTetoPct() * total;
+    const parado = estoqueRevenda(true), livre = ler().gemas || 0, total = livre + parado, teto = estoqueTetoPct() * total;
     let emJogo = 0; // lances de revenda marcados ou enviados e ainda sem resposta
     for (const L of lances.values()) if (L !== fora && !L.paraPvp && !L.fim && L.r.tipo !== 'item' && (!L.enviado || Date.now() - L.enviadoEm < 5 * 60e3)) emJogo += emGemas(L.r);
     return { parado, livre, total, teto, folga: teto - parado - emJogo };
@@ -3797,7 +3799,8 @@
   function medirCompras() {
     if (medidaCache && Date.now() - medidaCache.quando < 60e3) return medidaCache.m;
     const desde = Date.now() - 30 * 864e5;
-    const compras = (est('comprasLog', []) || []).filter((c) => c.em >= desde && !c.pvp && !c.familia); // 2.11.37: sem as transferências da família
+    const logTodo = est('comprasLog', []) || [], shinyDeRevenda = (c) => /^shiny caro/.test(String(c.via || '')) && !c.foiParaPvp; /* a trilha de shiny caro dá o lance marcado como guardado; a compra é de revenda e conta no estoque, a não ser que ela ponha o pokemon no time */
+    const compras = logTodo.filter((c) => c.em >= desde && (!c.pvp || shinyDeRevenda(c)) && !c.familia); // 2.11.37: sem as transferências da família
     const vendasL = (est('vendasLog', []) || []).filter((v) => v.em >= desde && (v.tipo === 'revendaBot' || v.tipo === 'compra'));
     const usadas = new Set(), fechadas = [];
     for (const v of vendasL.slice().sort((a, b) => a.em - b.em)) {
@@ -3821,7 +3824,7 @@
     const bots = est('compradosPeloBot', {}) || {}, vend = new Set(est('vendidosIds', []) || []), pvp = est('comprasPvp', {}) || {}, time = new Set(est('timePvp', []) || []), abertas = [];
     for (const k of Object.keys(bots)) {
       const id = Number(k), cp = comprasPorPokemon[id];
-      if (!cp || cp.em < desde || vend.has(id) || pvp[id] || time.has(id)) continue;
+      if (!cp || cp.em < desde || vend.has(id) || time.has(id) || (pvp[id] && !logTodo.some((x) => x.pid === id && shinyDeRevenda(x)))) continue;
       const custo = cp.moeda === 'orb' ? cp.bruto : cp.bruto / COINS_POR_GEMA, p = contaCache && contaCache.todos && contaCache.todos.get(id);
       const sp = p ? { nome: semAcento(p.nome).toLowerCase().replace(/[^a-z0-9 ]/g, '').trim() } : null;
       const c = compras.find((x) => x.pid === id) || (sp ? compras.find((x) => { const sx = especieNv(x.nome); return sx && sx.nome === sp.nome && Math.abs((x.custoG || 0) - custo) <= 0.6; }) : null);
@@ -5993,6 +5996,8 @@
     return { mediana: quantil(ps, 0.5), q1: quantil(ps, 0.25), n: L.length };
   }
   const arredCoins = (v) => (v >= 1e6 ? Math.round(v / 1e4) * 1e4 : v >= 1e4 ? Math.round(v / 100) * 100 : Math.max(1, Math.round(v)));
+  /* 4/12 20h12, decisão dela: shiny anunciado numa extra não muda de preço sozinho, igual à principal, até a régua de shiny ser fechada com ela. Saiu a descida de 5% a cada 12 h (2.13.0, de 26/11), que em 4/12 19h16 baixou o Magikarp shiny da Vortek77 de 1.944 para 1.847 sem o ok dela. Anúncio de shiny que vence volta no mesmo preço. */
+  const shinyDaExtra = (x, a) => !!((x && x.f && x.f.shiny) || (a && a.f && a.f.shiny) || /\bshiny\b/i.test(String((x && x.nome) || '')));
   function cuidarAnunciosExtras(nick, d) {
     const agora = Date.now(), tpl = formatoEditar(), an = d.an || [];
     let mudou = false, pedidos = 0;
@@ -6006,8 +6011,8 @@
       // 2.11.44: venceu sem vender (o pokemon voltou para a conta perto da hora de vencer): anuncia de novo no preço da escada, sem mensagem
       const voltou = x.pid && (d.pk || []).some((p) => p.id === x.pid), venceu = x.expira && (d.meusEm || d.em || agora) >= x.expira - 15 * 60e3;
       if (voltou && venceu && !x.fixo && (x.relistes || 0) < 6) {
-        let p = Math.max(1, Math.round(x.ultimoPreco * 0.95)); // 2.11.45: não vendeu neste preço: volta um degrau abaixo
-        try { if (x.pl && !x.pl.manual) { const alvo = precoAlvo(Object.assign({}, x.pl, { inicio: x.inicio }), agora); if (alvo > 0) p = Math.min(p, Math.round(alvo)); } } catch (e) {}
+        let p = shinyDaExtra(x, null) ? x.ultimoPreco : Math.max(1, Math.round(x.ultimoPreco * 0.95)); // 2.11.45: não vendeu neste preço: volta um degrau abaixo (shiny volta no mesmo preço)
+        try { if (x.pl && !x.pl.manual && !shinyDaExtra(x, null)) { const alvo = precoAlvo(Object.assign({}, x.pl, { inicio: x.inicio }), agora); if (alvo > 0) p = Math.min(p, Math.round(alvo)); } } catch (e) {}
         publicarComando(nick, { a: 'anunciar', pid: x.pid, p, d: 3 });
         Object.assign(x, { aid: null, criado: agora, ultimoPreco: p, ultimaMudanca: agora, pedido: { p, em: agora, criar: true }, expira: 0, relistes: (x.relistes || 0) + 1 });
         relatorio.push([agora, nick + ': ' + x.nome, 'venceu sem vender: anunciado de novo por ' + p + ' (a escada continua)']); salvar('relatorio', relatorio); mudou = true; continue;
@@ -6050,12 +6055,12 @@
         x.ultimoPreco = a.preco; x.ultimaMudanca = agora; mudou = true; continue;
       }
       if (x.fixo || !tpl || pedidos >= 4) continue;
+      if (ehPk && shinyDaExtra(x, a)) continue;
       let n = null;
       if (ehPk) {
         if (!x.pl && x.semBase) { // 2.12.1 (V3, peça 2): sem vendas parecidas, o preço ficava fixo para sempre. Agora desce 10% a cada 6 h até o piso e aí avisa.
-          /* 2.13.0: shiny sem vendas parecidas desce devagar (5% a cada 12 h, depois de 24 h parado). Shiny tem pouco comprador por dia: descer 15% a cada 4 h entregava a margem em menos de um dia (Chingling shiny da Vortek77, comprado a 400 e anunciado a 1.250 em 26/11) */
-          const sbShiny = !!(x.f && x.f.shiny), sbPasso = sbShiny ? 0.05 : V3_SEMBASE_PASSO, sbH = sbShiny ? 12 : V3_SEMBASE_H;
-          if (x.seguraAte > agora || agora - (x.ultimaMudanca || 0) < sbH * 3600e3 || (sbShiny && agora - (x.inicio || 0) < 24 * 3600e3)) continue;
+          const sbPasso = V3_SEMBASE_PASSO, sbH = V3_SEMBASE_H;
+          if (x.seguraAte > agora || agora - (x.ultimaMudanca || 0) < sbH * 3600e3) continue;
           if (!x.sbInicio) x.sbInicio = a.preco;
           const custoSb = custoExtra(x.pid) || 0, pisoSb = x.sbPisoDela > 0 ? x.sbPisoDela : Math.max(custoSb > 0 ? precoParaLiquido(custoSb) : 1, Math.round(x.sbInicio * 0.5)), novoSb = Math.max(pisoSb, Math.round(a.preco * (1 - sbPasso)));
           if (novoSb < a.preco) n = { novo: novoSb, motivo: 'sem vendas parecidas: baixa ' + Math.round(sbPasso * 100) + '% a cada ' + sbH + ' h; piso ' + pisoSb + ' (metade do preço inicial ou o zero a zero)' };
@@ -6179,7 +6184,7 @@
         '; pokemon que o Mercado aceita: ' + ((d.pk || []).map((p) => p.nome + ' Nv ' + p.level + ' #' + p.id).join('; ') || 'nenhum'));
     }
     L.push('planos da escada (chave | conta | o quê | preço | plano | pedido | fixo | início):');
-    for (const k of Object.keys(planosExtras)) { const x = planosExtras[k]; L.push([k, x.nick, x.nome, x.ultimoPreco, x.pl ? JSON.stringify({ justo: x.pl.justo, saida: x.pl.saida, piso: x.pl.piso, prazoH: x.pl.prazoH, conf: x.pl.conf, custo: x.pl.custo, manual: x.pl.manual || '' }) : x.aid ? 'item (mediana e quartil de 7 dias)' : x.semBase ? 'sem base (desce 15% a cada 4 h)' : 'sem plano ainda', x.pedido ? JSON.stringify(x.pedido) : '-', x.fixo ? 'fixo' : '-', z(x.inicio)].join(' | ')); }
+    for (const k of Object.keys(planosExtras)) { const x = planosExtras[k]; L.push([k, x.nick, x.nome, x.ultimoPreco, x.pl ? JSON.stringify({ justo: x.pl.justo, saida: x.pl.saida, piso: x.pl.piso, prazoH: x.pl.prazoH, conf: x.pl.conf, custo: x.pl.custo, manual: x.pl.manual || '' }) : x.aid ? 'item (mediana e quartil de 7 dias)' : shinyDaExtra(x, null) ? 'shiny: o preço só muda com o ok dela' : x.semBase ? 'sem base (desce ' + Math.round(V3_SEMBASE_PASSO * 100) + '% a cada ' + V3_SEMBASE_H + ' h)' : 'sem plano ainda', x.pedido ? JSON.stringify(x.pedido) : '-', x.fixo ? 'fixo' : '-', z(x.inicio)].join(' | ')); }
     L.push('comandos mandados às extras (quando | conta | ação | código | preço | escada | nome):', ...(est('cmdExtrasLog', []) || []).slice(-60).map((x) => [z(x[0]), x[1], x[2], x[3], x[4], x[5], x[6]].join(' | ')));
     return L;
   }
@@ -6470,7 +6475,7 @@
     let extras = 0; try { const D = extrasDados(); for (const n of Object.keys(D)) extras += Number(D[n] && D[n].orbs) || 0; } catch (e) {}
     const fe = folgaEstoque(), time = (est('timePvp', []) || []).map((id) => cc.todos.get(id)).filter(Boolean);
     const valorTime = time.reduce((t, p) => t + (valorDeSaida(p) || 0), 0);
-    return { W: Math.round((fe.total || 0) + extras + valorTime), livre: fe.livre || 0, extras, valorTime: Math.round(valorTime) };
+    return { W: Math.round((fe.livre || 0) + estoqueRevenda(false) + extras + valorTime), livre: fe.livre || 0, extras, valorTime: Math.round(valorTime) };
   }
   // Lista que chega do jogo: responde a consulta "mercado X" pendente.
   function v3Lista(j) {
@@ -8695,5 +8700,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
