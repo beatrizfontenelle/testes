@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.82.0
+// @version      2.83.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -4790,7 +4790,8 @@
   // 2.7.6: a média do Mercado só aponta o candidato. A decisão é pelas vendas reais de 30 dias da Tabela do jogo (5+ vendas):
   // saída pessimista = a menor entre a mediana do mês, a da semana, a média do Mercado e o próximo anúncio aberto menos 5%.
   const itemNomes = est('itemNomes', {}), itemBuscado = {}, itemRecusados = new Set();
-  const normItem = (s) => semAcento(String(s || '')).toLowerCase().trim();
+  /* 5/12: casa e bicicleta são vendidas com número de série ("Common House #005513"); sem tirar o número a espécie do item ficava com 0 vendas e a Common House a 2 Gemas de 5/12 01h59 foi recusada. */
+  const normItem = (s) => semAcento(String(s || '')).toLowerCase().replace(/\s*#\d+\s*$/, '').trim();
   function refItem(nome) {
     const n = normItem(nome), agoraMin = Date.now() / 60000;
     const todas = vendasItens.filter((v) => v[6] !== 1 && agoraMin - v[1] <= ITEM_DIAS * 1440 && normItem(v[2]) === n);
@@ -8700,5 +8701,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

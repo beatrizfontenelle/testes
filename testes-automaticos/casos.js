@@ -757,6 +757,15 @@ caso('4/12 19h51, teto de estoque: a principal mede só o estoque dela (com o Lu
   if (!(e.folga > 1000)) throw new Error('a principal devia ter folga para comprar; veio ' + e.folga);
 });
 
+/* ---------- item com número de série (5/12 01h59: Common House a 2 Gemas recusada com "0 vendas") ---------- */
+caso('5/12 01h59, Common House a 2 Gemas recusada com "só 0 venda(s)": as vendas de "Common House #005513" e parecidas contam para a Common House', () => {
+  const m = Math.round(Date.now() / 60000), v = (i, nome, g, dias) => [2811000 + i, m - dias * 1440, nome, 1, g * 100, 1, 0, 0];
+  const c = principal(5179, { vendasItens: [v(1, 'Common House #000255', 898, 3), v(2, 'Common House #000771', 899, 2), v(3, 'Common House #004180', 862, 1), v(4, 'Common House #005338', 901, 1), v(5, 'Common House #006042', 899, 0.2), v(6, 'Common House #006243', 874, 0.1), v(7, 'Uncommon House #002225', 2400, 1), v(8, 'Common Bicycle #000101', 950, 1)] });
+  const h = c.T.refItem('Common House');
+  igual(h.ok, true, 'achou vendas da Common House'); igual(h.vendas, 6, 'vendas da Common House (sem a Uncommon nem a bicicleta)'); igual(Math.round(h.mediana), 899, 'mediana');
+  igual(c.T.refItem('Common House #005513').vendas, 6, 'o nome com número acha as mesmas vendas');
+});
+
 /* Casos que ainda falham de propósito: ficam anotados e não seguram a publicação. Saem daqui para a lista de cima quando a correção for aprovada por ela. */
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
