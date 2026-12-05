@@ -793,6 +793,20 @@ caso('5/12 01h59, Common House a 2 Gemas recusada com "só 0 venda(s)": as venda
   igual(c.T.refItem('Common House #005513').vendas, 6, 'o nome com número acha as mesmas vendas');
 });
 
+/* ---------- anúncio vencido numa extra sem vaga (5/12 11h00, Scizor Nv 1351 da CoxinhaFria, #12538069) ---------- */
+caso('5/12 11h00, Scizor da CoxinhaFria venceu com a conta em 10 de 10: o pedido de anunciar de novo espera a vaga, sem repetir e sem aviso; com vaga, sai um pedido só', () => {
+  const t = Date.now(), d3 = t - 72 * 3600e3;
+  const plano = () => ({ 12538069: { nick: 'CoxinhaFria', pid: 12538069, nome: 'Scizor Nv 1351', f: { nome: 'Scizor', level: 1351, shiny: false }, pl: null, semBase: true, criado: d3, inicio: d3, ultimaMudanca: d3, ultimoPreco: 61, pedido: null, fixo: false, seguraAte: 0, expira: t - 60e3, relistes: 0 } });
+  const outros = (n) => Array.from({ length: n }, (x, i) => ({ id: 900 + i, pid: 5000 + i, preco: 100, moeda: 'gold', f: { nome: 'Lucario', level: 1000 } }));
+  const pedidos = (c) => (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((s) => s.k === 'cmd' && s.a === 'anunciar' && s.pid === 12538069);
+  const c = principal(5139, { tgChat: '1', formatos: FORMATO_EDITAR, planosExtras: plano() });
+  for (let i = 0; i < 5; i++) c.T.cuidarAnunciosExtras('CoxinhaFria', { em: t, meusEm: t, versao: '1.76', pk: [{ id: 12538069, nome: 'Scizor', level: 1351 }], an: outros(10) });
+  igual(pedidos(c).length, 0, 'pedidos de anunciar com a conta cheia'); igual(!!c.guardado.get('planosExtras')[12538069], true, 'o plano continua guardado');
+  if (c.pedidos.some((q) => /sendMessage/.test(String(q.url || '')) && /Scizor/.test(decodeURIComponent(String(q.data || q.url || ''))))) throw new Error('mandou mensagem no Telegram com a conta cheia');
+  c.T.cuidarAnunciosExtras('CoxinhaFria', { em: t, meusEm: t, versao: '1.76', pk: [{ id: 12538069, nome: 'Scizor', level: 1351 }], an: outros(9) });
+  igual(pedidos(c).length, 1, 'pedidos de anunciar quando abriu vaga'); igual(pedidos(c)[0].p, 58, 'preço do anúncio refeito (um degrau abaixo de 61)');
+});
+
 /* Casos que ainda falham de propósito: ficam anotados e não seguram a publicação. Saem daqui para a lista de cima quando a correção for aprovada por ela. */
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',

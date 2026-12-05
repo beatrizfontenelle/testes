@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.84.0
+// @version      2.85.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6030,6 +6030,13 @@
       if (x.pid && x.ultimoPreco > 0 && (d.pk || []).some((p) => p.id === x.pid)) naoVendeuA(x.pid, x.ultimoPreco); // 2.11.45: saiu sem vender
       // 2.11.44: venceu sem vender (o pokemon voltou para a conta perto da hora de vencer): anuncia de novo no preço da escada, sem mensagem
       const voltou = x.pid && (d.pk || []).some((p) => p.id === x.pid), venceu = x.expira && (d.meusEm || d.em || agora) >= x.expira - 15 * 60e3;
+      /* 5/12 11h00, Scizor Nv 1351 da CoxinhaFria (#12538069): o anúncio venceu com a conta em 10 de 10 (a vaga dele foi para um Charizard que esperava na fila), o pedido de anunciar de novo foi repetido 4 vezes e cada um virou um aviso. Sem vaga na extra, o pedido espera a vaga abrir, sem contar tentativa e sem mensagem. */
+      const semVaga = an.filter((a) => a.pid).length >= VITRINE_MAX;
+      if (voltou && semVaga && !x.fixo && ((venceu && (x.relistes || 0) < 6) || (x.pedido && x.pedido.criar))) {
+        if (!x.semVaga) { x.semVaga = agora; relatorio.push([agora, nick + ': ' + x.nome, 'venceu sem vender e a conta está com ' + VITRINE_MAX + ' de ' + VITRINE_MAX + ' anúncios: espero abrir vaga para anunciar de novo']); salvar('relatorio', relatorio); mudou = true; }
+        continue;
+      }
+      if (x.semVaga) { delete x.semVaga; if (x.pedido && x.pedido.criar) x.pedido.em = 0; mudou = true; }
       if (voltou && venceu && !x.fixo && (x.relistes || 0) < 6) {
         let p = shinyDaExtra(x, null) ? x.ultimoPreco : Math.max(1, Math.round(x.ultimoPreco * 0.95)); // 2.11.45: não vendeu neste preço: volta um degrau abaixo (shiny volta no mesmo preço)
         try { if (x.pl && !x.pl.manual && !shinyDaExtra(x, null)) { const alvo = precoAlvo(Object.assign({}, x.pl, { inicio: x.inicio }), agora); if (alvo > 0) p = Math.min(p, Math.round(alvo)); } } catch (e) {}
