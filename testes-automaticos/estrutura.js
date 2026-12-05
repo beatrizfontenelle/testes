@@ -36,9 +36,9 @@ caso('portas de compra: os pedidos de compra ao jogo estão nos mesmos lugares d
     if (outros.length) throw new Error(arq + ': pedido de compra fora da fotografia: ' + Array.from(new Set(outros)).join(', '));
   }
 });
-caso('trava única: a função central de lance tem as três exceções e só elas', () => {
+caso('trava única: a função central de lance tem as quatro exceções e só elas (a quarta, item em erro de preço, é de 5/12, decisão dela)', () => {
   const t = ler('pokeidle-monitor.user.js');
-  if (contar(t, '/^(shiny caro|vigia manual$|reforço do Coach$)/.test(String(via') !== 1) throw new Error('as exceções da trava única mudaram');
+  if (contar(t, '/^(shiny caro|vigia manual$|reforço do Coach$|item em erro de preço$)/.test(String(via') !== 1) throw new Error('as exceções da trava única mudaram');
   if (contar(t, 'const TETO_UNICO = 0.5;') !== 1) throw new Error('o teto único não é mais metade do saldo');
 });
 caso('segredos: nenhum token, chave ou link de vigia dentro do repositório', () => {

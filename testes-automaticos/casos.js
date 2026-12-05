@@ -28,6 +28,33 @@ caso('trava única: compra de até metade do saldo passa pela trava (2.600 de 5.
   T.agendarLance(anuncio(11, 'Tyranitar', 1500, 2600, false), 'IA', 'caso de teste', '', true, null);
   igual(T.lances.size, 1, 'lances marcados');
 });
+/* ---------- item muito abaixo do preço (5/12 09h38, decisão dela: casa de 14 mil anunciada a 1.400 é para comprar) ---------- */
+const diaDe = (dias) => { const d = new Date(Date.now() - dias * 24 * 3600e3); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const PRECOS_CASAS = () => ({ [diaDe(3)]: { 'Rare House': { n: 4, min: 11177, max: 12500, med: 12000 }, 'Bicycle Fragment': { n: 790, min: 118, max: 133, med: 133 } }, [diaDe(2)]: { 'Rare House': { n: 11, min: 10500, max: 11998, med: 11000 }, 'Bicycle Fragment': { n: 1366, min: 2, max: 133, med: 130 } },
+  [diaDe(1)]: { 'Rare House': { n: 7, min: 11500, max: 12850, med: 12000 }, 'Mythic House': { n: 1, min: 60000, max: 60000, med: 60000 }, 'Bicycle Fragment': { n: 854, min: 2, max: 242, med: 130 } }, [diaDe(0)]: { 'Rare House': { n: 3, min: 12200, max: 13000, v: [12200, 13000, 12850] } } });
+caso('5/12 09h33, só 3 vendas de Rare House na lista guardada (tomada por pedras) com 4 a 11 vendas por dia no jogo: a referência sai do resumo por dia', () => {
+  const m = Math.round(Date.now() / 60000), v = (i, nome, g) => [2900000 + i, m - 600, nome, 1, g * 100, 1, 0, 0];
+  const c = principal(5179, { precosItens: PRECOS_CASAS(), vendasItens: [v(1, 'Rare House #006030', 12200), v(2, 'Rare House #005801', 12850), v(3, 'Rare House #005943', 13000)] });
+  const h = c.T.refItem('Rare House');
+  igual(h.ok, true, 'achou a Rare House'); igual(h.vendas, 25, 'vendas na semana pelo resumo por dia'); igual(Math.round(h.ref), 11000, 'referência (a menor mediana dos últimos dias)'); igual(h.forte, true, 'base forte (20+ vendas em 3+ dias)');
+  igual(c.T.refItem('Mythic House').ok, false, 'Mythic House, com 1 venda só, segue sem referência');
+});
+caso('5/12 09h38, decisão dela: uma unidade de item muito abaixo do preço usa mais saldo (Rare House de 11.000 com 5.179 Gemas livres)', () => {
+  const { T } = principal(5179);
+  const a = T.regraItem(11000, 1400, 'orb', true); igual(!!(a && a.uma && a.erro), true, 'a 1.400 (13% do preço), base forte: compra uma, pelo erro de preço');
+  const b = T.regraItem(11000, 2700, 'orb', true); igual(!!(b && b.erro), true, 'a 2.700 (25% do preço), base forte: pode usar o saldo todo');
+  igual(T.regraItem(11000, 3000, 'orb', true), null, 'a 3.000 (27% do preço): só metade do saldo (2.589), não compra');
+  const d = T.regraItem(11000, 1400, 'orb', false); igual(!!(d && d.uma && !d.erro), true, 'a 1.400 sem base forte: compra uma dentro da metade do saldo');
+  igual(T.regraItem(11000, 2700, 'orb', false), null, 'a 2.700 sem base forte: passa da metade do saldo, não compra');
+  igual(T.regraItem(11000, 5500, 'orb', true), null, 'a 5.500: custa mais que o saldo');
+  igual(T.regraItem(11000, 1400, 'gold', true), null, 'em Coins não vale o degrau');
+  const f = T.regraItem(130, 65, 'orb', true); igual(!!(f && !f.uma), true, 'fragmento a 65 (metade de 130): regra de sempre'); igual(Math.round(f.permitido), 1295, 'lote de fragmento segue em 25% do saldo');
+});
+caso('trava única: item em erro de preço é a quarta exceção (5/12, decisão dela); pela via "item" a mesma compra segue barrada', () => {
+  const item = (id) => ({ id, tipo: 'item', itemId: 70500, ficha: { nome: 'Rare House' }, preco: 2700, precoUnit: 2700, qtdCompra: 1, moeda: 'orb', compravelEm: 0 });
+  { const { T } = principal(5179); T.agendarLance(item(21), 'item em erro de preço', 'caso de teste', '', false, null); igual(T.lances.size, 1, 'lance pela via do erro de preço'); }
+  { const { T } = principal(5179); T.agendarLance(item(22), 'item', 'caso de teste', '', false, null); igual(T.lances.size, 0, 'lance pela via "item"'); contem(ultimoRegistro(T), 'recusado (trava única', 'registro da recusa'); }
+});
 caso('trava única: as três exceções decididas por ela seguem valendo (trilha de shiny, vigia manual, Coach)', () => {
   for (const via of ['shiny caro (automático)', 'shiny caro (você aprovou)', 'vigia manual', 'reforço do Coach']) {
     const { T } = principal(5231);

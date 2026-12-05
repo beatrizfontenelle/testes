@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.83.0
+// @version      2.84.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -311,6 +311,7 @@
   const ITEM_TAXA = 0.15;
   const ITEM_MIN_VENDAS = 5, ITEM_DIAS = 30; // 2.7.6: item só compra com 5+ vendas reais em 30 dias, pela mediana
   const ITEM_FATOR = 0.6;             // e só abaixo de 60% do preço médio
+  const ITEM_ERRO_FATOR = 0.25, ITEM_ERRO_VENDAS = 20, ITEM_ERRO_DIAS = 3;
   // Quanto do saldo um item pode usar: o lucro dividido pelo preço (lucro igual ou maior que o preço libera o saldo todo).
   // Ex.: casa de ~1.385 a 400 (lucro ~777): pode usar tudo; item de 300 para lucrar 30: só 10% do saldo, então não compra.
   const REVISAO_H = 6;                // 2.6: a cada 6 h revisa o PvP e o que devia estar anunciado
@@ -670,9 +671,20 @@
   const PRECO_ITEM_AMOSTRA = 80, PRECO_ITEM_DIAS = 90;
   let precosItens = est('precosItens', null), precosItensMudaram = false;
   const medianaDe = (v) => { const o = v.slice().sort((a, b) => a - b); return o.length ? o[Math.floor(o.length / 2)] : 0; };
+  function precosItensAbrir() { if (!precosItens) { precosItens = {}; for (const v of vendasItens) if (v[5] === 1 && !v[6] && v[4] > 0) precoItemDia(v[1] * 60000, v[2], v[4] / 100); } }
+  /* 5/12 09h38, pedido dela: as vendas de item guardadas uma a uma (30 mil linhas) ficam tomadas por pedras baratas e sobravam 3 vendas de Rare House, com 4 a 11 vendas por dia no jogo. O resumo por dia guarda 90 dias de todo item; quando a lista uma a uma tem poucas vendas, a referência sai dele. Só vendas em Gemas, últimos 7 dias; o valor é o menor entre a mediana das medianas do dia e a menor mediana dos 3 últimos dias com venda. */
+  function refItemDias(nome) {
+    precosItensAbrir();
+    const n = normItem(nome), desde = diaLocal(Date.now() - 7 * 24 * 3600e3), dias = [];
+    for (const d of Object.keys(precosItens).sort()) { if (d < desde) continue; for (const k of Object.keys(precosItens[d])) { if (normItem(k) !== n) continue; const x = precosItens[d][k], med = x.v ? medianaDe(x.v) : x.med; if (x.n > 0 && med > 0) dias.push({ n: x.n, med, min: x.min, max: x.max }); } }
+    const vendas = dias.reduce((t, x) => t + x.n, 0);
+    if (vendas < ITEM_MIN_VENDAS) return null;
+    const mediana = medianaDe(dias.map((x) => x.med)), med7 = Math.min(...dias.slice(-3).map((x) => x.med));
+    return { ok: true, ref: Math.min(mediana, med7), mediana, med7, vendas, n7: vendas, dias: dias.length, emGemas: true, min: Math.min(...dias.map((x) => x.min)), max: Math.max(...dias.map((x) => x.max)), diario: true, forte: vendas >= ITEM_ERRO_VENDAS && dias.length >= ITEM_ERRO_DIAS };
+  }
   function precoItemDia(em, nome, unit) {
     if (!(unit > 0)) return;
-    if (!precosItens) { precosItens = {}; for (const v of vendasItens) if (v[5] === 1 && !v[6] && v[4] > 0) precoItemDia(v[1] * 60000, v[2], v[4] / 100); }
+    precosItensAbrir();
     const d = diaLocal(em), k = String(nome).replace(/\s+#\d+$/, ''), D = precosItens[d] || (precosItens[d] = {}), x = D[k] || (D[k] = { n: 0, min: unit, max: unit, v: [] });
     x.n++; if (unit < x.min) x.min = unit; if (unit > x.max) x.max = unit;
     if (x.v) { if (x.v.length < PRECO_ITEM_AMOSTRA) x.v.push(unit); else x.v[x.n % PRECO_ITEM_AMOSTRA] = unit; }
@@ -2671,7 +2683,7 @@
       try { P.push('', '## Reserva do PvP (2.12.4)', v3TextoReservas()); } catch (e) {}
       try { const gR = Number(ler().gemas) || 0, pc = (x) => Math.round(100 * x) + '%';
         P.push('', '## Regras de compra ativas (2.29.0; toda porta por onde o bot gasta sozinho, com o teto de cada uma; regra nova só entra se aparecer aqui)',
-          'Trava única: fora da trilha de shiny caro, da vigia manual e do Coach, nenhuma compra em Gemas passa de ' + pc(TETO_UNICO) + ' das Gemas livres (hoje ' + fmt(Math.round(TETO_UNICO * gR)) + ').',
+          'Trava única: fora da trilha de shiny caro, da vigia manual, do Coach e do item em erro de preço, nenhuma compra em Gemas passa de ' + pc(TETO_UNICO) + ' das Gemas livres (hoje ' + fmt(Math.round(TETO_UNICO * gR)) + ').',
           '1. Shiny em Gemas, regra única (qualquer preço; com estimativa abaixo de ' + fmt(SIM_BARATO) + ' só compra sozinho até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' dela; modelo de shiny e IA com dossiê; confiança não baixa; IA e modelo a no máximo 1,6 vez um do outro, exigência que não vale para preço de até ' + pc(SIM_ERRO_FRACAO) + ' da menor estimativa (erro de anúncio); sem parecido mais barato na vitrine): até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa usa ' + pc(SIM_AUTO_SALDO_FORTE) + ' do saldo, ou 100% se o pessimista paga ' + SIM_TUDO_MULT + ' vezes; até ' + pc(SIM_AUTO_FRACAO) + ' usa ' + pc(SIM_AUTO_SALDO) + ', ou 100% se o pessimista paga ' + SIM_TUDO_MULT_40 + ' vez; de ' + pc(SIM_AUTO_FRACAO) + ' a ' + pc(SIM_FAIXA_50) + ' só com o pessimista pagando ' + SIM_TUDO_MULT_40 + ' vez, com ' + pc(SIM_AUTO_SALDO) + '. Aprovado por ela em 28, 29 e 30/11. Compra automática: ' + (est('simAuto', true) !== false ? 'ligada' : 'desligada') + '.',
           '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior; classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.',
           '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + COINS_REVENDA_MIN + ' Gemas ou mais, ou sem avaliação nenhuma.',
@@ -2679,7 +2691,7 @@
           '5. Vigia manual: o limite que ela digita em cada pedido.',
           '8. Shiny para sacrifício (as extras entram no sorteio; ' + pc(SACRIFICIO_FOLGA) + ' do que o Fragmento de Ovo Shiny rende sem a taxa, pela menor mediana dos dois últimos dias; lendário e mítico fora): ' + sacrificioTexto() + '.',
           'Cautela por espécie (compra automática só até uma parte da revenda esperada): ' + cautelaTexto() + '.',
-          '6. Item para revenda: item barato pelo lucro por unidade.',
+          '6. Item para revenda: item barato pelo lucro por unidade, com 5+ vendas (pela lista guardada ou pelo resumo por dia); até 25% do saldo. Uma unidade só, em Gemas: a até 50% do preço pode usar 50% do saldo; a até ' + pc(ITEM_ERRO_FATOR) + ' do preço, com ' + ITEM_ERRO_VENDAS + '+ vendas em ' + ITEM_ERRO_DIAS + '+ dias da semana, pode usar o saldo todo (item em erro de preço).',
           '7. Estoque de item para uso dela (só em Gemas): ' + textoEstoques() + '.',
           'Fora do bot: a extensão Rotom Sniper tem regras próprias, que este script não vê.'); } catch (e) { P.push('', '## Regras de compra ativas', 'não consegui montar: ' + String(e && e.message || e)); }
       P.push('', '## Onde o bot gasta tempo (2.65.0)', tempoTexto());
@@ -3786,7 +3798,7 @@
   // ---------- 2.7.6: medição das compras: o que o bot previu x o que vendeu de verdade ----------
   // Cada venda de compra do bot é ligada à compra (pelo #código; nas antigas, pela espécie e pelo preço pago). Dá o lucro real por caminho
   // (regra, teste, IA, item), o tempo até vender e a venda real contra a saída prevista. Se o teste ou o item começam a perder, pausa sozinho.
-  const VIAS = { 'shiny abaixo do piso': 'shiny', 'modelo geral': 'geral', 'regra fixa': 'regra', 'teste (base fraca)': 'teste', 'base fraca (pessimista)': 'teste', 'IA': 'IA', 'item': 'item', 'Sniper ou reserva do script': 'sniper' };
+  const VIAS = { 'shiny abaixo do piso': 'shiny', 'modelo geral': 'geral', 'regra fixa': 'regra', 'teste (base fraca)': 'teste', 'base fraca (pessimista)': 'teste', 'IA': 'IA', 'item': 'item', 'item em erro de preço': 'item', 'Sniper ou reserva do script': 'sniper' };
   const especieNv = (s) => { const m = semAcento(String(s || '')).match(/^(.+?)(?:\s+shiny)?\s+Nv\s+(\d+)/i); return m ? { nome: m[1].toLowerCase().replace(/[^a-z0-9 ]/g, '').trim(), nv: Number(m[2]) } : null; };
   function viaDe(c) {
     if (c.via) return VIAS[c.via] || c.via;
@@ -4704,11 +4716,15 @@
   setInterval(() => { if (!est('lancePausado', false)) pedirAoJogo({ t: 'market.itens', elementos: [], categoria: '' }); }, 2 * 60e3);
   function saldoEmGemas(moeda) { const s = ler(); return moeda === 'orb' ? s.gemas || 0 : Math.max(0, ((s.coins || 0) - LANCE_GUARDA_COINS) / COINS_POR_GEMA); }
   const itemPreso = (nome) => /\bstone\b|\bpedra\b/i.test(String(nome || '')) && !/fragment|fragmento/i.test(String(nome || '')); // 2.11.57: pedra comprada fica presa à conta
-  function regraItem(ref, custo, moeda) {
+  /* 5/12 09h38, decisão dela (o exemplo foi uma casa de 14 mil anunciada a 1.400): item muito abaixo do preço usa mais saldo, como o shiny. Em Gemas e uma unidade só por compra: até 50% do preço de referência pode usar metade do saldo; até 25% dele, com base forte (20+ vendas em Gemas em 3+ dias na última semana), pode usar o saldo todo. Lote de várias unidades segue nos 25% do saldo de sempre, para não encher a mochila de fragmento. */
+  function regraItem(ref, custo, moeda, forte) {
     const lucro = ref * (1 - ITEM_TAXA) - custo;
     if (!(custo > 0) || lucro < ITEM_LUCRO_MIN || custo > ITEM_FATOR * ref) return null;
-    const permitido = saldoEmGemas(moeda) * Math.min(0.25, lucro / custo); // 2.7.6: até 25% do saldo por compra, como pokemon
-    return custo <= permitido ? { lucro, permitido } : null;
+    const saldo = saldoEmGemas(moeda), permitido = saldo * Math.min(0.25, lucro / custo); // 2.7.6: até 25% do saldo por compra, como pokemon
+    if (custo <= permitido) return { lucro, permitido };
+    if (moeda !== 'orb') return null;
+    const erro = forte && custo <= ITEM_ERRO_FATOR * ref, parte = erro ? 1 : custo <= 0.5 * ref ? TETO_UNICO : 0;
+    return parte && custo <= saldo * parte ? { lucro, permitido: custo, uma: true, erro } : null;
   }
   /* Estoque de item para uso dela: manter o alvo na mochila, pagando até o teto de cada item. Só a principal, só em Gemas.
      Bronze Boss Token (20/11): 3 para o boss semanal, teto fixo de 4. Key Fragment (1/12): 10 para fabricar a casa, teto que anda com o Mercado. */
@@ -4774,14 +4790,15 @@
     try { estoqueNoResumo(resumo); } catch (e) { console.warn('[monitor] estoque de item', e); }
     const agora = Date.now();
     for (const [id, r] of Object.entries(resumo)) {
-      const ref = itemRefs[id] && itemRefs[id].ref;
+      const nomeId = itemNomes[id] || (catalogo && catalogo.itens && catalogo.itens[id]), pd0 = !(itemRefs[id] && itemRefs[id].ref) && nomeId ? refItemDias(nomeId) : null; /* sem média do jogo (item de pouco giro, como a Rare House), vale o resumo por dia */
+      const ref = (itemRefs[id] && itemRefs[id].ref) || (pd0 && pd0.ref);
       if (!ref) continue;
       if (itemPreso(itemNomes[id] || (catalogo && catalogo.itens && catalogo.itens[id]))) continue; // 2.11.57
       for (const moeda of ['orb', 'gold']) {
         const min = moeda === 'orb' ? r.minOrb : r.minGold;
         if (!min) continue;
         const custo = moeda === 'orb' ? min : min / COINS_POR_GEMA, chave = id + '|' + moeda + '|' + min;
-        if (!regraItem(ref, custo, moeda) || (itensPedidos[chave] && agora - itensPedidos[chave] < 10 * 60e3)) continue;
+        if (!regraItem(ref, custo, moeda, true) || (itensPedidos[chave] && agora - itensPedidos[chave] < 10 * 60e3)) continue;
         itensPedidos[chave] = agora;
         pedirAoJogo({ t: 'market.item', itemId: Number(id), moeda });
       }
@@ -4796,22 +4813,24 @@
     const n = normItem(nome), agoraMin = Date.now() / 60000;
     const todas = vendasItens.filter((v) => v[6] !== 1 && agoraMin - v[1] <= ITEM_DIAS * 1440 && normItem(v[2]) === n);
     const gem = todas.filter((v) => v[5] === 1), emGemas = gem.length >= ITEM_MIN_VENDAS, base = emGemas ? gem : todas;
-    if (base.length < ITEM_MIN_VENDAS) return { ok: false, vendas: base.length };
+    const pd = refItemDias(nome);
+    if (base.length < ITEM_MIN_VENDAS) return pd || { ok: false, vendas: base.length };
     const ps = semInfladas(base.map((v) => v[4] / 100).sort((a, b) => a - b));
     const rec = base.filter((v) => agoraMin - v[1] <= 7 * 1440).map((v) => v[4] / 100).sort((a, b) => a - b);
     const med = quantil(ps, 0.5), med7 = rec.length >= 3 ? quantil(rec, 0.5) : null;
-    return { ok: true, ref: (med7 !== null ? Math.min(med, med7) : med) * (emGemas ? 1 : 0.85), mediana: med, med7, vendas: base.length, n7: rec.length, emGemas, min: ps[0], max: ps[ps.length - 1] };
+    return { ok: true, ref: (med7 !== null ? Math.min(med, med7) : med) * (emGemas ? 1 : 0.85), mediana: med, med7, vendas: base.length, n7: rec.length, emGemas, min: ps[0], max: ps[ps.length - 1], forte: !!(pd && pd.forte) };
   }
   function recebeuItemMercado(j) {
     if (ESTOQUES[j.itemId]) { try { estoqueNaLista(j); } catch (e) { console.warn('[monitor] estoque de item', e); } if (Number(j.itemId) === BOSS_TOKEN_ID) return; }
-    const refM = itemRefs[j.itemId] && itemRefs[j.itemId].ref;
+    const nomeJ = itemNomes[j.itemId] || (catalogo && catalogo.itens && catalogo.itens[j.itemId]), pdJ = !(itemRefs[j.itemId] && itemRefs[j.itemId].ref) && nomeJ ? refItemDias(nomeJ) : null;
+    const refM = (itemRefs[j.itemId] && itemRefs[j.itemId].ref) || (pdJ && pdJ.ref);
     if (!refM) return;
     const s = ler();
     const ls = (j.linhas || []).filter((r) => r.estado === 'aberto' && !(s.nick && String(r.vendedor).toLowerCase() === s.nick.toLowerCase())).sort((a, z) => a.preco - z.preco);
     const L = ls[0];
     if (!L || lances.has(L.id) || itemRecusados.has(L.id)) return;
     const unitDe = (x) => (x.moeda === 'orb' ? x.preco : x.preco / COINS_POR_GEMA), unit = unitDe(L);
-    if (!regraItem(refM, unit, L.moeda)) return;
+    if (!regraItem(refM, unit, L.moeda, true)) return;
     if (ls[1] && L.preco > 0.85 * ls[1].preco) return; // não é um preço fora da curva: o mercado mudou, a média ficou velha
     const nomeItem = (L.ficha && L.ficha.nome) || itemNomes[j.itemId] || (catalogo && catalogo.itens[j.itemId]) || 'item ' + j.itemId;
     const decidir = () => {
@@ -4821,15 +4840,15 @@
       const recusar = (t) => { itemRecusados.add(L.id); registrar(r, 'recusado (item): ' + t); };
       if (!h.ok) return recusar('só ' + h.vendas + ' venda(s) em ' + ITEM_DIAS + ' dias na Tabela do jogo, preciso de ' + ITEM_MIN_VENDAS + ' (a média do Mercado sozinha engana)');
       if (itemPreso(itemNomes[j.itemId] || nomeItem)) return recusar('pedra comprada no Mercado fica presa à conta desde a atualização de 20/11 (não dá para revender)'); // 2.11.57
-      const prox = ls[1] ? unitDe(ls[1]) * 0.95 : Infinity, ref = Math.min(refM, h.ref, prox), rg = regraItem(ref, unit, L.moeda);
+      const prox = ls[1] ? unitDe(ls[1]) * 0.95 : Infinity, ref = Math.min(refM, h.ref, prox), rg = regraItem(ref, unit, L.moeda, !!(h.forte && ls[1])); /* o saldo todo só com base forte e com outro anúncio aberto para comparar */
       const resumo = 'mediana ' + dec(h.mediana) + ' em ' + h.vendas + ' vendas' + (h.med7 !== null ? ', semana ' + dec(h.med7) : '') + (h.emGemas ? '' : ' (vendas em Coins convertidas)') +
         ', média do Mercado ' + dec(refM) + (ls[1] ? ', próximo anúncio ' + dec(unitDe(ls[1])) : '') + '; saída pessimista ' + dec(ref);
-      if (!rg) return recusar(resumo + ': não dá o lucro mínimo');
+      if (!rg) return recusar(resumo + ': não dá o lucro mínimo' + (ref * (1 - ITEM_TAXA) - unit >= ITEM_LUCRO_MIN && unit <= ITEM_FATOR * ref ? ', ou passa do saldo que este desconto pode usar' : ''));
       if (!viaLigada('item')) { avisarPausa('item'); return recusar(resumo + ': compras de item pausadas pela medição'); }
-      const n = Math.max(1, Math.min(L.qtd || 1, Math.floor(rg.permitido / unit)));
+      const n = rg.uma ? 1 : Math.max(1, Math.min(L.qtd || 1, Math.floor(rg.permitido / unit)));
       r.preco = L.preco * n; r.qtdCompra = n;
-      agendarLance(r, 'item', 'custa ' + dec(unit) + ' Gemas' + (L.moeda === 'gold' ? ' em Coins' : '') + ' por unidade; ' + resumo + '; lucro de ~' + Math.round(rg.lucro) + ' por unidade depois da taxa',
-        'Vale ~' + fmt(Math.round(ref)) + ' Gemas cada (mediana de ' + h.vendas + ' vendas reais). Fica com você: item eu não anuncio sozinho.', false, { b: { mediana: h.mediana, vendas: h.vendas }, saida: ref });
+      const pq = 'custa ' + dec(unit) + ' Gemas' + (L.moeda === 'gold' ? ' em Coins' : '') + ' por unidade; ' + resumo + '; lucro de ~' + Math.round(rg.lucro) + ' por unidade depois da taxa', dep = 'Vale ~' + fmt(Math.round(ref)) + ' Gemas cada (mediana de ' + h.vendas + ' vendas reais). Fica com você: item eu não anuncio sozinho.', ct = { b: { mediana: h.mediana, vendas: h.vendas }, saida: ref };
+      if (rg.erro) agendarLance(r, 'item em erro de preço', pq, dep, false, ct); else agendarLance(r, 'item', pq, dep, false, ct);
     };
     if (itemBuscado[j.itemId] && Date.now() - itemBuscado[j.itemId] < 30 * 60e3) return decidir();
     if (busca) { j._tent = (j._tent || 0) + 1; if (j._tent <= 8) setTimeout(() => recebeuItemMercado(j), 9e3 + Math.random() * 4e3); return; } // outra busca rodando: espera a vez
@@ -6297,9 +6316,9 @@
       if (ct && !/^(vigia manual|ordem|reforço)/.test(String(via || '')) && !(sd > 0 && cg <= sd * ct.pct / 100)) { if (!barradosRev.has(r.id)) { barradosRev.add(r.id); registrar(r, 'recusado (cautela dela para ' + r.ficha.nome + ': só até ' + ct.pct + '% da revenda esperada' + (sd > 0 ? ', que é ' + dec(Math.round(sd)) : '') + '); seria ' + via); } return; } }
     if (r.soExtras) { if (!paraPvp) sinalSoExtras(r, via, conta || null, 'só para as extras (a principal não tem saldo): ' + String(porque || '').slice(0, 300)); return; } // 2.12.54
     { const nao = filtroRevenda(r, via, paraPvp, conta); if (nao) { if (!barradosRev.has(r.id)) { barradosRev.add(r.id); if (barradosRev.size > 3000) barradosRev.clear(); registrar(r, 'recusado (filtro de revenda da 2.11.0): ' + nao + '; seria ' + via + ': ' + porque); } return; } }
-    /* 2.28.0 (30/11 15h30): trava única. Todo lance automático passa por aqui; antes, cada regra tinha (ou não tinha) o seu teto, e a "shiny abaixo do piso" gastou 86% do saldo. Fora da trilha de shiny caro, da vigia manual e do Coach, uma compra em Gemas usa no máximo TETO_UNICO do saldo da principal. */
+    /* 2.28.0 (30/11 15h30): trava única. Todo lance automático passa por aqui; antes, cada regra tinha (ou não tinha) o seu teto, e a "shiny abaixo do piso" gastou 86% do saldo. Fora da trilha de shiny caro, da vigia manual, do Coach e do item em erro de preço (5/12, decisão dela), uma compra em Gemas usa no máximo TETO_UNICO do saldo da principal. */
     try { const gU = Number(ler().gemas) || 0, cU = r.moeda === 'orb' ? Number(r.preco) || 0 : 0;
-      if (cU > 0 && gU > 0 && cU > TETO_UNICO * gU && !/^(shiny caro|vigia manual$|reforço do Coach$)/.test(String(via || ''))) { if (!barradosRev.has(r.id)) { barradosRev.add(r.id); registrar(r, 'recusado (trava única da 2.28.0): custa ' + dec(Math.round(cU)) + ', mais que ' + Math.round(100 * TETO_UNICO) + '% das ' + fmt(Math.round(gU)) + ' Gemas livres; seria ' + via + ': ' + String(porque || '').slice(0, 200)); } return; } } catch (e) {}
+      if (cU > 0 && gU > 0 && cU > TETO_UNICO * gU && !/^(shiny caro|vigia manual$|reforço do Coach$|item em erro de preço$)/.test(String(via || ''))) { if (!barradosRev.has(r.id)) { barradosRev.add(r.id); registrar(r, 'recusado (trava única da 2.28.0): custa ' + dec(Math.round(cU)) + ', mais que ' + Math.round(100 * TETO_UNICO) + '% das ' + fmt(Math.round(gU)) + ' Gemas livres; seria ' + via + ': ' + String(porque || '').slice(0, 200)); } return; } } catch (e) {}
     if (est('lancePausado', false)) { if (!simulados.has(r.id)) { simulados.add(r.id); registrar(r, 'COMPRARIA (pausado; ' + via + '): ' + porque); } return; } // 2.7.9: pausado vira simulação
     const L = { r, via, porque, revenda, enviado: false, paraPvp: !!paraPvp, conta: conta || null };
     lances.set(r.id, L);
@@ -8701,5 +8720,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
