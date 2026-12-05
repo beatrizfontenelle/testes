@@ -98,8 +98,8 @@ const SHINY = [
   ['30/11 16h07 Larvitar Nv 20 a 500 (29% de 1.706: acima do corte de 1.500, segue a regra normal)', 500, 1706, 1500, 1],
   ['26/11 Larvitar Nv 1576 a 950 (estimativa 1.300, 73%)', 950, 1300, 850, 0],
 ];
-/* 5/12 19h21 e 19h22, decisões dela (provisórias): a faixa de 40% a 50% fica desligada e o freio de compras fica ligado. Os casos abaixo guardam a regra cheia da trilha, que volta quando ela soltar as duas chaves; por isso rodam com as chaves soltas. Os casos das chaves estão no fim do arquivo. */
-const REGRA_CHEIA = { freioCompras: false, simFaixa50: true };
+/* 5/12 19h22 e 19h32, decisão dela (provisória): o freio de compras fica ligado. Os casos abaixo guardam a regra cheia da trilha, que volta quando ela soltar o freio; por isso rodam com ele solto. Os casos do freio estão no fim do arquivo. */
+const REGRA_CHEIA = { freioCompras: false };
 for (const [nome, preco, ref, pes, esperado] of SHINY) {
   caso('degrau de shiny: ' + nome, () => {
     const { T } = principal(5231, REGRA_CHEIA);
@@ -809,14 +809,7 @@ caso('5/12 11h00, Scizor da CoxinhaFria venceu com a conta em 10 de 10: o pedido
   igual(pedidos(c).length, 1, 'pedidos de anunciar quando abriu vaga'); igual(pedidos(c)[0].p, 58, 'preço do anúncio refeito (um degrau abaixo de 61)');
 });
 
-/* ---------- chaves provisórias de 5/12: faixa de 40% a 50% desligada e freio de compras ---------- */
-caso('5/12 19h21, decisão dela: faixa de 40% a 50% da trilha de shiny desligada (o Lucario shiny a 3.600, 50% de 7.208, não seria comprado); até 40% segue', () => {
-  const { T } = principal(5231, { freioCompras: false });
-  igual(T.shinyForte(true, 3600, 8500, 7208, 6500), false, 'Lucario shiny Nv 2195 a 3.600 (1/12)'); igual(T.simDegrau(3600 / 7208, T.liquido(6500), 3600, 7208), 0, 'fatia do saldo do Lucario');
-  igual(T.shinyForte(true, 2300, 7500, 6003, 4500), true, 'Bastiodon shiny a 2.300 (38%) segue caso forte'); igual(T.simDegrau(2300 / 6003, T.liquido(4500), 2300, 6003), 1, 'fatia do saldo do Bastiodon');
-  const c = principal(5231, { freioCompras: false, simFaixa50: true });
-  igual(c.T.shinyForte(true, 3600, 8500, 7208, 6500), true, 'com a faixa religada o Lucario volta a passar');
-});
+/* ---------- freio de compras (5/12 19h22; a chave separada da faixa de 40% a 50% saiu às 19h32 a pedido dela) ---------- */
 caso('5/12 19h22, decisão dela: com o freio de compras, shiny só até 25% da estimativa e revenda comum só a absurda e o quase de graça', () => {
   const { T } = principal(5231);
   igual(T.shinyForte(true, 2300, 7500, 6003, 4500), false, 'Bastiodon shiny a 2.300 (38%)'); igual(T.simDegrau(2300 / 6003, T.liquido(4500), 2300, 6003), 0, 'fatia do saldo do Bastiodon');
@@ -827,6 +820,9 @@ caso('5/12 19h22, decisão dela: com o freio de compras, shiny só até 25% da e
   igual(T.travaRevenda(400, 1100, 120, null, true), '', 'compra absurda passa'); igual(T.travaRevenda(0.5, 40, 30, null, false), '', 'quase de graça passa');
   const solto = principal(5231, { freioCompras: false });
   igual(solto.T.travaRevenda(50, 60, 30, null, false), '', 'com o freio solto a compra comum volta');
+  igual(solto.T.shinyForte(true, 3600, 8500, 7208, 6500), true, 'com o freio solto volta a regra cheia do shiny (Lucario a 3.600, 50%)');
+  const soShiny = principal(5231, { freioCompras: 'shiny' });
+  igual(soShiny.T.travaRevenda(50, 60, 30, null, false), '', 'freio só nos shiny: a compra comum passa'); igual(soShiny.T.shinyForte(true, 2300, 7500, 6003, 4500), false, 'freio só nos shiny: Bastiodon a 38% não passa');
 });
 
 caso('5/12 19h21, pedido dela: o bot guarda cada preço em que um shiny foi visto (só coleta); preço repetido não entra de novo', () => {
