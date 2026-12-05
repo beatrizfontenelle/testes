@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.85.0
+// @version      2.86.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1494,6 +1494,8 @@
     if (/^\/?resgat/.test(b)) return pedirLives(t.replace(/^\//, ''), (r) => enviar(r && r.texto ? r.texto : r ? 'O script das lives respondeu sem texto: confira se as lives estão ligadas (menu "Lives: ligar").' : 'O script das lives não respondeu. Confira se o "PokeIdle: lives" 1.2 está instalado e ligado no perfil da conta principal.')); // 2.11.15
     if (/^\/?(ler|le|leia|ver) (o )?topo\b/.test(b) || /^\/?topo( do)? pvp\b/.test(b)) return lerTopo(); // 2.11.4
     if (/^\/?(vigia|vigias|vigiando|vigia do pvp|vigia pvp)$/.test(b)) return comandoVigiar('vigiar');
+    { const mf = String(b || '').match(/^\/?freio(?: (ligar|desligar))?$/);
+      if (mf) { if (mf[1]) salvar('freioCompras', mf[1] === 'ligar'); return enviar(freioLigado() ? '🛑 Freio de compras LIGADO: revenda comum só a absurda e o quase de graça; shiny só até 25% da estimativa. Item em erro de preço, vigias e ordens seguem. Para soltar: "freio desligar".' : '🟢 Freio de compras desligado: as regras normais de compra voltaram.', true); } }
     { const me = String(b || '').match(/^\/?estoque teto(?: (\d{2}))?$/); // 2.12.51
       if (me) { if (me[1]) salvar('estoqueTetoPct', Number(me[1]) / 100); const e = folgaEstoque(); return enviar('📦 Teto do estoque de revenda da principal: ' + Math.round(estoqueTetoPct() * 100) + '% do total (livres + parado). Hoje: ' + fmt(Math.round(e.parado)) + ' paradas de ' + fmt(Math.round(e.teto)) + ' permitidas; cabem mais ' + fmt(Math.max(0, Math.round(e.folga))) + '. Mudar: "estoque teto 50".', true); } }
     if (/^\/?bola ligar$/.test(b)) { salvar('v3BolaDeixar', false); return enviar(v3BolaLigar('pedido seu') ? '🎯 Pedi ao jogo: "Lançar sem Parar" ligado na principal (e "Lançar até Capturar" desligado).' : '🎯 Não tenho a configuração do Auto desta sessão para religar daqui. Ligue "Lançar sem Parar" no painel de Automações.', true); }
@@ -1776,9 +1778,13 @@
     return { conhecido: !!estadoConta.meus, livres: Math.max(0, VAGAS_MERCADO - ls.length), fraco };
   }
   // Devolve o motivo para não comprar (texto) ou '' se a compra de revenda passa em estoque e vagas
+  /* 5/12 19h22, decisão dela: "quero ver várias vendas sendo realizadas antes de comprar mais (os absurdos, comuns ou shinies, devem continuar)". Com o freio ligado, a revenda comum só compra a classe absurda e o quase de graça, na principal e nas extras, e a trilha de shiny só compra até 25% da estimativa. Fica ligado até ela mandar "freio desligar". */
+  const freioLigado = () => est('freioCompras', true) !== false;
+  const FREIO_TXT = 'freio de compras ligado por ela (só compra absurda até "freio desligar")';
   function travaRevenda(custo, lucro, min, fora, absurda) {
     if (absurda) return ''; // 2.9.1: compra absurda fura o teto de estoque
     if (custo < 1) return ''; // 2.11.9: quase de graça não prende Gemas
+    if (freioLigado()) return FREIO_TXT;
     if (custo <= MINI_SEM_TETO) return ''; // 2.11.18: compra pequena passa mesmo com o estoque cheio
     { const gd = Number((typeof v3Cfg === 'function' ? v3Cfg() : {}).guardaPvp) || 0, g2 = ler().gemas; if (gd > 0 && typeof g2 === 'number' && g2 - custo < gd && !(lucro >= 0.5 * custo)) return 'Gemas guardadas para o PvP (' + dec(gd) + '; saldo ' + dec(g2) + ')'; } // 2.12.14
     const e = folgaEstoque(fora);
@@ -2684,8 +2690,8 @@
       try { const gR = Number(ler().gemas) || 0, pc = (x) => Math.round(100 * x) + '%';
         P.push('', '## Regras de compra ativas (2.29.0; toda porta por onde o bot gasta sozinho, com o teto de cada uma; regra nova só entra se aparecer aqui)',
           'Trava única: fora da trilha de shiny caro, da vigia manual, do Coach e do item em erro de preço, nenhuma compra em Gemas passa de ' + pc(TETO_UNICO) + ' das Gemas livres (hoje ' + fmt(Math.round(TETO_UNICO * gR)) + ').',
-          '1. Shiny em Gemas, regra única (qualquer preço; com estimativa abaixo de ' + fmt(SIM_BARATO) + ' só compra sozinho até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' dela; modelo de shiny e IA com dossiê; confiança não baixa; IA e modelo a no máximo 1,6 vez um do outro, exigência que não vale para preço de até ' + pc(SIM_ERRO_FRACAO) + ' da menor estimativa (erro de anúncio); sem parecido mais barato na vitrine): até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa usa ' + pc(SIM_AUTO_SALDO_FORTE) + ' do saldo, ou 100% se o pessimista paga ' + SIM_TUDO_MULT + ' vezes; até ' + pc(SIM_AUTO_FRACAO) + ' usa ' + pc(SIM_AUTO_SALDO) + ', ou 100% se o pessimista paga ' + SIM_TUDO_MULT_40 + ' vez; de ' + pc(SIM_AUTO_FRACAO) + ' a ' + pc(SIM_FAIXA_50) + ' só com o pessimista pagando ' + SIM_TUDO_MULT_40 + ' vez, com ' + pc(SIM_AUTO_SALDO) + '. Aprovado por ela em 28, 29 e 30/11. Compra automática: ' + (est('simAuto', true) !== false ? 'ligada' : 'desligada') + '.',
-          '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior; classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.',
+          '1. Shiny em Gemas, regra única (qualquer preço; com estimativa abaixo de ' + fmt(SIM_BARATO) + ' só compra sozinho até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' dela; modelo de shiny e IA com dossiê; confiança não baixa; IA e modelo a no máximo 1,6 vez um do outro, exigência que não vale para preço de até ' + pc(SIM_ERRO_FRACAO) + ' da menor estimativa (erro de anúncio); sem parecido mais barato na vitrine): até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa usa ' + pc(SIM_AUTO_SALDO_FORTE) + ' do saldo, ou 100% se o pessimista paga ' + SIM_TUDO_MULT + ' vezes; até ' + pc(SIM_AUTO_FRACAO) + ' usa ' + pc(SIM_AUTO_SALDO) + ', ou 100% se o pessimista paga ' + SIM_TUDO_MULT_40 + ' vez; de ' + pc(SIM_AUTO_FRACAO) + ' a ' + pc(SIM_FAIXA_50) + ' ' + (simFaixaTeto() > SIM_AUTO_FRACAO ? 'só com o pessimista pagando ' + SIM_TUDO_MULT_40 + ' vez, com ' + pc(SIM_AUTO_SALDO) : 'DESLIGADO por ela em 5/12 (religa com "simulacao faixa50 ligar")') + '. Aprovado por ela em 28, 29 e 30/11. Compra automática: ' + (est('simAuto', true) !== false ? 'ligada' : 'desligada') + '.',
+          '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior; classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.' + (freioLigado() ? ' FREIO LIGADO por ela em 5/12: só a classe absurda e o quase de graça compram, na principal e nas extras; shiny só até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa ("freio desligar" solta).' : ''),
           '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + COINS_REVENDA_MIN + ' Gemas ou mais, ou sem avaliação nenhuma.',
           '4. Ordens de reforço do PvP: ' + (reforcoCfg().ordens.length ? reforcoCfg().ordens.map((o) => o.n + ') ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + ' Gemas, força do time x' + dec(o.rende || REFORCO_RENDE) + ' a cada 1.000 Gemas, modo ' + o.modo + (o.lance ? ', lance dado' : '')).join('; ') : 'nenhuma aberta') + '. Preço até ' + Math.round(reforcoCfg().tolerancia * 100) + '% acima do justo (pessimista com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas); time até ' + fmt(reforcoCfg().tetoTime) + ' Gemas (esticado ' + fmt(reforcoCfg().tetoEsticado) + ', perguntando); reserva da principal ' + fmt(reforcoCfg().reserva) + '. Compra de revenda, de fora ou ovo que sobe a força do time ' + Math.round(reforcoCfg().guarda * 100) + '% ou mais fica guardada, fora da venda, e eu aviso (nas extras a compra espera você, com a mesma medida); nada entra no time sozinho fora de ordem.',
           '5. Vigia manual: o limite que ela digita em cada pedido.',
@@ -5740,7 +5746,7 @@
     try {
       if (!r || !r.id || sinalizadosExtras.has(r.id) || lances.has(r.id)) return false;
       if (!r.compravelEm || r.compravelEm - agoraServidor() < -2000) return false; // já liberou: não ocupa o quadro
-      if (!classeExtras(r, via, false, conta)) return false;
+      if (freioLigado() && r.tipo !== 'item' && !(r.ficha && r.ficha.shiny) && !(emGemas(r) < 1) && !(conta && conta.absurda)) return false; /* com o freio, o que a principal não compra as extras também não compram */
       const t = Date.now(); while (soExtrasHora.length && t - soExtrasHora[0] > 3600e3) soExtrasHora.shift();
       if (soExtrasHora.length >= SO_EXTRAS_HORA) return false;
       soExtrasHora.push(t);
@@ -6643,15 +6649,17 @@
   /* Caso forte da trilha de shiny, num lugar só. O preço tem de estar na faixa (até 40% da menor estimativa, ou até 50% quando o pessimista, sem a taxa, paga 1,5 vez o preço; porcentagem arredondada desde a 2.14.9, pelo Larvitar shiny a 1.000 de 27/11, que dava 40,05%), o pessimista sem a taxa tem de pagar o preço, e a IA e o modelo têm de concordar entre si (até 1,6 vez).
      2.39.0 (1/12 05h49, ok dela depois da conta nas 600 avaliações desde 25/11): a exigência de concordância não vale quando o preço é até 10% da menor das três estimativas (IA, modelo e pessimista). Era ela que barrava erro de digitação: Leafeon shiny a 15 Gemas em 29/11 (pessimista 4.800) e Kabutops shiny a 8 Gemas em 30/11 (pessimista 4.500). Os três outros barrados por ela no período (dois Sceptile e um Staravia, a 34% a 39% do pessimista) continuam barrados. */
   const SIM_ERRO_FRACAO = 0.1;
+  /* 5/12 19h21, decisão dela (medida provisória, com quatro shiny parados que somam 9.295 de custo): a faixa de 40% a 50% da estimativa fica desligada até ela religar ("simulacao faixa50 ligar"). Com a chave desligada o teto da trilha é 40%. */
+  const simFaixaTeto = () => (freioLigado() ? SIM_AUTO_FRACAO_FORTE : est('simFaixa50', false) === true ? SIM_FAIXA_50 : SIM_AUTO_FRACAO);
   function shinyForte(compraria, preco, ia, modelo, pes) {
     const ref = Math.min(ia, modelo), pct = Math.round(100 * preco / ref);
-    const naFaixa = pct <= 40 || (pct <= Math.round(100 * SIM_FAIXA_50) && liquido(pes) >= SIM_TUDO_MULT_40 * preco);
+    const naFaixa = pct <= Math.round(100 * Math.min(SIM_AUTO_FRACAO, simFaixaTeto())) || (pct <= Math.round(100 * simFaixaTeto()) && liquido(pes) >= SIM_TUDO_MULT_40 * preco);
     const concordam = Math.max(ia, modelo) <= 1.6 * ref, erroDeAnuncio = preco <= SIM_ERRO_FRACAO * Math.min(ia, modelo, pes);
     return !!compraria && naFaixa && (concordam || erroDeAnuncio) && liquido(pes) >= preco;
   }
   const SIM_FAIXA_50 = 0.5, SIM_TUDO_MULT_40 = 1.5; /* 2.16.0 (29/11 16h20, ela aprovou depois do estudo 17): caso forte a até 40% da estimativa em que o pessimista da IA, já sem a taxa, paga 1,5 vez o preço também pode usar 100% das Gemas livres. Nos 56 shiny válidos do teste cego: comprando a 36% da estimativa, 1 prejuízo em 54 (pior: 18% do custo); a 40%, 2 em 43 (pior: 26%); lucro típico de 1,2 a 1,5 vez o custo. Era a faixa em que a pergunta com botão não chegava a tempo (Pupitar shiny a 3.000 em 29/11, vendido em 2 minutos). */
   const SIM_BARATO = 1500; /* 2.32.0 (30/11 16h16, decisão dela: "pode colocar o corte em 1.500, de 25%"): com estimativa abaixo de 1.500 a função só compra sozinha até 25% dela. Base: 171 shiny avaliados de 25 a 30/11 que venderam depois; abaixo de 1.500 há só 20 casos, e a 25% nenhum deu prejuízo. */
-  const simDegrau = (fr, pesLiq, preco, ref) => (ref > 0 && ref < SIM_BARATO && fr > SIM_AUTO_FRACAO_FORTE ? 0 : fr <= SIM_AUTO_FRACAO_FORTE && pesLiq >= SIM_TUDO_MULT * preco ? 1 : (!SIM_TRANSICAO_META && fr <= SIM_AUTO_FRACAO && pesLiq >= SIM_TUDO_MULT_40 * preco) ? 1 : fr <= SIM_AUTO_FRACAO_FORTE ? SIM_AUTO_SALDO_FORTE : (!SIM_TRANSICAO_META && fr <= SIM_AUTO_FRACAO) ? SIM_AUTO_SALDO : (!SIM_TRANSICAO_META && fr <= SIM_FAIXA_50 + 0.005 && pesLiq >= SIM_TUDO_MULT_40 * preco) ? SIM_AUTO_SALDO : 0);
+  const simDegrau = (fr, pesLiq, preco, ref) => (fr > simFaixaTeto() + (simFaixaTeto() >= SIM_FAIXA_50 ? 0.005 : 0) ? 0 : ref > 0 && ref < SIM_BARATO && fr > SIM_AUTO_FRACAO_FORTE ? 0 : fr <= SIM_AUTO_FRACAO_FORTE && pesLiq >= SIM_TUDO_MULT * preco ? 1 : (!SIM_TRANSICAO_META && fr <= SIM_AUTO_FRACAO && pesLiq >= SIM_TUDO_MULT_40 * preco) ? 1 : fr <= SIM_AUTO_FRACAO_FORTE ? SIM_AUTO_SALDO_FORTE : (!SIM_TRANSICAO_META && fr <= SIM_AUTO_FRACAO) ? SIM_AUTO_SALDO : (!SIM_TRANSICAO_META && fr <= SIM_FAIXA_50 + 0.005 && pesLiq >= SIM_TUDO_MULT_40 * preco) ? SIM_AUTO_SALDO : 0);
   /* 2.24.0 (30/11 13h55, decisão dela: "dá para deixar entre 40 e 50, só até 50% do saldo"). Base: no teste cego de 72 vendas, comprar a 50% da estimativa dá prejuízo em 7 de 72 (a 40%, 6 de 72) e lucro típico de 75% do custo; nos shiny avaliados de 25 a 30/11, a faixa de 40% a 50% com a trava do pessimista não teve prejuízo realizado, e de 50% a 60% nem com a trava deu lucro. */
   /* 2.16.0 (estudo 17): razão entre a venda real e o menor entre a IA e o modelo nos 72 shiny de 1.500+ do teste cego, em ordem. Serve só para o texto da pergunta (chance de cada lucro); não decide compra. */
   const SIM_CALIB = [0.03, 0.14, 0.33, 0.36, 0.44, 0.45, 0.48, 0.6, 0.63, 0.65, 0.65, 0.69, 0.71, 0.72, 0.72, 0.76, 0.77, 0.77, 0.8, 0.81, 0.82, 0.83, 0.84, 0.85, 0.85, 0.86, 0.88, 0.9, 0.92, 0.92, 0.92, 0.92, 0.93, 0.95, 0.97, 0.99, 1, 1, 1, 1, 1.02, 1.03, 1.07, 1.07, 1.07, 1.09, 1.19, 1.2, 1.22, 1.23, 1.27, 1.27, 1.29, 1.29, 1.33, 1.36, 1.39, 1.4, 1.43, 1.48, 1.57, 1.6, 1.65, 1.72, 1.75, 1.79, 1.98, 2.01, 2.58, 2.85, 3.14, 3.36];
@@ -6752,11 +6760,31 @@
   }
   const simVistos = new Map(), simFila = []; let simRodando = 0, simSubirEm = 0;
   const simLista = () => est('simShiny', []) || [];
+  /* 5/12 19h21, pedido dela: guardar o preço de todo shiny em Gemas que passa pelo Mercado, para saber por quanto tempo cada um ficou anunciado sem vender em cada preço (o Poliwrath comprado a 2.695 tinha ficado de 6.500 a 3.500 sem vender). Só coleta: nenhuma regra lê isto ainda. Até 12 preços por pokemon, 3.000 pokemon, 45 dias; grava no máximo uma vez por minuto. */
+  let shinyPrecosMem = null, shinyPrecosGravou = 0;
+  const shinyPrecos = () => shinyPrecosMem || (shinyPrecosMem = est('shinyPrecos', {}) || {});
+  function shinyPrecoAnotar(r, preco) {
+    const pid = Number(r.pokemonId || (r.ficha && r.ficha.id)) || 0; if (!pid || !(preco > 0)) return;
+    const H = shinyPrecos(), t = Date.now(), h = H[pid] || (H[pid] = { n: '', p: [] }), u = h.p[h.p.length - 1];
+    if (u && u[1] === preco) return;
+    h.n = r.ficha.nome + ' Nv ' + r.ficha.level; h.p.push([t, preco, r.id]); if (h.p.length > 12) h.p.shift();
+    if (t - shinyPrecosGravou < 60e3) return;
+    shinyPrecosGravou = t;
+    const velho = t - 45 * 24 * 3600e3, ult = (k) => H[k].p[H[k].p.length - 1][0];
+    for (const k of Object.keys(H)) if (ult(k) < velho) delete H[k];
+    const sobra = Object.keys(H); if (sobra.length > 3000) for (const k of sobra.sort((a, b) => ult(a) - ult(b)).slice(0, sobra.length - 3000)) delete H[k];
+    salvar('shinyPrecos', H);
+  }
+  function shinyPrecosTexto() {
+    const H = shinyPrecos(), z = (t) => new Date(t).toLocaleString('pt-BR');
+    return ['', '## Histórico de preço dos shiny vistos em Gemas (' + Object.keys(H).length + ' pokemon; código | nome | quando, preço, anúncio ...)'].concat(Object.keys(H).map((k) => k + ' | ' + H[k].n + ' | ' + H[k].p.map((x) => z(x[0]) + ', ' + x[1] + ', ' + x[2]).join(' ; '))).join('\n');
+  }
   function simShinyOlhar(r) {
     if (!r || r.moeda !== 'orb' || r.tipo !== 'pokemon' || !r.ficha || !r.ficha.shiny || ehMarcado(r.ficha) || est('simShinyOff', false)) return;
     const preco = Number(r.preco) || 0; if (!(preco > 0)) return;
     const ch = r.id + '|' + preco; if (simVistos.has(ch)) return; simVistos.set(ch, Date.now()); if (simVistos.size > 6000) simVistos.clear();
     const eu = (ler().nick || '').toLowerCase(); if (eu && String(r.vendedor || '').toLowerCase() === eu) return;
+    shinyPrecoAnotar(r, preco);
     sacrificioOlhar(r, preco);
     const m = preverShiny(r.ficha); if (!m || preco > SIM_IA_FRACAO * m.valor) return; // sem modelo, ou caro pelo modelo: não gasta consulta
     /* 2.30.0 (30/11 15h34, decisão dela): a trilha vale para shiny de qualquer preço; saiu o corte de 800 Gemas. */
@@ -6809,7 +6837,7 @@
           }
           if (reg.forte) { const gF = Number(ler().gemas) || 0; /* 2.13.2: caso forte que passa do saldo ou do teto tem aviso próprio (em 26/11 o Mega Gengar shiny a 3.209, 15% da estimativa, saiu como "não o bastante para comprar") */
             return registrar(r, 'shiny caro, caso forte fora do alcance (2.26.0: só no relatório, sem mensagem). A IA estima ' + fmt(ia) + ' (pessimista ' + fmt(reg.pes) + ') e o modelo ' + fmt(it.m.valor) + '. Custa ' + fmt(it.preco) + ', ' + Math.round(100 * it.preco / ref) + '% do menor dos dois. Não comprei nem perguntei: ' + (it.preco > gF ? 'a principal tem ' + fmt(gF) + ' Gemas livres' : 'passa do teto da pergunta (' + fmt(teto) + '; muda com "simulacao teto N")') + '. Pelo celular, se quiser tentar: comprar anuncio ' + r.id + ' ' + r.preco, true); }
-          if (compraria) registrar(r, 'shiny barato, mas não o bastante para comprar (2.14.9: só no relatório, sem mensagem). A IA estima ' + fmt(ia) + ' (pessimista ' + fmt(reg.pes) + ') e o modelo ' + fmt(it.m.valor) + '. A ' + fmt(it.preco) + ' sai por ' + Math.round(100 * it.preco / ref) + '% do menor dos dois; compro ou pergunto só até ' + Math.round(100 * SIM_AUTO_FRACAO) + '%, ou até ' + Math.round(100 * SIM_FAIXA_50) + '% quando o pessimista, sem a taxa, paga ' + String(SIM_TUDO_MULT_40).replace('.', ',') + ' vez o preço.' + (reg.vitrine ? ' Na vitrine há ' + reg.vitrine.n + ' parecido(s) mais barato(s) que isso, a partir de ' + fmt(reg.vitrine.min) + ': a revenda pode demorar.' : ''), true); };
+          if (compraria) registrar(r, 'shiny barato, mas não o bastante para comprar (2.14.9: só no relatório, sem mensagem). A IA estima ' + fmt(ia) + ' (pessimista ' + fmt(reg.pes) + ') e o modelo ' + fmt(it.m.valor) + '. A ' + fmt(it.preco) + ' sai por ' + Math.round(100 * it.preco / ref) + '% do menor dos dois; compro ou pergunto só até ' + Math.round(100 * SIM_AUTO_FRACAO) + '%, ou até ' + Math.round(100 * simFaixaTeto()) + '% quando o pessimista, sem a taxa, paga ' + String(SIM_TUDO_MULT_40).replace('.', ',') + ' vez o preço.' + (reg.vitrine ? ' Na vitrine há ' + reg.vitrine.n + ' parecido(s) mais barato(s) que isso, a partir de ' + fmt(reg.vitrine.min) + ': a revenda pode demorar.' : ''), true); };
         /* 2.12.82 (25/11, pedido dela: "eu preciso que seja uma compra realmente boa" e "poder escolher ainda na simulação"): além de registrar, PERGUNTA com botão quando o caso é forte nos cinco pontos:
            preço até 40% do menor entre a IA e o modelo (no teste: 1 prejuízo em 70 e lucro médio de 164%); IA e modelo a no máximo 1,6 vez um do outro; mesmo no pessimista da IA a revenda, já com a taxa, paga a compra;
            confiança não baixa; cabe no teto dela ("simulacao teto 1500") e no saldo. Só compra se ela apertar o botão. */
@@ -6825,15 +6853,19 @@
     const S = simLista(), z = (t) => new Date(t).toLocaleString('pt-BR');
     return ['# Simulação da trilha de shiny caro (monitor ' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?') + '), ' + z(Date.now()) + '; ' + S.length + ' avaliados, ' + S.filter((x) => x.compraria).length + ' a até 50% da estimativa (só anotados), ' + S.filter((x) => x.forte).length + ' caso(s) forte(s) (até 40%: compra sozinho ou pergunta).',
       'quando | anúncio | código | nome | nível | nota | qualidade | potência | preço | modelo | IA | pessimista | otimista | confiança | menor dos dois | compraria | vendas da espécie | vitrine (parecidos mais baratos, mínimo) | custo US$ | motivo']
-      .concat(S.map((x) => [z(x.t), x.ad, x.pid, x.nome, x.nivel, x.nota, x.q, x.pot, x.preco, x.modelo, x.ia, x.pes, x.oti, x.conf, x.ref, x.compraria ? (x.forte ? 'SIM, FORTE' : 'SIM') : 'não', x.parecidas, x.vitrine ? x.vitrine.n + ' a partir de ' + x.vitrine.min : '-', x.custo, String(x.motivo || '').replace(/\|/g, '/')].join(' | '))).join('\n');
+      .concat(S.map((x) => [z(x.t), x.ad, x.pid, x.nome, x.nivel, x.nota, x.q, x.pot, x.preco, x.modelo, x.ia, x.pes, x.oti, x.conf, x.ref, x.compraria ? (x.forte ? 'SIM, FORTE' : 'SIM') : 'não', x.parecidas, x.vitrine ? x.vitrine.n + ' a partir de ' + x.vitrine.min : '-', x.custo, String(x.motivo || '').replace(/\|/g, '/')].join(' | '))).join('\n') + shinyPrecosTexto();
   }
   setInterval(() => { if (simSubirEm && Date.now() > simSubirEm) { simSubirEm = 0; try { ghSubir('principal/simulacao-shiny.txt', simTexto(), 'simulação de shiny caro: ' + simLista().length + ' avaliados'); } catch (e) {} } }, 30e3);
   function comandoSimulacao(b) {
+    if (/faixa ?50/.test(b)) {
+      if (/deslig|parar|\boff\b/.test(b)) salvar('simFaixa50', false); else if (/ligar|\bon\b/.test(b)) salvar('simFaixa50', true);
+      return enviar('🧪 Shiny caro, faixa de 40% a 50% da estimativa: ' + (est('simFaixa50', false) === true ? 'LIGADA (compro se o pessimista paga ' + String(SIM_TUDO_MULT_40).replace('.', ',') + ' vez o preço).' : 'desligada. Compro sozinho só até 40%.') + (freioLigado() ? ' Com o freio de compras ligado, hoje só compro até 25%.' : ''), true);
+    }
     if (/\bauto\b|automatic/.test(b)) {
       if (/deslig|parar|\boff\b|nao\b/.test(b)) { salvar('simAuto', false); return enviar('🧪 Shiny caro: compra automática DESLIGADA. Nos casos fortes eu só pergunto.', true); }
       if (/ligar|\bon\b|sim\b/.test(b)) salvar('simAuto', true);
       const g = Number(ler().gemas) || 0;
-      return enviar('🧪 Shiny caro, compra automática: ' + (est('simAuto', true) !== false ? 'ligada' : 'DESLIGADA') + '. Compro sozinho o caso forte que custa até 25% da estimativa e cabe em ' + fmt(Math.round(SIM_AUTO_SALDO_FORTE * g)) + ' Gemas (' + Math.round(100 * SIM_AUTO_SALDO_FORTE) + '% das livres); se até o pessimista paga ' + SIM_TUDO_MULT + ' vezes o preço, uso até 100% (' + fmt(Math.round(g)) + ')' + (SIM_TRANSICAO_META ? '. Entre 25% e 40% eu pergunto, até o meta novo do PvP assentar' : '. Até 40% da estimativa: uso até 100% se o pessimista paga ' + String(SIM_TUDO_MULT_40).replace('.', ',') + ' vez o preço; senão, até ' + fmt(Math.round(SIM_AUTO_SALDO * g)) + ' (' + Math.round(100 * SIM_AUTO_SALDO) + '%)') + '. De 40% a ' + Math.round(100 * SIM_FAIXA_50) + '%: só se o pessimista paga ' + String(SIM_TUDO_MULT_40).replace('.', ',') + ' vez o preço, e com até ' + Math.round(100 * SIM_AUTO_SALDO) + '% das livres. Em 24 h já foram ' + fmt(simAuto24()) + '. Fora disso, pergunto com botão.', true);
+      return enviar('🧪 Shiny caro, compra automática: ' + (est('simAuto', true) !== false ? 'ligada' : 'DESLIGADA') + '. Compro sozinho o caso forte que custa até 25% da estimativa e cabe em ' + fmt(Math.round(SIM_AUTO_SALDO_FORTE * g)) + ' Gemas (' + Math.round(100 * SIM_AUTO_SALDO_FORTE) + '% das livres); se até o pessimista paga ' + SIM_TUDO_MULT + ' vezes o preço, uso até 100% (' + fmt(Math.round(g)) + ')' + (SIM_TRANSICAO_META ? '. Entre 25% e 40% eu pergunto, até o meta novo do PvP assentar' : '. Até 40% da estimativa: uso até 100% se o pessimista paga ' + String(SIM_TUDO_MULT_40).replace('.', ',') + ' vez o preço; senão, até ' + fmt(Math.round(SIM_AUTO_SALDO * g)) + ' (' + Math.round(100 * SIM_AUTO_SALDO) + '%)') + '. De 40% a ' + Math.round(100 * SIM_FAIXA_50) + '%' + (simFaixaTeto() > SIM_AUTO_FRACAO ? '' : ' (DESLIGADA agora)') + ': só se o pessimista paga ' + String(SIM_TUDO_MULT_40).replace('.', ',') + ' vez o preço, e com até ' + Math.round(100 * SIM_AUTO_SALDO) + '% das livres. Em 24 h já foram ' + fmt(simAuto24()) + '. Fora disso, pergunto com botão.', true);
     }
     { const mt = b.match(/teto (\d{2,6})/); if (mt) { salvar('simTeto', Number(mt[1])); return enviar('🧪 Teto da pergunta de shiny caro: ' + fmt(Number(mt[1])) + ' Gemas por compra.', true); } }
     if (/nao perguntar|sem pergunta/.test(b)) { salvar('simPerguntarV2', false); return enviar('🧪 Shiny caro: só registro, não pergunto mais.', true); }
@@ -8727,5 +8759,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { travaRevenda, sinalSoExtras, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

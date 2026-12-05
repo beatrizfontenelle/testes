@@ -98,14 +98,16 @@ const SHINY = [
   ['30/11 16h07 Larvitar Nv 20 a 500 (29% de 1.706: acima do corte de 1.500, segue a regra normal)', 500, 1706, 1500, 1],
   ['26/11 Larvitar Nv 1576 a 950 (estimativa 1.300, 73%)', 950, 1300, 850, 0],
 ];
+/* 5/12 19h21 e 19h22, decisões dela (provisórias): a faixa de 40% a 50% fica desligada e o freio de compras fica ligado. Os casos abaixo guardam a regra cheia da trilha, que volta quando ela soltar as duas chaves; por isso rodam com as chaves soltas. Os casos das chaves estão no fim do arquivo. */
+const REGRA_CHEIA = { freioCompras: false, simFaixa50: true };
 for (const [nome, preco, ref, pes, esperado] of SHINY) {
   caso('degrau de shiny: ' + nome, () => {
-    const { T } = principal(5231);
+    const { T } = principal(5231, REGRA_CHEIA);
     igual(T.simDegrau(preco / ref, T.liquido(pes), preco, ref), esperado, 'fatia do saldo');
   });
 }
 caso('degrau de shiny: até 25% da estimativa sem o pessimista pagar 1,5 vez usa 70% do saldo; até 40%, usa 50%', () => {
-  const { T } = principal(5231);
+  const { T } = principal(5231, REGRA_CHEIA);
   igual(T.simDegrau(0.25, 1400, 1000), 0.7, 'até 25%');
   igual(T.simDegrau(0.40, 1400, 1000), 0.5, 'até 40%');
   igual(T.simDegrau(0.45, 1400, 1000), 0, 'de 40% a 50% sem a trava do pessimista');
@@ -113,7 +115,7 @@ caso('degrau de shiny: até 25% da estimativa sem o pessimista pagar 1,5 vez usa
 });
 
 caso('shiny barato (30/11 16h16, decisão dela): com estimativa abaixo de 1.500 só compra sozinho até 25% dela', () => {
-  const { T } = principal(5231);
+  const { T } = principal(5231, REGRA_CHEIA);
   igual(T.simDegrau(100 / 800, T.liquido(600), 100, 800), 1, 'o exemplo dela: 100 para revender a 800');
   igual(T.simDegrau(300 / 1400, T.liquido(500), 300, 1400), 0.7, '21% de 1.400 com pessimista fraco');
   igual(T.simDegrau(400 / 1400, T.liquido(1300), 400, 1400), 0, '29% de 1.400: antes comprava, agora não');
@@ -232,7 +234,7 @@ caso('1/12, estado da extra: chega pelo arquivo pequeno, dado mais velho não pa
 
 /* ---------- shiny com erro de digitação no preço (29/11 Leafeon a 15, 30/11 Kabutops a 8) ---------- */
 caso('1/12, decisão dela: shiny a até 10% da menor estimativa é caso forte mesmo com a IA e o modelo discordando; acima disso a discordância continua barrando', () => {
-  const { T } = principal(1165);
+  const { T } = principal(1165, REGRA_CHEIA);
   igual(T.shinyForte(true, 8, 6000, 12132, 4500), true, 'Kabutops shiny a 8 Gemas (30/11 22h54)');
   igual(T.shinyForte(true, 15, 7000, 15737, 4800), true, 'Leafeon shiny a 15 Gemas (29/11 11h43)');
   igual(T.shinyForte(true, 1090, 4800, 2233, 2800), false, 'Sceptile shiny a 1.090 (28/11), 39% do pessimista');
@@ -805,6 +807,35 @@ caso('5/12 11h00, Scizor da CoxinhaFria venceu com a conta em 10 de 10: o pedido
   if (c.pedidos.some((q) => /sendMessage/.test(String(q.url || '')) && /Scizor/.test(decodeURIComponent(String(q.data || q.url || ''))))) throw new Error('mandou mensagem no Telegram com a conta cheia');
   c.T.cuidarAnunciosExtras('CoxinhaFria', { em: t, meusEm: t, versao: '1.76', pk: [{ id: 12538069, nome: 'Scizor', level: 1351 }], an: outros(9) });
   igual(pedidos(c).length, 1, 'pedidos de anunciar quando abriu vaga'); igual(pedidos(c)[0].p, 58, 'preço do anúncio refeito (um degrau abaixo de 61)');
+});
+
+/* ---------- chaves provisórias de 5/12: faixa de 40% a 50% desligada e freio de compras ---------- */
+caso('5/12 19h21, decisão dela: faixa de 40% a 50% da trilha de shiny desligada (o Lucario shiny a 3.600, 50% de 7.208, não seria comprado); até 40% segue', () => {
+  const { T } = principal(5231, { freioCompras: false });
+  igual(T.shinyForte(true, 3600, 8500, 7208, 6500), false, 'Lucario shiny Nv 2195 a 3.600 (1/12)'); igual(T.simDegrau(3600 / 7208, T.liquido(6500), 3600, 7208), 0, 'fatia do saldo do Lucario');
+  igual(T.shinyForte(true, 2300, 7500, 6003, 4500), true, 'Bastiodon shiny a 2.300 (38%) segue caso forte'); igual(T.simDegrau(2300 / 6003, T.liquido(4500), 2300, 6003), 1, 'fatia do saldo do Bastiodon');
+  const c = principal(5231, { freioCompras: false, simFaixa50: true });
+  igual(c.T.shinyForte(true, 3600, 8500, 7208, 6500), true, 'com a faixa religada o Lucario volta a passar');
+});
+caso('5/12 19h22, decisão dela: com o freio de compras, shiny só até 25% da estimativa e revenda comum só a absurda e o quase de graça', () => {
+  const { T } = principal(5231);
+  igual(T.shinyForte(true, 2300, 7500, 6003, 4500), false, 'Bastiodon shiny a 2.300 (38%)'); igual(T.simDegrau(2300 / 6003, T.liquido(4500), 2300, 6003), 0, 'fatia do saldo do Bastiodon');
+  igual(T.shinyForte(true, 2695, 10000, 8158, 6500), false, 'Poliwrath shiny a 2.695 (33%)');
+  igual(T.shinyForte(true, 1115, 6800, 8200, 4000), true, 'Charmander shiny a 1.115 (16%) continua'); igual(T.simDegrau(1115 / 6800, T.liquido(4000), 1115, 6800), 1, 'fatia do saldo do Charmander');
+  contem(T.travaRevenda(50, 60, 30, null, false), 'freio de compras', 'compra comum de 50 Gemas');
+  contem(T.travaRevenda(10, 30, 30, null, false), 'freio de compras', 'compra comum de 10 Gemas');
+  igual(T.travaRevenda(400, 1100, 120, null, true), '', 'compra absurda passa'); igual(T.travaRevenda(0.5, 40, 30, null, false), '', 'quase de graça passa');
+  const solto = principal(5231, { freioCompras: false });
+  igual(solto.T.travaRevenda(50, 60, 30, null, false), '', 'com o freio solto a compra comum volta');
+});
+
+caso('5/12 19h21, pedido dela: o bot guarda cada preço em que um shiny foi visto (só coleta); preço repetido não entra de novo', () => {
+  const { T } = principal(5231);
+  const ad = (id, preco) => ({ id, pokemonId: 267007433, preco, moeda: 'orb', tipo: 'pokemon', ficha: { id: 267007433, nome: 'Poliwrath', level: 96, shiny: true } });
+  T.shinyPrecoAnotar(ad(2561001, 6500), 6500); T.shinyPrecoAnotar(ad(2561001, 6500), 6500); T.shinyPrecoAnotar(ad(2565002, 5000), 5000); T.shinyPrecoAnotar(ad(2570003, 3500), 3500);
+  const txt = T.shinyPrecosTexto(), linha = txt.split('\n').find((l) => l.startsWith('267007433 |')) || '';
+  contem(linha, 'Poliwrath Nv 96', 'nome na linha'); igual(linha.split(' ; ').length, 3, 'preços guardados do Poliwrath');
+  contem(linha, ', 6500, 2561001', 'primeiro preço'); contem(linha, ', 3500, 2570003', 'último preço');
 });
 
 /* Casos que ainda falham de propósito: ficam anotados e não seguram a publicação. Saem daqui para a lista de cima quando a correção for aprovada por ela. */
