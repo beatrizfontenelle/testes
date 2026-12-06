@@ -862,6 +862,18 @@ caso('6/12 06h33, "mudar #226693355 4799" respondeu "Não achei anúncio seu" co
   contem(fonte, "meusAgora((ls, sem) => {\n      if (sem) return fim();", 'a escada de preço não roda sem a lista');
 });
 
+caso('6/12 16h05, decisão dela: revenda comum paga em Coins só com lucro previsto de 100 Gemas ou mais (Hitmonchan a 50 mi com lucro ~50 e Scyther a 250 mi com lucro ~72 não entram mais); em Gemas nada muda', () => {
+  const { T } = principal(5833);
+  igual(T.lucroMinimo(10, 'orb'), 30, 'em Gemas, custo 10'); igual(T.lucroMinimo(10), 30, 'sem moeda vale a regra das Gemas'); igual(T.lucroMinimo(500, 'orb'), 150, 'em Gemas, 30% do custo');
+  igual(T.lucroMinimo(10, 'gold'), 100, 'Hitmonchan a 50 mi de Coins (10 Gemas): mínimo 100, o lucro previsto era ~50'); igual(T.lucroMinimo(50, 'gold'), 100, 'Scyther a 250 mi (50 Gemas): mínimo 100, o lucro previsto era ~72');
+  igual(T.lucroMinimo(500, 'gold'), 150, 'em Coins, compra grande segue os 30% do custo'); igual(T.pessimistaMinimo(10, 'gold'), 50, 'no pessimista, metade');
+  const ajustado = principal(5833, { v3Cfg: { lucroMinCoins: 60 } }); igual(ajustado.T.lucroMinimo(10, 'gold'), 60, 'ela mudou com "lucro coins 60"'); igual(ajustado.T.lucroMinCoins(), 60, 'valor lido do ajuste dela');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "min = lucroMinimo(custo, r.moeda), minPes", 'a regra de sempre mede com a moeda do anúncio'); contem(fonte, "min = lucroMinimo(gasto, r.moeda)", 'a IA mede com a moeda do anúncio');
+  contem(fonte, "if (cg.lucro < lucroMinimo(custo, r.moeda))", 'o modelo geral mede com a moeda do anúncio');
+  contem(fonte, "r.preco <= EXTRA_COINS_ERRO) sinalSoExtras(r, 'erro em Coins'", 'o quase de graça em Coins continua por fora');
+});
+
 /* Casos que ainda falham de propósito: ficam anotados e não seguram a publicação. Saem daqui para a lista de cima quando a correção for aprovada por ela. */
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
