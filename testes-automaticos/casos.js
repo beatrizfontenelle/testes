@@ -834,6 +834,18 @@ caso('5/12 19h21, pedido dela: o bot guarda cada preço em que um shiny foi vist
   contem(linha, ', 6500, 2561001', 'primeiro preço'); contem(linha, ', 3500, 2570003', 'último preço');
 });
 
+caso('6/12 06h33, "mudar #226693355 4799" respondeu "Não achei anúncio seu" com o Lucario shiny anunciado: lista que o jogo não mandou não é lista vazia', () => {
+  const { T } = principal(5122);
+  const semLista = T.meusLidos(null); igual(semLista.semResposta, true, 'sem resposta do jogo'); igual(semLista.linhas.length, 0, 'linhas sem resposta');
+  const lida = T.meusLidos({ quando: 1, linhas: [{ id: 2601596, pokemonId: 226693355, tipo: 'pokemon', preco: 5199, moeda: 'orb', ficha: { nome: 'Lucario', level: 2195, shiny: true } }, { id: 7, tipo: 'item', preco: 5 }] });
+  igual(lida.semResposta, false, 'lista que chegou'); igual(lida.linhas.length, 1, 'só os anúncios de pokemon'); igual(T.acharAnuncio(lida.linhas, '#226693355').length, 1, 'o Lucario é achado pelo código');
+  igual(T.meusLidos({ quando: 1, linhas: [] }).semResposta, false, 'lista vazia de verdade continua valendo como resposta');
+  contem(T.semListaTxt('mudar #226693355 4799'), 'Mande de novo: "mudar #226693355 4799"', 'a mensagem devolve o comando pronto');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  igual(fonte.split('if (sem) return enviar(semListaTxt(').length - 1, 4, 'mudar, cancelar, fixar e a compra pela extra avisam a falta de resposta');
+  contem(fonte, "meusAgora((ls, sem) => {\n      if (sem) return fim();", 'a escada de preço não roda sem a lista');
+});
+
 /* Casos que ainda falham de propósito: ficam anotados e não seguram a publicação. Saem daqui para a lista de cima quando a correção for aprovada por ela. */
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',

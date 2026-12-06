@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.87.0
+// @version      2.88.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -5028,10 +5028,18 @@
   const podeAnunciar = (p) => p.shiny || p.potencia >= 5 || (p.level >= 50 && p.nota >= 3.5);
   // 2.9.7: uma leitura por vez. Antes, dois comandos seguidos ("cancelar" e "revisar" em 16/11) pediam a lista juntos e o segundo apagava a resposta do primeiro.
   let meusFila = Promise.resolve();
+  /* 6/12 06h33: "mudar #226693355 4799" respondeu "Não achei anúncio seu" com o Lucario shiny anunciado. A lista era esperada 2,5 s e a falta de resposta do jogo virava lista vazia. Agora a espera vai até 10 s (pedindo de novo no meio), e sem resposta o comando diz isso e a escada não roda. */
+  const MEUS_ESPERA_MS = 2500, MEUS_VEZES = 4;
+  const meusLidos = (m) => ({ linhas: ((m && m.linhas) || []).filter((r) => r.tipo === 'pokemon' && r.ficha), semResposta: !m });
+  const semListaTxt = (cmd) => '⚠️ O jogo não mandou a lista dos seus anúncios agora. Nada mudou. Mande de novo: "' + cmd + '".';
   function meusAgora(cb) {
     meusFila = meusFila.then(() => new Promise((ok) => {
       estadoConta.meus = null; pedirAoJogo({ t: 'market.meus' });
-      setTimeout(() => { try { cb(((estadoConta.meus && estadoConta.meus.linhas) || []).filter((r) => r.tipo === 'pokemon' && r.ficha)); } catch (e) {} ok(); }, 2500);
+      const olhar = (vez) => setTimeout(() => {
+        if (!estadoConta.meus && vez < MEUS_VEZES) { if (vez === 2) pedirAoJogo({ t: 'market.meus' }); return olhar(vez + 1); }
+        const l = meusLidos(estadoConta.meus); try { cb(l.linhas, l.semResposta); } catch (e) {} ok();
+      }, MEUS_ESPERA_MS);
+      olhar(1);
     }));
   }
   function acharAnuncio(linhas, q) {
@@ -5131,7 +5139,8 @@
   function comandoCancelar(b, direto) {
     const q = b.replace(/^\/?cancelar\s*/, '').trim();
     if (!q) return naoEntendi('Escreva assim: "cancelar charizard" ou "cancelar #código".');
-    meusAgora((ls) => {
+    meusAgora((ls, sem) => {
+      if (sem) return enviar(semListaTxt(b));
       const a = acharAnuncio(ls, q);
       if (!a.length) return enviar('Não achei anúncio seu de "' + q + '".');
       if (a.length > 1) return enviar('Achei mais de um: ' + a.map((r) => nomeAnuncio(r) + ' a ' + fmt(r.preco) + ' (#' + r.pokemonId + ')').join('; ') + '. Mande "cancelar #código".');
@@ -5147,7 +5156,8 @@
   function comandoMudar(b, direto) {
     const m = b.match(/^\/?mudar\s+(?:o\s+)?(?:preco\s+(?:do\s+)?)?(#?\d+|[a-z][a-z .'-]*?)\s+(?:para\s+|pra\s+)?(\d+)\s*$/);
     if (!m) return naoEntendi('Escreva assim: "mudar charizard 50" ou "mudar #código 50".');
-    meusAgora((ls) => {
+    meusAgora((ls, sem) => {
+      if (sem) return enviar(semListaTxt(b));
       const a = acharAnuncio(ls, m[1].trim());
       if (!a.length) return enviar('Não achei anúncio seu de "' + m[1] + '".');
       if (a.length > 1) return enviar('Achei mais de um: ' + a.map((r) => nomeAnuncio(r) + ' (#' + r.pokemonId + ')').join('; ') + '. Use o #código.');
@@ -5343,7 +5353,8 @@
     if (ajustando || busca || Date.now() < prioridadeAte) return;
     ajustando = true;
     const fim = () => { ajustando = false; };
-    meusAgora((ls) => {
+    meusAgora((ls, sem) => {
+      if (sem) return fim();
       let esperando = false;
       try {
         const agora = Date.now(), abertos = ls.filter((r) => r.moeda === 'orb');
@@ -5426,7 +5437,8 @@
   function comandoFixar(b, fixo) {
     const q = b.replace(/^\/?(fixar|soltar)\s*/, '').trim();
     if (!q) return enviar('Escreva assim: "' + (fixo ? 'fixar' : 'soltar') + ' charizard" ou "#código".');
-    meusAgora((ls) => {
+    meusAgora((ls, sem) => {
+      if (sem) return enviar(semListaTxt(b));
       const a = acharAnuncio(ls, q);
       if (a.length !== 1) return enviar(a.length ? 'Achei mais de um: ' + a.map((r) => nomeAnuncio(r) + ' (#' + r.pokemonId + ')').join('; ') + '. Use o #código.' : 'Não achei anúncio seu de "' + q + '".');
       const r = a[0], pl = planos[r.pokemonId] || (planos[r.pokemonId] = { v: PLANO_V, avaliadoEm: 0, ultimaMudanca: r.criadoEm || Date.now(), ultimoPreco: r.preco });
@@ -5843,7 +5855,8 @@
     const ap = apelidoExtra(nick), d = extrasDados()[nick] || null, quem = '📨 ' + nick + ': ';
     { const mc = b.match(/^compr(?:ar|e|a)(?: o)?(?: anuncio)?(?: do)? #?(\d{5,})$/); // 2.12.15: a extra compra um anúncio da principal (passagem de Gemas)
       if (mc) { const pid = Number(mc[1]);
-        return meusAgora((ls) => {
+        return meusAgora((ls, sem) => {
+          if (sem) return enviar(semListaTxt(nick.toLowerCase() + ' ' + b), true);
           const r = (ls || []).find((a) => a.pokemonId === pid && a.tipo !== 'item');
           if (!r) return enviar('Não achei anúncio da principal para o #' + pid + '. Anuncie (ou mude o preço) primeiro e mande de novo.', true);
           if (r.moeda !== 'orb') return enviar('O anúncio do #' + pid + ' está em Coins. A passagem de Gemas tem de ser em Gemas.', true);
@@ -8757,5 +8770,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { travaRevenda, sinalSoExtras, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { travaRevenda, sinalSoExtras, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
