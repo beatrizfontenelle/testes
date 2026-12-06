@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.88.0
+// @version      2.89.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6039,6 +6039,7 @@
   const arredCoins = (v) => (v >= 1e6 ? Math.round(v / 1e4) * 1e4 : v >= 1e4 ? Math.round(v / 100) * 100 : Math.max(1, Math.round(v)));
   /* 4/12 20h12, decisão dela: shiny anunciado numa extra não muda de preço sozinho, igual à principal, até a régua de shiny ser fechada com ela. Saiu a descida de 5% a cada 12 h (2.13.0, de 26/11), que em 4/12 19h16 baixou o Magikarp shiny da Vortek77 de 1.944 para 1.847 sem o ok dela. Anúncio de shiny que vence volta no mesmo preço. */
   const shinyDaExtra = (x, a) => !!((x && x.f && x.f.shiny) || (a && a.f && a.f.shiny) || /\bshiny\b/i.test(String((x && x.nome) || '')));
+  const VENCIDO_ESPERA_MS = 30 * 60e3;
   function cuidarAnunciosExtras(nick, d) {
     const agora = Date.now(), tpl = formatoEditar(), an = d.an || [];
     let mudou = false, pedidos = 0;
@@ -6046,12 +6047,14 @@
     for (const k of Object.keys(planosExtras)) {
       const x = planosExtras[k]; if (!x || x.nick !== nick) continue;
       const vivo = x.aid ? an.some((a) => a.id === x.aid) : an.some((a) => a.pid === x.pid);
-      if (vivo) continue;
+      if (vivo) { if (x.sumiuEm) { delete x.sumiuEm; mudou = true; } continue; }
       if (!((d.meusEm || d.em || 0) > (x.criado || 0) + 3 * 60e3)) continue;
       if (x.pid && x.ultimoPreco > 0 && (d.pk || []).some((p) => p.id === x.pid)) naoVendeuA(x.pid, x.ultimoPreco); // 2.11.45: saiu sem vender
       // 2.11.44: venceu sem vender (o pokemon voltou para a conta perto da hora de vencer): anuncia de novo no preço da escada, sem mensagem
       const voltou = x.pid && (d.pk || []).some((p) => p.id === x.pid), venceu = x.expira && (d.meusEm || d.em || agora) >= x.expira - 15 * 60e3;
       /* 5/12 11h00, Scizor Nv 1351 da CoxinhaFria (#12538069): o anúncio venceu com a conta em 10 de 10 (a vaga dele foi para um Charizard que esperava na fila), o pedido de anunciar de novo foi repetido 4 vezes e cada um virou um aviso. Sem vaga na extra, o pedido espera a vaga abrir, sem contar tentativa e sem mensagem. */
+      /* 6/12 10h03, Bastiodon shiny da CapivaraZen (#138043354): o anúncio venceu a 3.899 e ele ficou fora do Mercado até ela ver o aviso. A extra tira o anúncio da lista na hora, mas a lista de pokemon da conta só é lida de novo um pouco depois; nesse intervalo o anúncio já sumiu e o pokemon ainda não aparece, e o plano era apagado sem pedir o anúncio de novo. Anúncio que some na hora de vencer espera o pokemon aparecer por até 30 minutos. */
+      if (!voltou && venceu && !x.fixo) { if (!x.sumiuEm) { x.sumiuEm = agora; mudou = true; } if (agora - x.sumiuEm < VENCIDO_ESPERA_MS) continue; }
       const semVaga = an.filter((a) => a.pid).length >= VITRINE_MAX;
       if (voltou && semVaga && !x.fixo && ((venceu && (x.relistes || 0) < 6) || (x.pedido && x.pedido.criar))) {
         if (!x.semVaga) { x.semVaga = agora; relatorio.push([agora, nick + ': ' + x.nome, 'venceu sem vender e a conta está com ' + VITRINE_MAX + ' de ' + VITRINE_MAX + ' anúncios: espero abrir vaga para anunciar de novo']); salvar('relatorio', relatorio); mudou = true; }
@@ -6062,7 +6065,7 @@
         let p = shinyDaExtra(x, null) ? x.ultimoPreco : Math.max(1, Math.round(x.ultimoPreco * 0.95)); // 2.11.45: não vendeu neste preço: volta um degrau abaixo (shiny volta no mesmo preço)
         try { if (x.pl && !x.pl.manual && !shinyDaExtra(x, null)) { const alvo = precoAlvo(Object.assign({}, x.pl, { inicio: x.inicio }), agora); if (alvo > 0) p = Math.min(p, Math.round(alvo)); } } catch (e) {}
         publicarComando(nick, { a: 'anunciar', pid: x.pid, p, d: 3 });
-        Object.assign(x, { aid: null, criado: agora, ultimoPreco: p, ultimaMudanca: agora, pedido: { p, em: agora, criar: true }, expira: 0, relistes: (x.relistes || 0) + 1 });
+        Object.assign(x, { aid: null, criado: agora, ultimoPreco: p, ultimaMudanca: agora, pedido: { p, em: agora, criar: true }, expira: 0, sumiuEm: 0, relistes: (x.relistes || 0) + 1 });
         relatorio.push([agora, nick + ': ' + x.nome, 'venceu sem vender: anunciado de novo por ' + p + ' (a escada continua)']); salvar('relatorio', relatorio); mudou = true; continue;
       }
       /* 2.36.0 (30/11, Lucario Nv 838 da CoxinhaFria): o pedido de anunciar (o primeiro ou o de anúncio vencido) pode se perder no caminho; em 30/11 17h27 ele saiu com as extras sem ler os avisos, o plano foi apagado na leitura seguinte e o pokemon ficou parado na Coleção sem aviso. Agora o pedido é repetido até 3 vezes e, se nem assim o anúncio aparecer, ela é avisada uma vez, com o comando pronto. */

@@ -771,6 +771,22 @@ caso('4/12 20h12, decisão dela: anúncio de shiny de extra que vence volta no m
   igual(cmds.length, 1, 'pedidos de anunciar de novo'); igual(cmds[0].p, 5499, 'preço do anúncio refeito');
 });
 
+caso('6/12 10h03, Bastiodon shiny da CapivaraZen venceu a 3.899 e ficou fora do Mercado: o anúncio some da lista antes de o pokemon aparecer na conta, e o plano espera por ele em vez de ser apagado', () => {
+  const relogio = { t: Date.now() }, d3 = relogio.t - 72 * 3600e3;
+  const c = principal(5833, { tgChat: '1', formatos: FORMATO_EDITAR, planosExtras: {
+    138043354: { nick: 'CapivaraZen', pid: 138043354, nome: 'Bastiodon Nv 2545', f: { nome: 'Bastiodon', level: 2545, shiny: true }, pl: null, semBase: true, criado: d3, inicio: d3, ultimaMudanca: d3, ultimoPreco: 3899, pedido: null, fixo: false, seguraAte: 0, expira: relogio.t - 60e3, relistes: 0 } } });
+  const bastiodon = { id: 138043354, nome: 'Bastiodon', level: 2545, shiny: true };
+  const pedidos = () => (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((s) => s.k === 'cmd' && s.a === 'anunciar' && s.pid === 138043354);
+  c.T.cuidarAnunciosExtras('CapivaraZen', { em: relogio.t, meusEm: relogio.t, pk: [], an: [] });
+  igual(pedidos().length, 0, 'pedido antes de o pokemon aparecer na conta'); igual(!!c.guardado.get('planosExtras')[138043354], true, 'o plano continua guardado');
+  c.T.cuidarAnunciosExtras('CapivaraZen', { em: relogio.t + 1, meusEm: relogio.t + 1, pk: [bastiodon], an: [] });
+  igual(pedidos().length, 1, 'pedido de anunciar de novo quando ele aparece'); igual(pedidos()[0].p, 3899, 'shiny volta no mesmo preço');
+  const vendido = principal(5833, { tgChat: '1', formatos: FORMATO_EDITAR, planosExtras: {
+    138043354: { nick: 'CapivaraZen', pid: 138043354, nome: 'Bastiodon Nv 2545', f: { nome: 'Bastiodon', level: 2545, shiny: true }, pl: null, semBase: true, criado: d3, inicio: d3, ultimaMudanca: d3, ultimoPreco: 3899, pedido: null, fixo: false, seguraAte: 0, expira: relogio.t - 60e3, relistes: 0, sumiuEm: Date.now() - 31 * 60e3 } } });
+  vendido.T.cuidarAnunciosExtras('CapivaraZen', { em: relogio.t, meusEm: relogio.t, pk: [], an: [] });
+  igual(!!(vendido.guardado.get('planosExtras') || {})[138043354], false, 'vendido no fim do prazo: depois de 30 minutos sem aparecer, o plano sai');
+});
+
 /* ---------- teto de estoque da principal (4/12 16h04 a 18h55: 7 compras barradas com "7.840 de 7.842") ---------- */
 caso('4/12 19h51, teto de estoque: a principal mede só o estoque dela (com o Lucario shiny de 3.600 da trilha de shiny caro) sobre as Gemas dela; shiny das extras e reforço do Coach ficam fora', () => {
   const t = Date.now() - 3600e3, cp = {}, bots = {}, log = [], pvp = {};
