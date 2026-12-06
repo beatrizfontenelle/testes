@@ -87,8 +87,8 @@ const SHINY = [
   ['29/11 Mawile Nv 1051 a 1.000', 1000, 2599, 2500, 1],
   ['29/11 Abomasnow Nv 1491 a 1.200', 1200, 3100, 2300, 1],
   ['29/11 Snover Nv 40 a 1.500', 1500, 4000, 2500, 0.5],
-  ['30/11 Vaporeon Nv 2294 a 5.500 (faixa de 40% a 50%, pessimista paga 1,5 vez)', 5500, 12086, 11000, 0.5],
-  ['30/11 Yanmega Nv 868 a 1.000 (faixa de 40% a 50%, pessimista sem a taxa não paga 1,5 vez)', 1000, 2278, 1500, 0],
+  ['30/11 Vaporeon Nv 2294 a 5.500 (46%; comprava com o pessimista pagando 1,5 vez; em 6/12 19h54 ela tirou a faixa de 40% a 50%)', 5500, 12086, 11000, 0],
+  ['30/11 Yanmega Nv 868 a 1.000 (44%)', 1000, 2278, 1500, 0],
   ['30/11 Gulpin Nv 189 a 1.000', 1000, 2312, 1500, 0],
   ['30/11 Relicanth Nv 1239 a 850', 850, 1864, 1400, 0],
   ['29/11 Larvitar Nv 240 a 1.030 (57% da estimativa)', 1030, 1805, 1400, 0],
@@ -110,7 +110,9 @@ caso('degrau de shiny: até 25% da estimativa sem o pessimista pagar 1,5 vez usa
   const { T } = principal(5231, REGRA_CHEIA);
   igual(T.simDegrau(0.25, 1400, 1000), 0.7, 'até 25%');
   igual(T.simDegrau(0.40, 1400, 1000), 0.5, 'até 40%');
-  igual(T.simDegrau(0.45, 1400, 1000), 0, 'de 40% a 50% sem a trava do pessimista');
+  igual(T.simDegrau(0.4005, 1400, 1000), 0.5, '40,05% conta como 40% (Larvitar shiny a 1.000 de 27/11)');
+  igual(T.simDegrau(0.45, 1400, 1000), 0, 'de 40% a 50%: não compra');
+  igual(T.simDegrau(0.45, 9000, 1000), 0, 'de 40% a 50% nem com o pessimista pagando 1,5 vez (decisão dela em 6/12 19h54)');
   igual(T.simDegrau(0.52, 9000, 1000), 0, 'acima de 50%');
 });
 
@@ -332,7 +334,7 @@ caso('1/12 11h56, print dela: seis comandos colados numa mensagem só são execu
   T.tgComando('ordens teto 3500\nordens esticado 3700\nordens tolerancia 5\nordens reserva 3300\nordens\nordens parar', {});
   igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
+  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral; 6/12: "giro" entrou com a regra de shiny por giro; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de ordem e chave');
 });
 
@@ -458,7 +460,10 @@ caso('3/12 09h39, print dela: o Bastiodon shiny comprado a 2.300 pela trilha de 
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   contem(fonte, "if (fim) return acabar({ sugerido: u.valor, piso: u.pes > 0 ? u.pes : u.valor, topo: u.valor", '09h47: anunciar sem preço um shiny usa o mesmo número (antes sairia pelos 3.000 do caminho antigo)');
   const { T } = timeDeTeste();
-  T.salvar('simShiny', [{ t: Date.now(), ad: 2504547, pid: 138043354, ia: 6800, modelo: 6003, pes: 4500, conf: 'média' }]);
+  T.salvar('simShiny', [{ t: Date.now(), ad: 2504547, pid: 138043354, ia: 6800, modelo: 6003, pes: 4500, conf: 'média', giro: 'gira', coef: 1 }, { t: Date.now(), ad: 2437687, pid: 226693355, ia: 9000, modelo: 7208, pes: 6500, conf: 'média' }]);
+  T.salvar('censoEspecies', { t: Date.now(), lidos: 100, total: 100, e: { Lucario: 7 } });
+  { const l = T.precoShiny({ id: 226693355, nome: 'Lucario', shiny: true, level: 2195, nota: 5.817, quality: 1.101, potencia: 1 }); /* 6/12 19h54, decisão dela: o coeficiente do giro vale também no preço de anúncio; o registro antigo da simulação (sem coeficiente) é corrigido na leitura */
+    igual(l.valor, 4325, 'Lucario shiny (espécie lenta, registro de antes da 2.91.0): 7.208 vezes 0,6'); igual(l.pes, 3900, 'pessimista do Lucario: 6.500 vezes 0,6'); }
   const u = T.precoShiny({ id: 138043354, nome: 'Bastiodon', shiny: true, level: 2545, nota: 5.854, quality: 1.03, potencia: 3 });
   igual(u.valor, 6003, '09h50, função única de preço de shiny: vale o menor entre a IA (6.800) e o modelo (6.003)'); igual(u.pes, 4500, 'o pessimista é o da IA');
   for (const uso of ['const u = precoShiny(f, r.id);', 'const u = precoShiny(f);', "const av = p.shiny && origem === 'compra' ? precoShiny(p) : null;", "{ pes: reg.pes, b: { justo: ref }, co: ref, pi: reg.pes }"]) contem(fonte, uso, 'reforço, comando de preço, anunciar, pergunta do shiny que chega e sinal das extras usam o mesmo número');
@@ -825,6 +830,47 @@ caso('5/12 11h00, Scizor da CoxinhaFria venceu com a conta em 10 de 10: o pedido
   igual(pedidos(c).length, 1, 'pedidos de anunciar quando abriu vaga'); igual(pedidos(c)[0].p, 58, 'preço do anúncio refeito (um degrau abaixo de 61)');
 });
 
+/* ---------- giro da espécie (6/12 19h54 a 20h15, decisões dela depois do estudo da noite) ---------- */
+const AGORA_MIN = Math.floor(Date.now() / 60e3);
+const vendasShiny = (porEspecie) => { const V = []; let id = 1; for (const [nome, n] of Object.entries(porEspecie)) for (let i = 0; i < n; i++) V.push([id++, AGORA_MIN - 60 * (1 + (i % 600)), nome, 100, 5800, 120, 1100, 1, 1, 0, 300000, 0, 5000000 + id]); return V; };
+const GIRO_6_12 = { vendas: vendasShiny({ Bastiodon: 14, Poliwrath: 6, Magikarp: 14, Lucario: 10, Chimchar: 143 }), censoEspecies: { t: Date.now(), lidos: 8040, total: 9108, e: { Bastiodon: 2, Poliwrath: 2, Magikarp: 10, Lucario: 7, Chimchar: 66 } }, freioCompras: false };
+caso('6/12 19h54, decisão dela: a estimativa de shiny é corrigida pelo giro da espécie (gira 1, média 0,7, lenta 0,6); Poliwrath, Magikarp e Lucario deixam de comprar, Bastiodon e Chimchar continuam', () => {
+  const { T } = principal(5231, GIRO_6_12);
+  igual(T.shinyGiro('Bastiodon').classe, 'gira', 'Bastiodon: 14 vendas no mês e 2 anunciados'); igual(T.shinyGiro('Bastiodon').coef, 1, 'coeficiente do Bastiodon');
+  igual(T.shinyGiro('Poliwrath').classe, 'média', 'Poliwrath: 6 vendas e 2 anunciados'); igual(T.shinyGiro('Poliwrath').coef, 0.7, 'coeficiente do Poliwrath');
+  igual(T.shinyGiro('Magikarp').classe, 'lenta', 'Magikarp: 14 vendas e 10 anunciados'); igual(T.shinyGiro('Lucario').coef, 0.6, 'coeficiente do Lucario');
+  igual(T.shinyGiro('Chimchar').classe, 'gira', 'Chimchar: 143 vendas no mês valem mesmo com 66 anunciados');
+  const com = (nome, preco, ia, modelo, pes) => { const k = T.shinyGiro(nome).coef, i = Math.round(ia * k), m = Math.round(modelo * k), p = Math.round(pes * k), ref = Math.min(i, m); return T.shinyForte(preco <= 0.5 * ref, preco, i, m, p) ? T.simDegrau(preco / ref, T.liquido(p), preco, ref) : 0; };
+  igual(com('Poliwrath', 2695, 11500, 8158, 8000), 0, 'Poliwrath shiny a 2.695 (3/12): 47% da estimativa corrigida de 5.711');
+  igual(com('Magikarp', 700, 2300, 1944, 1700), 0, 'Magikarp shiny a 700 (3/12): 60% da estimativa corrigida de 1.166');
+  igual(com('Lucario', 3600, 9000, 7208, 6500), 0, 'Lucario shiny a 3.600 (1/12): 83% da estimativa corrigida de 4.325');
+  igual(com('Bastiodon', 2300, 6800, 6003, 4500), 1, 'Bastiodon shiny a 2.300 (3/12): espécie que gira, compra como antes');
+  igual(com('Chimchar', 1700, 5000, 4859, 3300), 1, 'Chimchar shiny a 1.700 (1/12): espécie que gira, compra como antes');
+  igual(com('Magikarp', 280, 2300, 1944, 1700), 1, 'espécie lenta continua comprando no desconto fundo (24% da corrigida)');
+});
+caso('6/12: sem censo no bot, ou com censo de mais de 3 dias, a espécie conta como média (o prudente); 100+ vendas no mês gira mesmo sem censo', () => {
+  const sem = principal(5231, { vendas: GIRO_6_12.vendas });
+  igual(sem.T.shinyGiro('Bastiodon').classe, 'média', 'sem censo'); igual(sem.T.shinyGiro('Chimchar').classe, 'gira', '143 vendas sem censo');
+  const velho = principal(5231, { vendas: GIRO_6_12.vendas, censoEspecies: Object.assign({}, GIRO_6_12.censoEspecies, { t: Date.now() - 4 * 864e5 }) });
+  igual(velho.T.shinyGiro('Bastiodon').classe, 'média', 'censo de 4 dias');
+});
+caso('6/12 20h01, decisão dela: um shiny de espécie média ou lenta por vez na família; o Lucario em aberto ocupa a vaga, e espécie que gira não ocupa', () => {
+  const aberta = (pid, nome, custo) => ({ compradosPeloBot: { [pid]: Date.now() - 3600e3 }, comprasPorPokemon: { [pid]: { em: Date.now() - 3600e3, moeda: 'orb', bruto: custo } }, comprasLog: [{ em: Date.now() - 3600e3, nome: nome + ' (Q 1,1, P1, IV 115, nota 5,8) por ' + custo + ' Gemas', custoG: custo, pvp: true, item: false, pid, via: 'shiny caro (automático)' }] });
+  const lento = principal(5231, Object.assign({}, GIRO_6_12, aberta(226693355, 'Lucario shiny Nv 2195', 3600)));
+  igual((lento.T.shinyLentoAberto() || {}).nome, 'Lucario shiny Nv 2195', 'vaga ocupada pelo Lucario');
+  const gira = principal(5231, Object.assign({}, GIRO_6_12, aberta(138043354, 'Bastiodon shiny Nv 2545', 2300)));
+  igual(gira.T.shinyLentoAberto(), null, 'Bastiodon em aberto não ocupa a vaga');
+  igual(principal(5231, GIRO_6_12).T.shinyLentoAberto(), null, 'sem shiny em aberto a vaga está livre');
+});
+caso('6/12: os números do giro mudam pelo Telegram ("giro lenta 0,5", "giro dias 8 25", "giro vendas 150"), nunca fixos no código', () => {
+  const c = principal(5231, GIRO_6_12);
+  igual(c.T.comandoGiro('giro lenta 0,5'), true, 'comando reconhecido'); igual(c.T.shinyGiro('Magikarp').coef, 0.5, 'coeficiente novo da lenta');
+  c.T.comandoGiro('giro dias 5 25'); igual(c.T.shinyGiro('Bastiodon').classe, 'média', 'com o limite de 5 dias o Bastiodon (6 dias) deixa de girar');
+  c.T.comandoGiro('giro vendas 150'); igual(c.T.shinyGiro('Chimchar').classe, 'média', 'com 150 vendas de corte o Chimchar (143, 16 dias) vira média');
+  igual(c.T.comandoGiro('giro lenta 3'), true, 'coeficiente acima de 1 é recusado com explicação'); igual(c.T.shinyGiro('Magikarp').coef, 0.5, 'e não muda nada');
+  igual(c.T.comandoGiro('girar'), false, 'outra palavra não é o comando');
+});
+
 /* ---------- freio de compras (5/12 19h22; a chave separada da faixa de 40% a 50% saiu às 19h32 a pedido dela) ---------- */
 caso('5/12 19h22, decisão dela: com o freio de compras, shiny só até 25% da estimativa e revenda comum só a absurda e o quase de graça', () => {
   const { T } = principal(5231);
@@ -836,7 +882,8 @@ caso('5/12 19h22, decisão dela: com o freio de compras, shiny só até 25% da e
   igual(T.travaRevenda(400, 1100, 120, null, true), '', 'compra absurda passa'); igual(T.travaRevenda(0.5, 40, 30, null, false), '', 'quase de graça passa');
   const solto = principal(5231, { freioCompras: false });
   igual(solto.T.travaRevenda(50, 60, 30, null, false), '', 'com o freio solto a compra comum volta');
-  igual(solto.T.shinyForte(true, 3600, 8500, 7208, 6500), true, 'com o freio solto volta a regra cheia do shiny (Lucario a 3.600, 50%)');
+  igual(solto.T.shinyForte(true, 3600, 8500, 7208, 6500), false, 'com o freio solto o Lucario a 3.600 (50%) não volta: a faixa de 40% a 50% saiu em 6/12 19h54, decisão dela');
+  igual(solto.T.shinyForte(true, 2300, 7500, 6003, 4500), true, 'com o freio solto a regra vai até 40% (Bastiodon a 2.300, 38%)');
   const soShiny = principal(5231, { freioCompras: 'shiny' });
   igual(soShiny.T.travaRevenda(50, 60, 30, null, false), '', 'freio só nos shiny: a compra comum passa'); igual(soShiny.T.shinyForte(true, 2300, 7500, 6003, 4500), false, 'freio só nos shiny: Bastiodon a 38% não passa');
 });
