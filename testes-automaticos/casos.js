@@ -201,6 +201,17 @@ caso('ponte: o botão de anunciar da extra vai para o Telegram só no formato ex
   igual(aviso('comprou C', [[{ text: 'x', callback_data: 'ok:123' }]]).reply_markup, undefined, 'botão de outro tipo');
 });
 
+caso('7/12, auditoria H1: a ponte só aceita aviso e pulso vindos da própria página do jogo (um quadro de outro site não consegue mandar mensagem com cara de bot ao Telegram dela)', () => {
+  const relogio = { t: 1e12 }, ouv = [];
+  const c = carregar(path.join(RAIZ, 'pokeidle-extra-ponte.user.js'), { guardado: { tgToken: 'tokendeteste', tgChat: '1' }, antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.addEventListener = (tipo, fn) => { if (tipo === 'message') ouv.push(fn); }; } });
+  const mandar = (origin, texto) => { for (const fn of ouv) fn({ origin, data: { pokeidleExtraAviso: { conta: 'CapivaraZen', texto, quando: relogio.t, botoes: [[{ text: '✅ Anunciar a 5.000', callback_data: 'cmd:capivarazen anunciar #203990204 1' }]] } } }); };
+  const antes = c.pedidos.length;
+  mandar('https://outro-site.example', 'comprou X (falso)');
+  igual(c.pedidos.length, antes, 'aviso de outra origem não vira mensagem');
+  mandar('https://pokeidle.io', 'comprou Y');
+  igual(c.pedidos.length, antes + 1, 'aviso da página do jogo continua indo');
+});
+
 /* ---------- aba travada volta sozinha (1/12, pedido dela para a viagem) ---------- */
 caso('1/12, jogo sem mandar nada há mais de 6 minutos: recarrega só se o site do jogo responde, uma vez a cada 15 minutos (principal e extras)', () => {
   const montar = (arquivo, guardado) => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: ponte das extras
 // @namespace    biafontenelle.pokeidle
-// @version      1.18
+// @version      1.19
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @description  Ponte das contas extras do PokeIdle da Bia: Telegram, GitHub e sinal de vida. O histórico das versões fica no git.
@@ -18,7 +18,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.18';
+  const VERSAO = '1.19';
 
   const TOKEN_DO_ARQUIVO = 'COLE_AQUI_O_TOKEN', CHAT_DO_ARQUIVO = '1451127393';
   // 1.3: o token e o chat ficam guardados no Tampermonkey deste perfil. Se o arquivo vier sem eles (cópia do Projeto), usa os guardados; se vier com eles, guarda.
@@ -252,6 +252,7 @@
   }
   window.addEventListener('message', (e) => {
     const d = e && e.data; if (!d) return;
+    if (e.origin !== location.origin) return; /* 1.19 (7/12, H1 da auditoria): só vale mensagem da própria página do jogo; o pulso e o aviso não conferiam a origem */
     if (d.pokeidleExtraPulso) { ultimoPulsoPagina = Date.now(); if (d.pokeidleExtraPulso.conta) conta = String(d.pokeidleExtraPulso.conta); if (d.pokeidleExtraPulso.versao) versaoExtra = String(d.pokeidleExtraPulso.versao); lerQuadro(); return; }
     /* 1.17 (1/12): o estado pequeno da conta vai para estado/NICK.json; a principal lê esse arquivo a cada 15 s. Um envio por vez; se chegar outro no meio, só o mais novo é mandado depois. */
     const es = d.pokeidleExtraEstado;
@@ -317,7 +318,6 @@
     } catch (e) {}
   }, 5 * 60e3);
   if (typeof GM_registerMenuCommand === 'function') {
-    (() => {})('Baixar o relatório desta conta extra', () => paraPagina({ pokeidleExtraPedido: 'relatorio' }));
     GM_registerMenuCommand('Colar a chave do GitHub (relatórios)', () => ghMenuChave(String(conta || 'extra').replace(/[^A-Za-z0-9_.-]/g, '') || 'extra')); // 1.5
     GM_registerMenuCommand('Colar o token e o chat do Telegram', () => { // 1.3
       const txt = window.prompt('Cole a linha do script antigo que tem o TOKEN e o CHAT (a linha inteira serve). Ficam guardados só neste Tampermonkey.') || '';

@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.44
+// @version      1.45
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
-// @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. (1.40, 30/11: limpeza de variáveis sem uso.) O histórico das versões fica no git.
+// @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. O histórico das versões fica no git.
 // @match        https://www.twitch.tv/*
 // @match        https://kick.com/*
 // @match        https://pokeidle.io/app*
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.44';
+  const VERSAO = '1.45';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -540,7 +540,6 @@
   }
   const ler = (k, padrao) => { try { const v = GM_getValue(k); return v === undefined ? padrao : v; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { GM_setValue(k, v); } catch (e) { /* nada */ } };
-  if (ler('premios_relidos', '') !== '1.24') { gravar('premios_relidos', '1.24'); gravar('t_premios_kk', 0); } // 1.24: relê os pacotes da Kick (denissnider sumiu da lista)
   const $ = (s, r) => (r || document).querySelector(s);
   const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
   function logar(txt) {
@@ -1579,7 +1578,7 @@
         for (const p of ['tw', 'kk']) {
           const nao = naoSegue(p);
           if (nao.length) partes.push('<b>' + NOME[p] + ', parceiros que você não segue</b>' + (p === 'tw' ? ' (seguir dá +300 pontos de uma vez em cada)' : '') + ': ' +
-            nao.map((c) => '<a href="' + urlCanal(p, c) + '" target="_blank" rel="noopener">' + c + '</a>').join(', '));
+            nao.map((c) => '<a href="' + urlCanal(p, c) + '" target="_blank" rel="noopener">' + esc(c) + '</a>').join(', '));
         }
         const html = partes.join('<br>');
         if (sg.dataset.html !== html) { sg.dataset.html = html; sg.innerHTML = html; }
@@ -1591,11 +1590,6 @@
       gravar('central', { id: meuId, t: agora() });
       const c0 = cfg();
       if (!c0.ativo || !souLider('central', meuId, 150e3)) return;
-      if (!ler('kk_teto_131', 0)) { // 1.31: o limite de 2 abas da Kick foi medido com outra sessão da conta ocupando uma vaga; esquece uma vez
-        gravar('kk_teto_131', agora());
-        const aj = ler('ajuste_kk', {});
-        if (aj && aj.teto) { aj.teto = null; gravar('ajuste_kk', aj); logar('Kick: esqueci o limite de 2 abas (medido em 18/11 com outra sessão da conta ocupando uma vaga); com o +1 dá para testar 3'); }
-      }
       // número de abas de cada plataforma, pela medição
       for (const p of ['tw', 'kk']) {
         const tAj = ler('t_ajuste_' + p, 0);
@@ -1811,12 +1805,6 @@
     // Confere a cada minuto, de 5 a 20 min depois do resgate; só desliga o automático se em 20 min o jogo não mostrar as horas.
     // 1.28: canal ao vivo agora (pela lista de canais ao vivo que a central atualiza)
     function vivoAgora(p, c) { const v = ler('vivos_' + p, {}) || {}; return !!(v[c] && v[c].sid); }
-    // 1.28: o bloqueio da Kick de 19/11 01:36 veio de resgates em canal fora do ar; desfaz uma vez
-    if (!ler('mig128', false)) {
-      gravar('mig128', true);
-      const b = ler('auto_bloq_kk', null);
-      if (b && /^2 resgates seguidos/.test(b.motivo || '')) { gravar('auto_bloq_kk', null); gravar('auto_falhas_kk', 0); logar('Kick: resgate automático religado (1.28: as 2 falhas da madrugada foram em canal fora do ar)'); }
-    }
     function conferirResgates() {
       for (const p of ['tw', 'kk']) {
         const c = ler('conferir_' + p, null);
@@ -1847,17 +1835,8 @@
         mostrar();
       }
     }
-    if (!ler('mig132', false)) { gravar('mig132', true); for (const p of ['tw', 'kk']) { const b = ler('auto_bloq_' + p, null); if (b && /não mostrou as horas/.test(b.motivo || '')) { gravar('auto_bloq_' + p, null); gravar('auto_falhas_' + p, 0); logar(NOME[p] + ': resgate automático religado (1.32: a hora de 23/11 12:27 entrou no jogo depois dos 20 min)'); } } }
     setInterval(reverBloqueios, 60e3);
     setInterval(conferirResgates, 60e3);
-    // 1.27: o bloqueio das 19:37 de 18/11 foi à toa (a hora entrou no jogo); desfaz uma vez
-    if (!ler('mig127', false)) {
-      gravar('mig127', true);
-      for (const p of ['tw', 'kk']) {
-        const b = ler('auto_bloq_' + p, null);
-        if (b && b.motivo === 'o jogo não mostrou as horas resgatadas') { gravar('auto_bloq_' + p, null); gravar('auto_falhas_' + p, 0); logar(NOME[p] + ': resgate automático religado (1.27: o jogo só tinha demorado para mostrar a hora)'); }
-      }
-    }
     async function resgatarAgora(p, tipo, h) {
       atualizarCustos();
       const cs = canaisQuePagam(p, tipo, h);
@@ -1884,7 +1863,7 @@
       const jogo = ler('jogo_bonus', null);
       if (!jogo || agora() - jogo.t > 15 * MIN) return;
       for (const p of ['tw', 'kk']) {
-        { // 1.28: desligado por 2 falhas tenta de novo sozinho depois de 3 h (falha de botão não gasta pontos)
+        { // 1.28: desligado por 2 falhas tenta de novo sozinho depois de 20 min (falha de botão não gasta pontos)
           const b = ler('auto_bloq_' + p, null);
           if (b && /^2 resgates seguidos/.test(b.motivo || '') && agora() - b.t > H / 3) { gravar('auto_bloq_' + p, null); gravar('auto_falhas_' + p, 0); logar(NOME[p] + ': resgate automático religado sozinho (20 min depois das 2 falhas) para tentar de novo'); }
         }
