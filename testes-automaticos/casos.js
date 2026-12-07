@@ -463,7 +463,7 @@ caso('3/12 07h08, print dela: "anunciar #252189517" de um Pupitar que o bot tinh
 
 caso('3/12 08h48, medida da tela travada (seção "Onde o bot gasta tempo"): a correção do modelo travava 12,6 s de uma vez e o painel de metas 5 s a cada 5 min. A correção anda em pedaços e o valor de saída de um pokemon fica guardado por 10 minutos', () => {
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, "if (i + 150 < fila.length) setTimeout(() => pedaco(i + 150), 400); else fecha();", 'a correção do modelo solta a tela a cada 150 vendas');
+  contem(fonte, "if (i < fila.length) setTimeout(() => pedaco(i), 400); else { v3DriftMemo.m = guardadas; fecha(); }", 'a correção do modelo solta a tela entre os pedaços (em 7/12 o pedaço passou de 150 vendas para 40 previsões novas, e as já feitas ficam guardadas)');
   contem(fonte, "if (m && Date.now() - m.em < 60 * 60e3 && Math.abs((p.level || 0) - m.nv) < 20) return m.v;", 'o valor de saída não é refeito a cada chamada');
 });
 
@@ -1005,6 +1005,66 @@ caso('7/12, auditoria G1: preço digitado com um dígito a menos ("mudar #códig
   contem(fonte, "const avisoP = precoDado ? avisoPreco(precoDado, 0, custoEmGemas(p.id)) : '';", 'o "anunciar #código PREÇO" da principal confere o custo');
   contem(fonte, 'const aviso = avisoPreco(precoDado, 0, custoExtra(pid));', 'o "anunciar #código PREÇO" da extra também');
 });
+caso('7/12, auditoria O2 e O5: a medição das compras das extras acha a venda pelo código do pokemon (índice) com o mesmo resultado de antes: vendida, em aberto, e venda nos 6 min do próprio sorteio fora', () => {
+  const t = Date.now() - 2 * 864e5, min = (ms) => Math.round(ms / 60e3);
+  const venda = (id, quandoMs, nome, gemas, pid) => [id, min(quandoMs), nome, 800, 3900, 120, 1700, 2, 0, 0, gemas * 100, 0, pid];
+  const g = { familiaSorteios: { 3001: { levou: 'Vortek77', t, desc: 'Tyranitar Nv 800 (Q 1,7, P2, IV 120, nota 3,9) por 50 Gemas' }, 3002: { levou: 'CapivaraZen', t, desc: 'Garchomp Nv 900 (Q 1,7, P2, IV 120, nota 3,9) por 80 Gemas' }, 3003: { levou: 'CoxinhaFria', t, desc: 'Scizor Nv 700 (Q 1,7, P2, IV 120, nota 3,9) por 40 Gemas' } },
+    sorteios: [[t, 3001, 5, 'Tyranitar Nv 800 (Q 1,7, P2, IV 120, nota 3,9) por 50 Gemas', 'levou a Vortek77 (família)', 555001], [t, 3002, 5, 'Garchomp Nv 900 (Q 1,7, P2, IV 120, nota 3,9) por 80 Gemas', 'levou a CapivaraZen (família)', 555002], [t, 3003, 5, 'Scizor Nv 700 (Q 1,7, P2, IV 120, nota 3,9) por 40 Gemas', 'levou a CoxinhaFria (família)', 555003]],
+    vendas: [venda(1, t + 60e3, 'Tyranitar', 50, 555001), venda(2, t + 5 * 3600e3, 'Tyranitar', 120, 555001), venda(3, t + 9 * 3600e3, 'Tyranitar', 200, 555001), venda(4, t + 2 * 60e3, 'Scizor', 40, 555003), venda(5, t + 3600e3, 'Outro', 10, 999)],
+    viaLance: { 3001: ['regra', t] }, sinaisExtras: [[t, 3002, 'gemas25', 'modelo geral', 'Garchomp', 30], [t, 3002, 'gemas25', 'IA', 'Garchomp', 30]] };
+  const m = principal(5000, g).T.medirCompras();
+  igual(m.fechadas.length, 1, 'uma compra de extra vendida'); igual(m.fechadas[0].via, 'extra Vortek77', 'de quem'); igual(m.fechadas[0].caminho, 'regra', 'o caminho vem do registro do lance');
+  igual(Math.round(m.fechadas[0].recebido), 104, 'a venda que conta é a primeira depois de 6 min do sorteio (120 Gemas, líquido 104), não a do próprio sorteio nem a última');
+  igual(m.abertas.length, 2, 'duas em aberto'); igual(m.abertas.map((a) => a.pid).sort().join(','), '555002,555003', 'quais: a sem venda e a que só tem a venda do próprio sorteio');
+  igual(typeof m.abertas.find((a) => a.pid === 555002).caminho, 'string', 'sem registro do lance, o caminho vem do primeiro sinal guardado');
+});
+
+caso('7/12, auditoria O4: a correção do modelo pelo mercado recente guarda a previsão de cada venda; a segunda passada dá o mesmo resultado sem refazer nenhuma previsão (antes refazia todas, de hora em hora)', () => {
+  const relogio = { t: Date.now() }, agendados = [], min = Math.round(relogio.t / 60e3);
+  const vendas = []; for (let i = 0; i < 100; i++) vendas.push([7000 + i, min - 60 - i, 'Abomasnow', 500 + 10 * i, 3600 + 5 * i, 110, 1700, 1 + (i % 4), 0, 0, (30 + i) * 100, 0, 880000 + i]);
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '5000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' },
+    guardado: { modeloNovo: JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-preco.json'), 'utf8')), vendas },
+    antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.setTimeout = (fn) => { agendados.push(fn); return agendados.length; }; } });
+  /* o bot tem fila própria de temporizadores: cada volta adianta o relógio meio segundo e chama a bomba dessa fila, até a conta fechar */
+  const passada = () => { c.guardado.delete('v3Drift'); c.T.v3DriftCalc(); let voltas = 0; while (!c.guardado.get('v3Drift') && voltas < 20) { relogio.t += 500; agendados[agendados.length - 1](); voltas++; } const d = c.guardado.get('v3Drift') || {}; return { voltas, d: JSON.stringify([d.f, d.n]) }; };
+  const a = passada();
+  igual(a.voltas, 2, 'primeira passada: 100 previsões novas em pedaços de 40, soltando a tela entre eles (duas pausas)');
+  igual(c.T.v3DriftGuardadas(), 100, 'previsões guardadas depois da primeira passada');
+  igual((c.guardado.get('v3Drift').n || []).reduce((t, x) => t + x, 0), 100, 'as 100 vendas entraram na conta');
+  const b = passada();
+  igual(b.voltas, 0, 'segunda passada: nenhuma previsão nova, fecha na hora'); igual(b.d, a.d, 'mesmo resultado');
+});
+
+caso('7/12, auditoria O1: as partidas de PvP guardadas ficam na memória da aba (uma leitura do armazenamento, não uma por partida) e cada partida nova continua sendo gravada', () => {
+  const guardado0 = { pvpTimes: [[1, 1, 1, 10, 100, 60, 100, [], []]], pvpPares: [[1, []]] };
+  const c = principal(5000, guardado0); let leituras = 0; const ler0 = c.janela.GM_getValue;
+  c.janela.GM_getValue = (k, p) => { if (k === 'pvpTimes') leituras++; return ler0(k, p); };
+  const partida = (id) => JSON.stringify({ t: 'pvp', partida: { id, venci: true, delta: 12, antes: 100, duracaoMs: 60000, meuLado: 1, oponente: { pontos: 110 }, replay: { atores: [{ g: 0, e: 'Blastoise', s: 1, nv: 300, mhp: 1000, alc: 1, cs: 2 }, { g: 1, e: 'Tyranitar', s: 2, nv: 300, mhp: 1000, alc: 1, cs: 9 }], quadros: [{ t: 1000, a: [1, 2, 0, 500, 100, 0], x: [] }, { t: 2000, a: [1, 2, 0, 500, 100, 0], x: [2] }] } } });
+  c.T.pvpPartidaEvento(partida(11)); c.T.pvpPartidaEvento(partida(12)); c.T.pvpPartidaEvento(partida(12)); c.T.pvpPartidaEvento(partida(13));
+  igual(leituras, 1, 'leituras das partidas guardadas em 4 eventos');
+  igual(c.guardado.get('pvpTimes').map((x) => x[0]).join(','), '1,11,12,13', 'as partidas novas foram gravadas, sem repetir a 12');
+  igual(c.guardado.get('pvpPares').length, 4, 'os pares de cada partida também');
+  igual(c.guardado.get('pvpTimes')[1][7][0][5], 1000, 'dano causado pelo meu pokemon na partida 11');
+});
+
+caso('7/12, auditoria D9: com o bot pausado a ordem de reforço não fica marcada "com lance" (antes ficava, nada era comprado e o aviso "o lance não virou compra" vinha de 15 em 15 min); sem pausa, o lance é marcado e a ordem guarda', () => {
+  const { T, ficha } = timeDeTeste(); T.comandoOrdem('ordem tanque garchomp 2000');
+  const o = T.reforcoCfg().ordens[0], f = ficha('Rhyperior', 1609, 5, 1.585, 16), m = T.reforcoMede(o, f);
+  const r = { id: 4242, moeda: 'orb', preco: 900, precoUnit: 900, tipo: 'pokemon', pokemonId: f.id, ficha: f, compravelEm: Date.now() + 60e3 };
+  T.salvar('lancePausado', true);
+  igual(T.reforcoComprar(o.n, r, f, m, { txt: 'teste' }), false, 'pausado: não comprou'); igual(T.reforcoCfg().ordens[0].lance, undefined, 'pausado: a ordem segue sem lance');
+  T.salvar('lancePausado', false);
+  igual(T.reforcoComprar(o.n, r, f, m, { txt: 'teste' }), true, 'sem pausa: lance marcado'); igual(T.reforcoCfg().ordens[0].lance.id, 4242, 'a ordem guarda o lance');
+});
+
+caso('7/12, auditoria O3: a montagem do histórico de 3 em 3 h (trava a tela por até 17 s) espera ela parar de mexer no jogo, por no máximo 1 h', () => {
+  const t = Date.now(), T = principal(5000, { ghHistEm: t - 3 * 3600e3 - 10 * 60e3 }).T;
+  igual(T.ghHoraDoHistorico(t, false), true, 'venceu há 10 min e ela não está mexendo: monta');
+  igual(T.ghHoraDoHistorico(t, true), false, 'venceu há 10 min e ela está mexendo: espera');
+  igual(T.ghHoraDoHistorico(t + 55 * 60e3, true), true, 'venceu há mais de 1 h: monta mesmo com ela mexendo');
+  igual(T.ghHoraDoHistorico(t - 20 * 60e3, false), false, 'ainda não venceu: não monta');
+});
+
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
   'Quase de graça em Coins (até 200 mil): só com revenda prevista de 20 Gemas ou mais. A regra está dentro de um tratador grande e ainda não tem entrada própria para teste.',

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.93.0
+// @version      2.94.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -242,10 +242,13 @@
   // 2.9.4: cada partida de PvP guardada (o jogo manda as 12 últimas junto com o ranking): [id, quando, venceu, delta, pontos antes, oponente, pontos do oponente, motivo, segundos]
   // 2.9.9: a partida completa. O jogo manda o replay de cada luta: os 10 pokemon (espécie, nível na arena, HP no tabuleiro, alcance, casa) e cada golpe.
   // Guardo um resumo por partida: [id, quando, venci, delta, pontos antes, segundos, pontos do oponente, meus, deles]; cada pokemon = [espécie, nível na arena, HP, alcance, casa, dano causado, dano sofrido, segundo em que caiu (0 = ficou de pé)].
+  let pvpTimesMem = null, pvpParesMem = null; /* 7/12 (O1 da auditoria): as partidas guardadas ficam na memória da aba. Antes cada partida relia as 1.500 guardadas do armazenamento (até meio segundo de tela travada por leitura); a gravação continua a cada partida. */
+  const pvpTimesLog = () => pvpTimesMem || (pvpTimesMem = est('pvpTimes', []) || []);
+  const pvpParesLog = () => pvpParesMem || (pvpParesMem = est('pvpPares', []) || []);
   function pvpPartidaEvento(texto) {
     const o = JSON.parse(texto), p = o && o.partida, r = p && p.replay;
     if (!p || !r || !Array.isArray(r.atores) || !Array.isArray(r.quadros) || !p.id) return;
-    const log = est('pvpTimes', []);
+    const log = pvpTimesLog();
     if (log.some((x) => x[0] === p.id)) return;
     const causou = {}, sofreu = {}, caiu = {}, multD = {}, golpes = {}, pares = {}; // 2.11.7: pares = quem bateu em quem
     for (const q of r.quadros) {
@@ -262,7 +265,7 @@
       const onde = (s) => { s = Number(s); let i = meus.indexOf(s); if (i >= 0) return [0, i]; i = deles.indexOf(s); return i >= 0 ? [1, i] : null; };
       const pp = [];
       for (const k of Object.keys(pares)) { const [x, y] = k.split('>'), A = onde(x), B = onde(y), P = pares[k]; if (A && B && P[0] > 0) pp.push([A[0], A[1], B[0], B[1], Math.round(P[0]), Math.round(P[1] / P[0]), P[2]]); }
-      const lp = est('pvpPares', []); lp.push([p.id, pp]); while (lp.length > 800) lp.shift(); salvar('pvpPares', lp);
+      const lp = pvpParesLog(); lp.push([p.id, pp]); while (lp.length > 800) lp.shift(); salvar('pvpPares', lp);
     } catch (e) { console.warn('[monitor] pares do PvP', e); }
   }
   // 2.10.1: a ponte repassa só o começo das mensagens grandes; a partida inteira é pedida a ela na mesma hora (ela guarda a mais recente e a maior de cada tipo)
@@ -273,7 +276,7 @@
     pedirTipos(['pvp'], (tp) => {
       const g = tp && tp.pvp;
       for (const t of g ? [g.recente, g.maior] : []) { if (t && t.startsWith('{"t":"pvp","partida"')) { try { pvpPartidaEvento(t); } catch (e) {} } }
-      if (id && !est('pvpTimes', []).some((x) => x[0] === id)) salvar('pvpTimesPerdidas', est('pvpTimesPerdidas', 0) + 1);
+      if (id && !pvpTimesLog().some((x) => x[0] === id)) salvar('pvpTimesPerdidas', est('pvpTimesPerdidas', 0) + 1);
     });
   }
   function pvpHistoricoEvento(texto) {
@@ -1140,18 +1143,25 @@
   const V3_DRIFT_CORTES = [100, 400];
   let v3Drift = { em: 0, f: [1, 1, 1], n: [0, 0, 0] };
   const v3DriftFaixa = (V) => (V <= V3_DRIFT_CORTES[0] ? 0 : V <= V3_DRIFT_CORTES[1] ? 1 : 2);
+  let v3DriftMemo = { versao: null, m: new Map() }; /* 7/12 (O4 da auditoria): a previsão de cada venda fica guardada por versão do modelo. Antes, de hora em hora, as previsões de todas as vendas de 48 h eram refeitas (47 de cada 48 repetidas), e cada pedaço de 150 travava a tela por até 3 s. */
   function v3DriftCalc() {
     try {
       if (!modeloNovo || !porNome || !porNome.size) return;
-      /* 3/12 08h48, medida dela: esta conta travava a tela 12,6 s de uma vez (uma previsão do modelo para cada venda de 48 h). Agora anda em pedaços de 150 vendas, soltando a tela entre um e outro. */
+      /* 3/12 08h48, medida dela: esta conta travava a tela 12,6 s de uma vez (uma previsão do modelo para cada venda de 48 h). Agora anda em pedaços, soltando a tela entre um e outro. */
       const agoraMin = Date.now() / 60000, R = [[], [], []], fila = [];
       for (const [nome, L] of porNome) for (const v of L) { if (agoraMin - v[1] > 48 * 60 || !real(v) || v[8] !== 0 || !(v[10] > 0)) continue; fila.push([nome, v]); }
       const med = (a) => { const o = a.slice().sort((x, y) => x - y); return o.length ? o[Math.floor(o.length / 2)] : 1; };
       const fecha = () => { const todos = R[0].concat(R[1], R[2]), geral = todos.length >= 60 ? med(todos) : 1, f = R.map((a) => Math.max(0.45, Math.min(1.15, a.length >= 40 ? med(a) : geral)));
         v3Drift = { em: Date.now(), f: f.map((x) => Math.round(x * 100) / 100), n: R.map((a) => a.length) }; salvar('v3Drift', v3Drift); modelos.clear(); geralCache = null; };
+      if (v3DriftMemo.versao !== modeloNovo.versao) v3DriftMemo = { versao: modeloNovo.versao, m: new Map() };
+      const antigas = v3DriftMemo.m, guardadas = new Map();
       const pedaco = (i) => { try {
-        for (const [nome, v] of fila.slice(i, i + 150)) { const p = preverNovoCru({ nome, level: v[3], nota: v[4] / 1000, potencia: v[7], quality: v[6] / 1000, ivTotal: v[5], tmAoe: v[9] !== 0 && v[9] !== '0' }); if (p && p.valor > 0) R[v3DriftFaixa(p.valor)].push((v[10] / 100) / p.valor); }
-        if (i + 150 < fila.length) setTimeout(() => pedaco(i + 150), 400); else fecha();
+        let novas = 0;
+        for (; i < fila.length && novas < 40; i++) { const [nome, v] = fila[i]; let valor = antigas.get(v[0]);
+          if (valor === undefined) { const p = preverNovoCru({ nome, level: v[3], nota: v[4] / 1000, potencia: v[7], quality: v[6] / 1000, ivTotal: v[5], tmAoe: v[9] !== 0 && v[9] !== '0' }); valor = p && p.valor > 0 ? p.valor : 0; novas++; }
+          guardadas.set(v[0], valor);
+          if (valor > 0) R[v3DriftFaixa(valor)].push((v[10] / 100) / valor); }
+        if (i < fila.length) setTimeout(() => pedaco(i), 400); else { v3DriftMemo.m = guardadas; fecha(); }
       } catch (e) { console.warn('[monitor] correção do modelo', e); } };
       pedaco(0);
     } catch (e) { console.warn('[monitor] correção do modelo', e); }
@@ -1890,7 +1900,7 @@
        Agora relê no máximo uma vez por minuto, guarda a nota de cada time já medido, e a ordem nem mede anúncio acima do teto dela. */
     const fx = reforcoCfg().faixa || [], agora = Date.now();
     if (rivaisCache && agora - rivaisCache.lido < 60e3 && rivaisCache.a === fx[0] && rivaisCache.b === fx[1] && rivaisCache.esp === !!especiesBase) return rivaisCache;
-    const g = est('v3Faixas', null), pt = est('pvpTimes', []) || [], ult = pt.length ? pt[pt.length - 1][0] : 0;
+    const g = est('v3Faixas', null), pt = pvpTimesLog(), ult = pt.length ? pt[pt.length - 1][0] : 0;
     if (rivaisCache && rivaisCache.em === (g && g.em) && rivaisCache.a === fx[0] && rivaisCache.b === fx[1] && rivaisCache.ult === ult && rivaisCache.esp === !!especiesBase) { rivaisCache.lido = agora; return rivaisCache; }
     const eu = String(ler().nick || '').toLowerCase(), faixa = [], recentes = [];
     for (const j of (g && Array.isArray(g.jogadores) ? g.jogadores : [])) {
@@ -2005,8 +2015,10 @@
   /* dá o lance pela função central (a via continua "reforço do Coach", que é a exceção da trava única decidida por ela) */
   function reforcoComprar(n, r, f, m, v) {
     const c = reforcoCfg(), o = c.ordens.find((x) => x.n === n); if (!o || o.lance || lances.has(r.id) || pagosIds.has(r.id)) return false;
-    o.lance = { id: r.id, pid: Number(r.pokemonId || f.id) || 0, nome: f.nome + ' Nv ' + f.level, em: Date.now(), sai: m.sai.id, preco: emGemas(r), saldo: Number(ler().gemas) || 0 }; reforcoSalvar(c);
     agendarLance(r, 'reforço do Coach', 'ordem de reforço ' + n + ' (' + o.funcao + ', vaga do ' + m.sai.nome + '): ' + reforcoFichaTxt(r, f, m) + '; ' + v.txt + '; ' + ivsTxt(f), '', true, null);
+    /* 7/12 (D9 da auditoria): a ordem só fica "com lance" se a função central aceitou. Antes era marcada antes; com o bot pausado nada era comprado e, de 15 em 15 min, vinha o aviso "o lance não virou compra". */
+    if (!lances.has(r.id)) return false;
+    o.lance = { id: r.id, pid: Number(r.pokemonId || f.id) || 0, nome: f.nome + ' Nv ' + f.level, em: Date.now(), sai: m.sai.id, preco: emGemas(r), saldo: Number(ler().gemas) || 0 }; reforcoSalvar(c);
     return true;
   }
   /* avalia um anúncio contra uma ordem e age: compra, pergunta ou só registra. Devolve true se deu o lance. */
@@ -2590,9 +2602,11 @@
       }), 4000);
     });
   }
+  /* 7/12 (O3 da auditoria): montar o histórico de 3 em 3 h trava a tela por até 17 s (medida de 3/12). Se ela mexeu no jogo no último minuto, a montagem espera ela parar, por no máximo 1 h; o relatório leve de 15 em 15 min segue igual. */
+  const ghHoraDoHistorico = (t, mexendo) => { const passou = t - Math.max(est('ghHistEm', 0), est('ghTentouHist', 0)) - GH_HIST_MS; return passou > 0 && (!mexendo || passou > 3600e3); };
   setInterval(() => { try {
     if (!ghChave()) return; const t = Date.now();
-    if (t - Math.max(est('ghHistEm', 0), est('ghTentouHist', 0)) > GH_HIST_MS) { salvar('ghTentouHist', t); salvar('ghTentou', t); return baixarArquivo('github'); }
+    if (ghHoraDoHistorico(t, foiVoce())) { salvar('ghTentouHist', t); salvar('ghTentou', t); return baixarArquivo('github'); }
     if (t - Math.max(est('ghUltimo', 0), est('ghTentou', 0)) > GH_AUTO_MS) { salvar('ghTentou', t); baixarArquivo('github-leve'); }
   } catch (e) {} }, 60e3);
   function pedacoTela() {
@@ -3822,6 +3836,11 @@
     /* 2.14.3 (26/11, anotação do assistente: a medição mostrava 1 venda por extra): entram também os sorteios que só as extras disputaram (a principal não entrou), que ficam em familiaSorteios e não em sorteios. Sem o código do pokemon, a venda é achada pelo caminho do registro antigo, que só cobre compra em Gemas. */
     const sorteiosMed = (est('sorteios', []) || []), idsMed = new Set(sorteiosMed.map((x) => Number(x[1])));
     const soExtras = Object.entries(familia).filter(([id, f]) => f && f.levou && Number(f.t) >= desde && !idsMed.has(Number(id))).map(([id, f]) => [Number(f.t), Number(id), 0, String(f.desc || ''), '', 0]);
+    /* 7/12 (O2 e O5 da auditoria): as duas memórias são lidas uma vez, e as vendas são procuradas por um índice pelo código do pokemon, montado só se algum sorteio precisar. Antes cada sorteio lia as duas memórias de novo e percorria a lista inteira de vendas; o resultado é o mesmo. */
+    const sinalDoAnuncio = new Map(); for (const y of est('sinaisExtras', []) || []) { const k = Number(y[1]); if (!sinalDoAnuncio.has(k)) sinalDoAnuncio.set(k, y); }
+    const viaDoLance = est('viaLance', {}) || {};
+    let porPid = null;
+    const vendasDoPokemon = (pid) => { if (!porPid) { porPid = new Map(); for (const v of vendas) { const k = String(v[12]), l = porPid.get(k); if (l) l.push(v); else porPid.set(k, [v]); } } return porPid.get(String(pid)) || []; };
     for (const x of sorteiosMed.concat(soExtras)) {
       const f = familia[x[1]];
       if (!f || !f.levou || x[4] === 'ganhou' || x[0] < desde) continue;
@@ -3833,10 +3852,10 @@
         x[5] = v0[12];
       }
       const nome = String(x[3] || '#' + x[5]).split(' (')[0], via = 'extra ' + f.levou;
-      const sgC = (est('sinaisExtras', []) || []).find((y) => Number(y[1]) === Number(x[1])), vlC = (est('viaLance', {}) || {})[x[1]], caminho = vlC ? vlC[0] : sgC ? String(VIAS[sgC[3]] || sgC[3]) : null; /* 2.14.12: caminho da compra da extra */
+      const sgC = sinalDoAnuncio.get(Number(x[1])), vlC = viaDoLance[x[1]], caminho = vlC ? vlC[0] : sgC ? String(VIAS[sgC[3]] || sgC[3]) : null; /* 2.14.12: caminho da compra da extra */
       /* 2.14.10 (27/11): a venda da extra tem de vir pelo menos 6 min depois do sorteio. Com 2 min, a propria compra (a venda de quem anunciou, que cai logo depois do bloqueio) era contada como revenda da extra a preco de custo: 5 das 7 vendas da Vortek77 estavam assim. */
       /* 2.14.11 (27/11): a marca de transferencia (mesmo pokemon vendido de novo em 24 h por 5 vezes o preco) nao tira mais a venda da medicao: quando a extra compra barato e revende caro, essa marca cai justamente na revenda dela. */
-      const vg = vendas.find((v) => String(v[12]) === String(x[5]) && v[1] * 60e3 > x[0] + 6 * 60e3);
+      const vg = vendasDoPokemon(x[5]).find((v) => v[1] * 60e3 > x[0] + 6 * 60e3);
       if (vg) fechadas.push({ via, caminho, nome, custo, recebido: liquido(Number(vg[10]) / 100), lucro: liquido(Number(vg[10]) / 100) - custo, horas: (vg[1] * 60e3 - x[0]) / 36e5, razao: null, razaoPlano: null, degrau: null, em: vg[1] * 60e3 });
       else abertas.push({ pid: x[5], nome, custo, em: x[0], via, caminho });
     }
@@ -6410,7 +6429,7 @@
   function v3TaxaVitoria(de, ate) { let n = 0, v = 0; for (const x of est('pvpPartidas', []) || []) if (x[1] >= de && x[1] < ate) { n++; if (x[2]) v++; } return { n, taxa: n ? v / n : 0 }; }
   function v3Trabalho(chave, de, ate) { // média de (dano causado + dano sofrido) e de segundos de pé do pokemon [espécie, nível na arena] nas partidas gravadas do período
     let n = 0, soma = 0, seg = 0; if (!chave) return { n: 0, media: 0, seg: 0 };
-    for (const m of est('pvpTimes', []) || []) { if (!(m[1] >= de && m[1] < ate)) continue; const x = (m[7] || []).find((q) => q[0] === chave[0] && Math.abs(q[1] - chave[1]) <= 1); if (!x) continue; n++; soma += (x[5] || 0) + (x[6] || 0); seg += x[7] || m[5] || 0; }
+    for (const m of pvpTimesLog()) { if (!(m[1] >= de && m[1] < ate)) continue; const x = (m[7] || []).find((q) => q[0] === chave[0] && Math.abs(q[1] - chave[1]) <= 1); if (!x) continue; n++; soma += (x[5] || 0) + (x[6] || 0); seg += x[7] || m[5] || 0; }
     return { n, media: n ? soma / n : 0, seg: n ? seg / n : 0 };
   }
   function v3TextoReservas() {
@@ -8683,5 +8702,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { travaRevenda, sinalSoExtras, sinalExtras, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
