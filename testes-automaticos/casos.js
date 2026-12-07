@@ -345,7 +345,7 @@ caso('1/12 11h56, print dela: seis comandos colados numa mensagem só são execu
   T.tgComando('ordens teto 3500\nordens esticado 3700\nordens tolerancia 5\nordens reserva 3300\nordens\nordens parar', {});
   igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek)\\b/', 'regra das várias linhas de comando (12h02: vale para os comandos em geral; 6/12: "giro" entrou com a regra de shiny por giro; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
+  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar)\\b/', 'regra das várias linhas de comando (7/12 19h18: "mercado", "freio", "descida" e "comprar" entraram, ela mandou duas buscas numa mensagem e caíram na IA; 12h02: vale para os comandos em geral; 6/12: "giro" entrou com a regra de shiny por giro; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de ordem e chave');
 });
 
@@ -1163,6 +1163,48 @@ caso('7/12, auditoria D6: lista de anúncios da espécie sem resposta do jogo é
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   contem(fonte, "else if (semResposta) reg.vitrine = { n: 0, min: 0, semResposta: true };", 'na trilha de shiny a falta de resposta barra a compra sozinha, como um parecido mais barato');
   contem(fonte, "const esp = b ? Math.min(semResposta ? b.pessimista : b.esperado, tetoMesmo, tetoConc) : null", 'na compra comum a conta passa a usar a revenda pessimista');
+});
+
+/* ---------- 7/12 19h16, Scizor Nv 1351 da CoxinhaFria (#12538069): compra do bot parada na Coleção da extra ---------- */
+caso('7/12 19h16, Scizor Nv 1351 da CoxinhaFria (comprado em 2/12 por 20, parado na Coleção desde 5/12 com vaga livre): compra do bot sem anúncio e sem plano sobe quando há vaga, mesmo dias depois; não sobe com as 10 vagas cheias, nem o que ela tirou do Mercado, nem duas vezes no mesmo dia', () => {
+  const t = Date.now(), compra = t - 5 * 864e5, desc = 'Scizor Nv 1351 (Q 1,785, P1, IV 126, nota 3,646) por 20 Gemas';
+  const base = { tgChat: '1', familiaSorteios: { 2471995: { levou: 'CoxinhaFria', t: compra, desc } }, sorteios: [[compra, 2471995, 5, desc, 'levou a CoxinhaFria (família)', 12538069]] };
+  const scizor = { id: 12538069, nome: 'Scizor', level: 1351, nota: 3.646, potencia: 1, quality: 1.785, ivTotal: 126, shiny: false, tm: false };
+  const anuncios = (n) => Array.from({ length: n }, (_, i) => ({ id: 100 + i, pid: 9000 + i, preco: 50, moeda: 'orb', f: { nome: 'Tyranitar', level: 1000 } }));
+  const comJogo = (guardado) => carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '5000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado, antes: (j) => { j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } }; j.document.dispatchEvent = () => true; } });
+  const rodar = (guardado, n) => { const c = comJogo(Object.assign({}, base, guardado)); c.T.v3AnunciarComprasExtras('CoxinhaFria', { em: t, meusEm: t, versao: '1.76', pk: [scizor], an: anuncios(n) }, anuncios(n)); return (c.guardado.get('relatorio') || []).filter((r) => /anúncio automático pedido/.test(String(r[2]))).length; };
+  igual(principal(5000, base).T.compraDaExtra(12538069).g, 20, 'o custo sai da medição das compras, sem o sinal de lance e sem a compra confirmada guardada');
+  igual(rodar({ v3ExtraAuto: { 12538069: compra + 5 * 60e3 } }, 8), 1, 'com 8 de 10 vagas e a única tentativa feita há 5 dias: pede o anúncio');
+  igual(rodar({ v3ExtraAuto: { 12538069: compra + 5 * 60e3 } }, 10), 0, 'com as 10 vagas cheias: espera');
+  igual(rodar({ v3ExtraAuto: { 12538069: t - 2 * 3600e3 } }, 8), 0, 'tentativa há 2 horas: só amanhã');
+  igual(rodar({ extrasTirados: { 12538069: t - 864e5 } }, 8), 0, 'anúncio que ela mesma tirou do Mercado: não sobe sozinho');
+  igual(rodar({}, 8), 1, 'sem tentativa anterior: pede o anúncio');
+  const semCompra = comJogo({ tgChat: '1' }); semCompra.T.v3AnunciarComprasExtras('CoxinhaFria', { em: t, meusEm: t, versao: '1.76', pk: [Object.assign({}, scizor, { id: 77956527, nome: 'Sceptile', level: 1300 })], an: [] }, []);
+  igual((semCompra.guardado.get('relatorio') || []).filter((r) => /anúncio automático pedido/.test(String(r[2]))).length, 0, 'pokemon sem registro de compra do bot (o Sceptile Nv 1300) não é anunciado sozinho');
+});
+caso('7/12, busca do mercado pelo Telegram: "p4" pede potência 4 ou mais e "nv 1100 a 1680" dá a faixa de nível (o filtro só tinha P5 e nível mínimo, e a busca do Venusaur de 7/12 16h46 voltou vazia)', () => {
+  const aoJogo = [];
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '5000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado: {},
+    antes: (j) => { j.postMessage = (p) => { try { const o = JSON.parse(p.texto); if (o.t === 'market.listar') aoJogo.push(o); } catch (e) { /* outro pedido */ } }; j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } }; j.document.dispatchEvent = () => true; } });
+  c.T.v3ComandoMercado('venusaur p4 nv 1100 a 1680 ate 230');
+  const f = aoJogo[aoJogo.length - 1];
+  igual(f.busca, 'venusaur', 'nome da busca'); igual(f.potenciaMin, '4', 'potência mínima'); igual(f.nivelMin + ' a ' + f.nivelMax, '1100 a 1680', 'faixa de nível'); igual(f.precoMax, '230', 'preço máximo'); igual(f.soP5, false, 'não é só P5');
+  c.T.v3ComandoMercado('gyarados p5 nv 1000 ate 500');
+  const g = aoJogo[aoJogo.length - 1];
+  igual([g.busca, g.soP5, g.nivelMin, g.nivelMax, g.precoMax].join('|'), 'gyarados|true|1000||500', 'a busca antiga continua igual');
+});
+
+caso('7/12 19h18, print dela: duas buscas "mercado" coladas numa mensagem viram uma busca por linha, a segunda 10 s depois (antes a mensagem inteira caía na IA, que respondia "não reconheci")', () => {
+  const relogio = { t: Date.now() }, agendados = [], aoJogo = [];
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '5000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado: { tgChat: '1' },
+    antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.setTimeout = (fn) => { agendados.push(fn); return agendados.length; }; j.postMessage = (p) => { try { const o = JSON.parse(p.texto); if (o.t === 'market.listar') aoJogo.push(o); } catch (e) { /* outro pedido */ } }; j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } }; j.document.dispatchEvent = () => true; } });
+  /* o bot tem fila própria de temporizadores: adianta o relógio e chama a bomba dessa fila */
+  const passar = (ms) => { relogio.t += ms; agendados[agendados.length - 1](); };
+  c.T.tgComando('mercado venusaur p5 ate 400\nmercado venusaur nv 1100 ate 150', {});
+  passar(100); igual(aoJogo.length, 1, 'a primeira busca sai na hora');
+  passar(5000); igual(aoJogo.length, 1, '5 s depois a segunda ainda espera a resposta da primeira');
+  passar(5100); igual(aoJogo.map((o) => [o.busca, o.soP5, o.nivelMin, o.precoMax].join('|')).join(' ; '), 'venusaur|true||400 ; venusaur|false|1100|150', 'aos 10 s a segunda busca chega ao jogo');
+  igual(c.pedidos.filter((q) => /api\.anthropic/.test(String(q.url))).length, 0, 'nada foi para a IA');
 });
 
 const pendentes = [
