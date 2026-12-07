@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.94.0
+// @version      2.95.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -2503,9 +2503,18 @@
     }
   }
   setInterval(lerEstadoExtras, 15000);
+  /* 7/12 (D16 da auditoria): o que a extra pagou fica guardado por pokemon na hora em que a compra é confirmada. Antes o custo só existia na memória dos sinais de lance (400 anúncios, comprados ou não, podada pelos mais velhos); quando o registro saía, o plano da extra perdia o zero a zero e a escada podia descer abaixo do custo. */
+  function guardarComprasExtras(anuncios, nick) {
+    if (!anuncios.length) return;
+    const sinais = est('lancePid', {}) || {}, m = est('comprasExtras', {}) || {}; let mudou = false;
+    for (const an of anuncios) { const x = sinais[an], a = x && m[x.pid]; if (!x || !x.pid || !(x.g > 0) || (a && a.t >= x.t)) continue; m[x.pid] = { g: x.g, t: x.t, esp: x.esp || 0, nick, an }; mudou = true; }
+    if (!mudou) return;
+    const ks = Object.keys(m); if (ks.length > 3000) ks.sort((a, b) => m[a].t - m[b].t).slice(0, ks.length - 3000).forEach((k) => delete m[k]);
+    salvar('comprasExtras', m);
+  }
   function lerSinaisDaExtra(nick, txt) {
     const ini = txt.indexOf('## Sinais recebidos'); if (ini < 0) return;
-    const fimS = txt.indexOf('\n## ', ini + 5), ano = new Date().getFullYear();
+    const fimS = txt.indexOf('\n## ', ini + 5), ano = new Date().getFullYear(), ganhos = [];
     let mudou = false;
     for (const l of txt.slice(ini, fimS > 0 ? fimS : txt.length).split('\n')) {
       const c = l.split(' | ');
@@ -2515,11 +2524,13 @@
       const dm = String(c[0]).match(/^(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d)/), tl = dm ? new Date(ano, Number(dm[2]) - 1, Number(dm[1]), Number(dm[3]), Number(dm[4]), Number(dm[5])).getTime() : Date.now();
       const f = familia[id] || (familia[id] = { t: tl, entraram: [], levou: null, desc: (c[c.length - 1] || '').slice(0, 160) });
       if (entrou && f.entraram.indexOf(nick) < 0) { f.entraram.push(nick); mudou = true; }
+      if (levou) ganhos.push(id);
       if (levou && f.levou !== nick) {
         f.levou = nick; mudou = true;
         if (Date.now() - tl < 2 * 3600e3) { const reg = (est('sorteios', []) || []).find((x) => x[1] === id); relatorio.push([Date.now(), reg && reg[3] ? reg[3] : f.desc || 'anúncio ' + id, 'a família levou: a ' + nick + ' ganhou o sorteio']); salvar('relatorio', relatorio); try { if (!globalThis.__v3LeExtraLogo || Date.now() - globalThis.__v3LeExtraLogo > 6 * 60e3) { globalThis.__v3LeExtraLogo = Date.now(); setTimeout(() => { try { lerExtrasGitHub(); } catch (e2) {} }, 4 * 60e3); } } catch (e1) {} /* 2.12.56: relê a extra 4 min depois, para o anúncio automático sair em ~5 min em vez de ~20 */ }
       }
     }
+    guardarComprasExtras(ganhos, nick);
     if (mudou) {
       const ks = Object.keys(familia);
       if (ks.length > 600) ks.sort((a, b) => familia[a].t - familia[b].t).slice(0, ks.length - 600).forEach((k) => delete familia[k]);
@@ -3483,17 +3494,24 @@
     for (let j = 0; j < linha.length - 1; j++) n = Math.max(n, Math.min(10, npNotaEspecie(linha[j], iv, q, pot, sh) + (linha.length - 1 - j) * 0.1));
     return Math.round(n * 1000) / 1000;
   }
+  /* A régua de nascimento de um pokemon (ivs, quality, potencia, shiny) com as bases da linhagem até a forma dele. Devolve null se a tabela de espécies não estiver carregada ou a espécie não estiver nela. Usada pelo potencial do aviso de captura e pela nota das capturas do Depot. */
+  function npBase(p) {
+    const m = especiesBase; if (!m || !p || !p.ivs || /^Mega /.test(p.nome || '')) return null;
+    let id = Number(p.speciesId) || 0;
+    if (!id || !m.get(id)) { id = 0; for (const [k, e] of m) if (e.nome && e.nome === p.nome && k < 3000) { id = k; break; } }
+    const eu = m.get(id); if (!eu || !eu.b6 || !eu.b6.every((x) => x > 0)) return null;
+    const iv = NP_CH.map((k) => Number(p.ivs[k]) || 1), q = Number(p.quality) || 1, pot = p.potencia || 1, sh = !!p.shiny;
+    const antes = []; { let atual = id; for (let g = 0; g < 4; g++) { let pai = 0; for (const [k, e] of m) if (e.evo === atual && k !== atual && e.b6 && e.b6.every((x) => x > 0) && k < 3000) { pai = k; break; } if (!pai) break; antes.unshift(m.get(pai).b6); atual = pai; } }
+    return { m, id, eu, iv, q, pot, sh, linha: antes.concat([eu.b6]) };
+  }
+  function notaDeNascimento(p) { try { if (!especiesBase) carregarEspecies(() => {}); const x = npBase(p); return x ? npNotaLinha(x.linha, x.iv, x.q, x.pot, x.sh) : null; } catch (e) { return null; } }
   // Devolve o texto do potencial (ou '') para um pokemon com ivs, quality, potencia e shiny. Só usa a tabela de espécies se ela já estiver carregada.
   function potencialNota(p) {
     try {
-      const m = especiesBase; if (!m) { carregarEspecies(() => {}); return ''; }
-      if (!p || !p.ivs || /^Mega /.test(p.nome || '')) return '';
-      let id = Number(p.speciesId) || 0;
-      if (!id || !m.get(id)) { id = 0; for (const [k, e] of m) if (e.nome && e.nome === p.nome && k < 3000) { id = k; break; } }
-      const eu = m.get(id); if (!eu || !eu.b6 || !eu.b6.every((x) => x > 0)) return '';
-      const iv = NP_CH.map((k) => Number(p.ivs[k]) || 1), q = Number(p.quality) || 1, pot = p.potencia || 1, sh = !!p.shiny;
-      const antes = []; { let atual = id; for (let g = 0; g < 4; g++) { let pai = 0; for (const [k, e] of m) if (e.evo === atual && k !== atual && e.b6 && e.b6.every((x) => x > 0) && k < 3000) { pai = k; break; } if (!pai) break; antes.unshift(m.get(pai).b6); atual = pai; } }
-      const linha = antes.concat([eu.b6]); let fim = id, nomeFim = eu.nome;
+      if (!especiesBase) { carregarEspecies(() => {}); return ''; }
+      const x = npBase(p); if (!x) return '';
+      const { m, id, eu, iv, q, pot, sh } = x;
+      const linha = x.linha.slice(); let fim = id, nomeFim = eu.nome;
       for (let g = 0; g < 4; g++) { const prox = m.get(fim) && m.get(fim).evo, e = prox && m.get(prox); if (!e || !e.b6 || !e.b6.every((x) => x > 0) || prox === fim) break; linha.push(e.b6); fim = prox; nomeFim = e.nome; }
       const f2 = (x) => x.toFixed(2).replace('.', ','), partes = [];
       if (fim !== id) partes.push(nomeFim + ' nota ' + f2(npNotaLinha(linha, iv, q, pot, sh)));
@@ -4017,7 +4035,7 @@
           try { if (!especiesBase) carregarEspecies(() => {}); listaEspecie(fS.nome, (lista) => manda(avaliacaoDe(fS, lista))); } catch (e) { manda(null); }
           setTimeout(() => manda(null), 60e3); }
       }
-      if (ev.paraDepot && !p.shiny && !(p.potencia >= 5)) { depotCapturas.set(p.id, Date.now()); while (depotCapturas.size > 3000) depotCapturas.delete(depotCapturas.keys().next().value); }
+      if (ev.paraDepot && !p.shiny && !(p.potencia >= 5)) { depotCapturas.set(p.id, p); while (depotCapturas.size > 3000) depotCapturas.delete(depotCapturas.keys().next().value); }
       if (!ev.paraDepot || p.shiny || p.potencia >= 4) {
         const pend = est('capturasPendentes', {}); pend[p.id] = Date.now(); salvar('capturasPendentes', pend);
         setTimeout(olharCapturas, 20e3);
@@ -4196,6 +4214,8 @@
       }
     }
   }
+  /* 7/12 (D13 da auditoria): a captura que caiu no Depot e ainda não apareceu na leitura da conta entra na venda ao NPC com a nota calculada pelos dados do evento (a régua do jogo, a mesma do aviso de captura). Antes entrava com nota 0 de mentira, e um P1 a P3 de nota 3,5 ou mais podia ser vendido antes de a ficha ser lida. Sem a tabela de espécies a nota fica vazia e a venda para nele, como já acontece nas extras. */
+  const fichaCapturaDepot = (id, cap) => ({ id, nome: (cap && cap.nome) || 'captura', level: cap && cap.level, quality: cap && cap.quality, ivs: (cap && cap.ivs) || null, speciesId: (cap && cap.speciesId) || 0, potencia: (cap && cap.potencia) || 1, nota: notaDeNascimento(cap), capturaDepot: true });
   function ehLixo(p, ctx) {
     if (!p || p.shiny || ehLendario(p.nome) || (p.potencia || 1) >= 5 || p.starter) return false;
     if (fichaDaConta(p).extra || ctx.pvp.has(p.id) || ctx.fila.has(p.id) || ctx.pend.has(p.id) || ctx.ativo === p.id) return false;
@@ -4211,7 +4231,7 @@
         pend: new Set(Object.keys(est('capturasPendentes', {})).map(Number)), ativo: (estadoConta.ativo && estadoConta.ativo.id) || c.e.activeId, semValor: new Set(est('semValor', [])) };
       const lista = new Map();
       for (const p of (c.e.pokemons && c.e.pokemons.length ? c.e.pokemons : [...c.todos.values()])) if ((p.slot === null || p.slot === undefined) && !trav.has(p.id)) lista.set(p.id, p);
-      for (const [id] of depotCapturas) if (!lista.has(id) && !trav.has(id)) lista.set(id, { id, nota: 0, potencia: 1, nome: 'captura', capturaDepot: true });
+      for (const [id, cap] of depotCapturas) if (!lista.has(id) && !trav.has(id)) lista.set(id, fichaCapturaDepot(id, cap));
       const depot = [...lista.values()].filter((p) => !anunciados.has(p.id) && !vendidosNpc.has(p.id)).sort((a, z) => a.id - z.id);
       let ateId = 0, n = 0, travou = null;
       for (const p of depot) { if (!ehLixo(p, ctx)) { travou = p; break; } ateId = p.id; n++; }
@@ -5795,11 +5815,14 @@
   }
   const anuncioDaExtra = (d, pid) => (d && (d.an || []).find((a) => a.pid === pid)) || null;
   function extraDoPokemon(pid) { const D = extrasDados(); for (const n of Object.keys(D)) if (pokemonsDaExtra(D[n]).some((p) => p.id === pid)) return n; return null; }
-  function custoExtra(pid) { // quanto a extra pagou (o anúncio que a principal avisou no quadro); 0 se não sei
+  /* a compra de uma extra: { g: Gemas pagas, t: quando o lance foi avisado, esp: revenda esperada na compra }. Vale a compra confirmada (comprasExtras); o sinal de lance mais novo daquele pokemon é só a reserva, enquanto o relatório da extra não confirma. */
+  function compraDaExtra(pid) {
+    const c = (est('comprasExtras', {}) || {})[pid]; if (c && c.g > 0) return c;
     const m = est('lancePid', {}) || {}; let melhor = null;
     for (const k of Object.keys(m)) if (m[k] && m[k].pid === pid && (!melhor || m[k].t > melhor.t)) melhor = m[k];
-    return melhor && melhor.g > 0 ? melhor.g : 0;
+    return melhor;
   }
+  const custoExtra = (pid) => { const c = compraDaExtra(pid); return c && c.g > 0 ? c.g : 0; }; /* quanto a extra pagou; 0 se não sei */
   const VERBOS_EXTRA = /^(anunci|mud|cancel|preco|valor|fix|solt|status|balanc|saldo|relatorio|export|arquivo|paus|retom|hunt|cole|ajuda|comandos|depot|pvp|ativo|subir|parar|revis|analis|resultad)/;
   function rotaExtra(t, b, opc) {
     const m = b.match(/^\/?(?:extra\s+)?([a-z0-9_]{4,})[\s,:]+(.+)$/);
@@ -6134,14 +6157,13 @@
   // 2.12.6 (V3): o que a extra comprou pelo bot e ainda não está anunciado sobe sozinho, pelo mesmo caminho do comando "anunciar #código".
   const V3_REVENDA_REAL = 0.66; // preço de venda sobre a mediana prevista, medido em 27 revendas do bot (14 a 23/11); só para a previsão na mensagem
   const V3_EXTRA_AUTO_H = 48; let v3ExtraAutoEm = 0;
-  function v3CompraDaExtra(pid) { const m = est('lancePid', {}) || {}; let melhor = null; for (const k of Object.keys(m)) if (m[k] && m[k].pid === pid && (!melhor || m[k].t > melhor.t)) melhor = m[k]; return melhor; }
   function v3AnunciarComprasExtras(nick, d, an) {
     if (est('v3ExtrasAnunciar', true) === false || Date.now() - v3ExtraAutoEm < 3 * 60e3) return;
     if (an.filter((a) => a.pid).length >= VITRINE_MAX) return;
     const feitos = est('v3ExtraAuto', {}) || {}, agora = Date.now();
     for (const p of d.pk || []) {
       if (!p || !p.id || feitos[p.id] || planosExtras[p.id] || an.some((a) => a.pid === p.id)) continue;
-      const c = v3CompraDaExtra(p.id);
+      const c = compraDaExtra(p.id);
       if (!c || !(c.g > 0) || agora - c.t > V3_EXTRA_AUTO_H * 3600e3 || agora - c.t < 3 * 60e3) continue;
       if (p.shiny || ehLendario(p.nome)) continue; // esses esperam você
       if (!(p.potencia >= 5 || (p.level >= 50 && p.nota >= 3.5))) continue;
@@ -6181,7 +6203,7 @@
         if (b.semBase) { x.precisaPlano = false; x.semBase = true; }
         else { const pl = montarPlano(x.f, b, x.pid, custoExtra(x.pid));
           if (pl) { /* 2.12.89: a mesma trava da 2.12.21 para o anúncio que a extra fez na hora: a revenda esperada que decidiu a compra é o teto da saída (Flygon Nv 1526: comprado com estimativa de 300, o plano refeito só pelo modelo dizia 550 e 457) */
-            try { const c = v3CompraDaExtra(x.pid); if (c && c.esp > 0 && !x.espCompra) x.espCompra = c.esp; } catch (e) {}
+            try { const c = compraDaExtra(x.pid); if (c && c.esp > 0 && !x.espCompra) x.espCompra = c.esp; } catch (e) {}
             const ec = Number(x.espCompra) || 0;
             if (ec > 0 && pl.saida > ec) {
               const zero = pl.zero || 0, saida = Math.max(zero, Math.min(pl.saida, Math.round(ec))), justo = Math.max(saida, Math.min(pl.justo, Math.round(ec * 1.12))), ancora = Math.max(justo, Math.min(pl.ancora, Math.round(ec * 1.25)));
@@ -8702,5 +8724,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

@@ -1065,6 +1065,29 @@ caso('7/12, auditoria O3: a montagem do histórico de 3 em 3 h (trava a tela por
   igual(T.ghHoraDoHistorico(t - 20 * 60e3, false), false, 'ainda não venceu: não monta');
 });
 
+caso('7/12, auditoria D13: captura que caiu no Depot e ainda não foi lida na conta entra na venda ao NPC com a nota da régua do jogo, calculada pelos dados do evento (antes: nota 0 de mentira, e um P3 bom podia ser vendido); sem a tabela de espécies a venda para nela', () => {
+  const { T, fx } = timeDeTeste(), e = fx.especies.find((x) => x.name === 'Rhyperior');
+  const ev = (id, q, pot, iv) => ({ id, nome: 'Rhyperior', level: 40, shiny: false, quality: q, speciesId: e.pokeId, potencia: pot, ivs: { hp: iv, atk: iv, def: iv, spAtk: iv, spDef: iv, speed: iv } });
+  const ctx = { pvp: new Set(), fila: new Set(), pend: new Set(), ativo: 0, semValor: new Set() };
+  const ruim = T.fichaCapturaDepot(1, ev(1, 0.85, 1, 2)), boa = T.fichaCapturaDepot(2, ev(2, 1.75, 3, 31));
+  igual(ruim.nota < 3.5, true, 'P1 de qualidade 0,85 e IV 2: nota baixa (' + ruim.nota + ')'); igual(T.ehLixo(ruim, ctx), true, 'é lixo, vai ao NPC');
+  igual(boa.nota >= 3.5, true, 'P3 de qualidade 1,75 e IV 31: nota alta (' + boa.nota + ')'); igual(T.ehLixo(boa, ctx), false, 'não é lixo: a venda para nele');
+  igual(boa.nome, 'Rhyperior', 'a ficha leva o nome de verdade (lendário fica protegido pelo nome)');
+  const semTabela = principal(5000, {}).T, cega = semTabela.fichaCapturaDepot(3, ev(3, 0.85, 1, 2));
+  igual(cega.nota, null, 'sem a tabela de espécies não há nota'); igual(semTabela.ehLixo(cega, ctx), false, 'sem nota não é vendida');
+});
+
+caso('7/12, auditoria D16 (raiz do "custo perdido no reanúncio da extra"): o que a extra pagou fica guardado por pokemon quando o relatório dela confirma a compra, e continua lá depois que a memória dos sinais de lance é podada', () => {
+  const t = Date.now() - 3600e3, c = principal(5000, { lancePid: { 5001: { pid: 777001, g: 150, t, esp: 320 }, 5002: { pid: 777002, g: 90, t, esp: 200 } } }), T = c.T;
+  const d = new Date(t), dois = (n) => String(n).padStart(2, '0'), quando = dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + ' ' + dois(d.getHours()) + ':' + dois(d.getMinutes()) + ':' + dois(d.getSeconds());
+  const linha = (id, fim) => [quando, 'principal', 'lance', id, 'gemas25', 'modelo geral', '150', 'pedi a compra', fim, 'Tyranitar Nv 800 por 150 Gemas'].join(' | ');
+  T.lerSinaisDaExtra('Vortek77', '## Sinais recebidos\n' + linha(5001, 'sorteio: GANHOU') + '\n' + linha(5002, 'sorteio: perdeu') + '\n## Outra seção\n');
+  igual(T.custoExtra(777001), 150, 'custo da compra confirmada'); igual(T.custoExtra(777002), 90, 'sorteio perdido: só o sinal, que segue como reserva');
+  igual(JSON.stringify(c.guardado.get('comprasExtras')), JSON.stringify({ 777001: { g: 150, t, esp: 320, nick: 'Vortek77', an: 5001 } }), 'só a compra confirmada é guardada, com a conta e o anúncio');
+  T.salvar('lancePid', {});
+  igual(T.custoExtra(777001), 150, 'depois de a memória dos sinais ser podada, o custo continua (antes virava 0)'); igual(T.custoExtra(777002), 0, 'o que não foi comprado some com o sinal');
+});
+
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
   'Quase de graça em Coins (até 200 mil): só com revenda prevista de 20 Gemas ou mais. A regra está dentro de um tratador grande e ainda não tem entrada própria para teste.',
