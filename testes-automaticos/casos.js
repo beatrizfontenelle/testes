@@ -765,9 +765,9 @@ caso('30/11 16h15, pedido de fixar feito com o quadro ocupado ("exportar tudo"):
   contem(Buffer.from(JSON.parse(gh[0].data).content, 'base64').toString('utf8'), '"k":"pulso"', 'conteúdo gravado');
 });
 
-/* ---------- shiny anunciado numa extra não muda de preço sozinho (4/12 19h16, Magikarp shiny da Vortek77, #198217852) ---------- */
+/* ---------- shiny anunciado numa extra: só o comprado pelo bot desce sozinho, pela descida fina de 7/12 (4/12 19h16, Magikarp shiny da Vortek77, #198217852) ---------- */
 const FORMATO_EDITAR = { 'json:market.editar:id,preco,t': { exemplo: '{"t":"market.editar","id":1,"preco":2}', resposta: '', vezes: 1, primeira: 1, ultima: 1 } };
-caso('4/12 19h16, Magikarp shiny da Vortek77 baixado de 1.944 para 1.847 sem o ok dela: shiny de extra não desce sozinho; o comum sem base segue descendo', () => {
+caso('4/12 19h16, Magikarp shiny da Vortek77 baixado de 1.944 para 1.847 sem o ok dela: shiny de extra sem compra do bot registrada não desce sozinho; o comum sem base segue descendo (editado em 7/12 11h59, decisão dela: o shiny que o bot comprou passa a descer 1% a cada 12 h até o zero a zero, caso mais abaixo)', () => {
   const t = Date.now(), h30 = t - 30 * 3600e3;
   const c = principal(4225, { tgChat: '1', formatos: FORMATO_EDITAR, planosExtras: {
     198217852: { nick: 'Vortek77', pid: 198217852, nome: 'Magikarp Nv 1', f: { nome: 'Magikarp', level: 1, shiny: true }, pl: null, semBase: true, criado: h30, inicio: h30, ultimaMudanca: h30, ultimoPreco: 1944, pedido: null, fixo: false, seguraAte: 0 },
@@ -1096,6 +1096,73 @@ caso('7/12 10h11, decisão dela (C6 da auditoria): anúncio de shiny da principa
   igual(T.estendeAoVencer({ fixo: true }), false, 'preço fixado por ela: só o aviso');
   contem(fonte, "if (estendeAoVencer(pl)) {\n              pl.estendidos = (pl.estendidos || 0) + 1; pl.avisouVencer = false; salvarPlanos();\n              pedirAoJogo({ t: 'market.estender', id: r.id, dias: 2 });", 'a extensão não olha mais se é shiny e não mexe no preço');
   igual(fonte.includes('!(r.ficha && r.ficha.shiny)) {'), false, 'a exceção do shiny saiu');
+});
+
+/* ---------- 7/12 11h59, decisão dela: shiny comprado pelo bot desce 1% a cada 12 h até o zero a zero, nas quatro contas ---------- */
+const compraShinyDaExtra = (t) => ({ familiaSorteios: { 2700001: { levou: 'Vortek77', t, desc: 'Magikarp shiny Nv 1 (Q 1,041, P1, IV 118, nota 4,515) por 700 Gemas' } },
+  sorteios: [[t, 2700001, 3, 'Magikarp shiny Nv 1 (Q 1,041, P1, IV 118, nota 4,515) por 700 Gemas', 'levou a Vortek77 (família)', 198217852]] });
+const planoMagikarp = (ultimaMudanca, extra) => ({ 198217852: Object.assign({ nick: 'Vortek77', pid: 198217852, nome: 'Magikarp Nv 1', f: { nome: 'Magikarp', level: 1, shiny: true }, pl: null, semBase: true, criado: ultimaMudanca, inicio: ultimaMudanca, ultimaMudanca, ultimoPreco: 1399, pedido: null, fixo: false, seguraAte: 0 }, extra || {}) });
+const magikarpAnunciado = (t, preco) => ({ em: t, meusEm: t, pk: [], an: [{ id: 1, pid: 198217852, preco, moeda: 'orb', f: { nome: 'Magikarp', level: 1, shiny: true } }] });
+const mudancasDoMagikarp = (c) => (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((x) => x.k === 'cmd' && x.a === 'mudar' && x.pid === 198217852);
+caso('7/12 11h59, decisão dela: Magikarp shiny da Vortek77 (comprado pelo bot por 700, anunciado a 1.399) desce 1% depois de 12 h sem mudança; antes das 12 h, com o preço fixado por ela ou com a descida desligada, não desce', () => {
+  const t = Date.now(), compra = compraShinyDaExtra(t - 4 * 864e5), base = Object.assign({ tgChat: '1', formatos: FORMATO_EDITAR }, compra);
+  const rodar = (guardado, preco) => { const c = principal(4225, Object.assign({}, base, guardado)); c.T.cuidarAnunciosExtras('Vortek77', magikarpAnunciado(t, preco || 1399)); return c; };
+  const desce = rodar({ planosExtras: planoMagikarp(t - 13 * 3600e3) });
+  igual(desce.T.custoShinyDoBot(198217852), 700, 'o custo vem da medição das compras, mesmo sem a memória dos sinais de lance');
+  igual(mudancasDoMagikarp(desce).length, 1, 'mudanças de preço pedidas depois de 13 h'); igual(mudancasDoMagikarp(desce)[0].p, 1385, 'preço novo: 1% abaixo de 1.399');
+  contem(ultimoRegistro(desce.T), 'shiny comprado pelo bot: 1% a cada 12 h até o zero a zero de', 'o relatório diz por que desceu');
+  igual(mudancasDoMagikarp(rodar({ planosExtras: planoMagikarp(t - 11 * 3600e3) })).length, 0, 'com 11 h da última mudança');
+  igual(mudancasDoMagikarp(rodar({ planosExtras: planoMagikarp(t - 13 * 3600e3, { fixo: true }) })).length, 0, 'com o preço fixado por ela');
+  igual(mudancasDoMagikarp(rodar({ planosExtras: planoMagikarp(t - 13 * 3600e3), descidaShiny: { ligada: false } })).length, 0, 'com a descida desligada por ela');
+  const outro = rodar({ planosExtras: planoMagikarp(t - 13 * 3600e3), descidaShiny: { pct: 2, horas: 6 } });
+  igual(mudancasDoMagikarp(outro)[0].p, 1371, 'os dois números são dela: com "descida shiny 2 6" o degrau é de 2%');
+});
+caso('7/12 11h59, decisão dela: a descida do shiny comprado pelo bot para no zero a zero (o preço em que ela recebe o que pagou) e avisa uma vez só', () => {
+  const t = Date.now(), compra = compraShinyDaExtra(t - 20 * 864e5), T0 = principal(4225, {}).T, zero = T0.precoParaLiquido(700);
+  igual(T0.descidaShiny(1, 5000, 0, t), null, 'shiny sem compra do bot registrada: a descida não vale, segue o ok dela');
+  const c = principal(4225, Object.assign({ tgChat: '1', formatos: FORMATO_EDITAR, planosExtras: planoMagikarp(t - 13 * 3600e3, { ultimoPreco: zero + 3 }) }, compra));
+  c.T.cuidarAnunciosExtras('Vortek77', magikarpAnunciado(t, zero + 3));
+  igual(mudancasDoMagikarp(c)[0].p, zero, '3 Gemas acima do zero a zero: o degrau de 1% para no zero a zero (' + zero + '), não passa dele');
+  const noChao = principal(4225, Object.assign({ tgChat: '1', formatos: FORMATO_EDITAR, planosExtras: planoMagikarp(t - 13 * 3600e3, { ultimoPreco: zero }) }, compra));
+  const avisos = () => noChao.pedidos.filter((q) => /sendMessage/.test(q.url) && /zero a zero/.test(String(q.data)));
+  noChao.T.cuidarAnunciosExtras('Vortek77', magikarpAnunciado(t, zero)); noChao.T.cuidarAnunciosExtras('Vortek77', magikarpAnunciado(t + 1, zero));
+  igual(mudancasDoMagikarp(noChao).length, 0, 'no zero a zero não desce mais'); igual(avisos().length, 1, 'avisos de que chegou ao zero a zero');
+});
+caso('7/12 11h59, decisão dela: na principal o Lucario shiny da trilha (custou 3.600) entra na descida; o comando "descida shiny" mostra e muda os dois números', () => {
+  const em = Date.now() - 6 * 864e5, t = Date.now();
+  const c = principal(5935, { tgChat: '1', compradosPeloBot: { 226693355: em }, comprasPorPokemon: { 226693355: { em, moeda: 'orb', bruto: 3600 } }, comprasPvp: { 226693355: em }, comprasLog: [{ em, nome: 'Lucario shiny Nv 2195 (Q 1,101, P1, IV 115, nota 5,817) por 3.600 Gemas', via: 'shiny caro (automático)', pvp: true, pid: 226693355, custoG: 3600 }] }), T = c.T;
+  igual(T.custoShinyDoBot(226693355), 3600, 'custo do shiny da trilha');
+  const zero = T.precoParaLiquido(3600), d = T.descidaShiny(226693355, 4399, t - 13 * 3600e3, t);
+  igual(d.novo, 4355, '1% abaixo de 4.399'); igual(d.zero, zero, 'zero a zero'); igual(zero, 4017, 'zero a zero de quem custou 3.600 (taxa de 13% até 500 e 10% daí a 5.000)');
+  igual(T.descidaShiny(226693355, 4399, t - 3600e3, t).novo, 0, 'uma hora depois de ela mexer no preço: espera');
+  igual(T.descidaShiny(226693355, zero, t - 13 * 3600e3, t).noZero, true, 'no zero a zero: para');
+  T.tgComando('descida shiny 2 6', {}); igual(JSON.stringify(c.guardado.get('descidaShiny')), JSON.stringify({ pct: 2, horas: 6 }), 'números guardados pelo comando');
+  igual(T.descidaShiny(226693355, 4399, t - 7 * 3600e3, t).novo, 4311, '2% depois de 6 h');
+  T.tgComando('descida shiny desligar', {}); igual(T.descidaShiny(226693355, 4399, t - 13 * 3600e3, t), null, 'desligada: volta o ok dela a cada degrau');
+  contem(T.descidaShinyTexto(), 'descida desligada', 'o texto do comando diz o estado');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "const ds = descidaShiny(r.pokemonId, r.preco, pl.ultimaMudanca, agora);", 'a escada da principal usa a mesma função');
+  contem(fonte, "const ds = descidaShiny(x.pid, a.preco, x.ultimaMudanca, agora);", 'a escada das extras usa a mesma função');
+});
+
+caso('7/12, auditoria D7: "pode pausar" ou "ok, cancela o X" escrito solto não aprova mais a pergunta pendente; "sim", "ok" e "sim pode" continuam aprovando', () => {
+  const aprovou = (texto) => { const c = principal(5000, { tgChat: '1' }); let fez = false; c.T.propor('Posso comprar o teste?', () => { fez = true; }); try { c.T.tgComando(texto, {}); } catch (e) { /* o resto do comando não importa aqui */ } return fez; };
+  igual(aprovou('pode pausar'), false, '"pode pausar"'); igual(aprovou('ok, cancela o lucario'), false, '"ok, cancela o lucario"'); igual(aprovou('sim mas so amanha'), false, '"sim mas so amanha"');
+  igual(aprovou('sim'), true, '"sim"'); igual(aprovou('ok'), true, '"ok"'); igual(aprovou('sim pode'), true, '"sim pode"'); igual(aprovou('pode sim!'), true, '"pode sim!"');
+});
+
+caso('7/12, auditoria D6: lista de anúncios da espécie sem resposta do jogo é pedida de novo uma vez e, sem resposta outra vez, chega marcada como "sem resposta" (antes valia como "sem concorrente" e a trilha de shiny comprava sem ver os parecidos)', () => {
+  const relogio = { t: Date.now() }, agendados = [], aoJogo = [];
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '5000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado: {},
+    antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.setTimeout = (fn) => { agendados.push(fn); return agendados.length; }; j.postMessage = (p) => { if (p && /market\.listar/.test(String(p.texto))) aoJogo.push(p); }; j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } }; j.document.dispatchEvent = () => true; } });
+  const passar = (ms) => { relogio.t += ms; agendados[agendados.length - 1](); };
+  let veio = null; c.T.pedirAnuncios({ nome: 'Numel', shiny: true }, (linhas, semResposta) => { veio = { n: linhas.length, semResposta: !!semResposta }; });
+  igual(aoJogo.length, 1, 'primeiro pedido ao jogo'); passar(5100);
+  igual(aoJogo.length, 2, 'sem resposta em 5 s: pede de novo'); igual(veio, null, 'ainda não devolveu nada'); passar(5100);
+  igual(JSON.stringify(veio), JSON.stringify({ n: 0, semResposta: true }), 'sem resposta nas duas: lista vazia marcada como sem resposta');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "else if (semResposta) reg.vitrine = { n: 0, min: 0, semResposta: true };", 'na trilha de shiny a falta de resposta barra a compra sozinha, como um parecido mais barato');
+  contem(fonte, "const esp = b ? Math.min(semResposta ? b.pessimista : b.esperado, tetoMesmo, tetoConc) : null", 'na compra comum a conta passa a usar a revenda pessimista');
 });
 
 const pendentes = [
