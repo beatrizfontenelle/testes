@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.95.0
+// @version      2.96.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -5345,6 +5345,8 @@
     }), 3000);
   }
   let ajustando = false;
+  /* Anúncio da principal a menos de 2 h de vencer: o bot estende por mais 2 dias, até 4 vezes, sem mensagem e sem mexer no preço; preço fixado por ela não é estendido e ela recebe o aviso de que vai vencer. 7/12 10h11, decisão dela (C6 da auditoria): vale também para shiny. Antes o shiny vencia, ela só recebia o aviso e ele ficava fora do Mercado até ela mandar "anunciar"; nas extras o shiny vencido já voltava sozinho no mesmo preço. */
+  const estendeAoVencer = (pl) => !pl.fixo && (pl.estendidos || 0) < 4;
   function ajustarPrecos() {
     if (ajustando || busca || Date.now() < prioridadeAte) return;
     ajustando = true;
@@ -5389,9 +5391,9 @@
           const pl = planos[r.pokemonId];
           if (!pl || pl.v !== PLANO_V) continue;
           if (pl.ultimoPreco !== r.preco) { pl.seguraAte = agora + 6 * 3600e3; pl.ultimoPreco = r.preco; pl.ultimaMudanca = agora; salvarPlanos(); continue; } // você mudou o preço: se subiu, o bot segura 6 h
-          if (r.expiraEm && r.expiraEm - agora < 2 * 3600e3 && !pl.avisouVencer) {
+          if (r.expiraEm && r.expiraEm - agora < 2 * 3600e3 && (!pl.avisouVencer || estendeAoVencer(pl))) { /* o shiny que já tinha recebido o aviso pela regra antiga também é estendido */
             pl.avisouVencer = true; salvarPlanos();
-            if (!pl.fixo && (pl.estendidos || 0) < 4 && !(r.ficha && r.ficha.shiny)) { // 2.12.25: estende sozinho por mais 2 dias, sem mensagem (a escada continua)
+            if (estendeAoVencer(pl)) {
               pl.estendidos = (pl.estendidos || 0) + 1; pl.avisouVencer = false; salvarPlanos();
               pedirAoJogo({ t: 'market.estender', id: r.id, dias: 2 });
               relatorio.push([agora, nomeAnuncio(r), 'ia vencer sem vender: estendido por 2 dias (' + pl.estendidos + 'ª vez), a ' + r.preco]); salvar('relatorio', relatorio);
@@ -8724,5 +8726,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

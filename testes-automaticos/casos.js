@@ -1088,6 +1088,16 @@ caso('7/12, auditoria D16 (raiz do "custo perdido no reanúncio da extra"): o qu
   igual(T.custoExtra(777001), 150, 'depois de a memória dos sinais ser podada, o custo continua (antes virava 0)'); igual(T.custoExtra(777002), 0, 'o que não foi comprado some com o sinal');
 });
 
+caso('7/12 10h11, decisão dela (C6 da auditoria): anúncio de shiny da principal que está para vencer é estendido por 2 dias no mesmo preço, como os outros anúncios (antes vencia e ficava fora do Mercado até ela mandar "anunciar"); preço fixado por ela e a quinta vez continuam só com o aviso', () => {
+  const T = principal(5000, {}).T, fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  igual(T.estendeAoVencer({ manual: 'shiny' }), true, 'plano manual de shiny, primeira vez: estende');
+  igual(T.estendeAoVencer({ manual: 'shiny', estendidos: 3 }), true, 'quarta vez: estende');
+  igual(T.estendeAoVencer({ manual: 'shiny', estendidos: 4 }), false, 'depois de 4 vezes: só o aviso');
+  igual(T.estendeAoVencer({ fixo: true }), false, 'preço fixado por ela: só o aviso');
+  contem(fonte, "if (estendeAoVencer(pl)) {\n              pl.estendidos = (pl.estendidos || 0) + 1; pl.avisouVencer = false; salvarPlanos();\n              pedirAoJogo({ t: 'market.estender', id: r.id, dias: 2 });", 'a extensão não olha mais se é shiny e não mexe no preço');
+  igual(fonte.includes('!(r.ficha && r.ficha.shiny)) {'), false, 'a exceção do shiny saiu');
+});
+
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
   'Quase de graça em Coins (até 200 mil): só com revenda prevista de 20 Gemas ou mais. A regra está dentro de um tratador grande e ainda não tem entrada própria para teste.',
