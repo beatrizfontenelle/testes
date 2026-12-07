@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.91.0
+// @version      2.92.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -3626,6 +3626,9 @@
     });
   }
   const compradoParaPvp = (id) => { const cl = est('comprasLog', []) || []; return cl.some((x) => x.pid === id && x.pvp); };
+  const shinyDeRevenda = (c) => /^shiny caro/.test(String(c.via || '')) && !c.foiParaPvp; /* a trilha de shiny caro dá o lance marcado como guardado; a compra é de revenda e conta no estoque, a não ser que ela ponha o pokemon no time */
+  const ehShinyDeRevenda = (id) => !!id && (est('comprasLog', []) || []).some((x) => x.pid === id && shinyDeRevenda(x));
+  const vendaDeRevenda = (v) => v.tipo === 'revendaBot' || v.tipo === 'compra' || (v.tipo === 'uso' && ehShinyDeRevenda(v.pid)); /* 7/12 (C5 da auditoria): a venda do shiny da trilha saía como uso de PvP e o lucro ficava fora das Fechadas (Charmander shiny de 1/12: custo 1.115, recebido 5.225). A venda antiga, gravada como uso, é aceita aqui. */
   function trocarPvpCom(p, sai, c, origem, info, rel, ids, casas, autoPosto) {
     const pedidoEm = Date.now();
     pedirAoJogo({ t: 'pvp.time.salvar', pokemonIds: ids, casas });
@@ -3827,9 +3830,9 @@
   function medirCompras() {
     if (medidaCache && Date.now() - medidaCache.quando < 60e3) return medidaCache.m;
     const desde = Date.now() - 30 * 864e5;
-    const logTodo = est('comprasLog', []) || [], shinyDeRevenda = (c) => /^shiny caro/.test(String(c.via || '')) && !c.foiParaPvp; /* a trilha de shiny caro dá o lance marcado como guardado; a compra é de revenda e conta no estoque, a não ser que ela ponha o pokemon no time */
+    const logTodo = est('comprasLog', []) || [];
     const compras = logTodo.filter((c) => c.em >= desde && (!c.pvp || shinyDeRevenda(c)) && !c.familia); // 2.11.37: sem as transferências da família
-    const vendasL = (est('vendasLog', []) || []).filter((v) => v.em >= desde && (v.tipo === 'revendaBot' || v.tipo === 'compra'));
+    const vendasL = (est('vendasLog', []) || []).filter((v) => v.em >= desde && vendaDeRevenda(v));
     const usadas = new Set(), fechadas = [];
     for (const v of vendasL.slice().sort((a, b) => a.em - b.em)) {
       const ehItem = !/\bNv \d+/.test(String(v.nome || '')), bruto = v.brutoG || v.bruto || 0;
@@ -4281,7 +4284,7 @@
     const ontem = saldos.filter((x) => x.dia < diaLocal(agora)).slice(-1)[0];
     const desde = agora - 24 * 3600e3;
     const vendas = (est('vendasLog', []) || []).filter((x) => x.em >= desde), compras = (est('comprasLog', []) || []).filter((x) => x.em >= desde);
-    const rev = vendas.filter((x) => x.tipo === 'revendaBot' || x.tipo === 'compra');
+    const rev = vendas.filter(vendaDeRevenda);
     const lucroRev = rev.reduce((a, x) => a + x.recebidoG - x.custoG, 0);
     meusAgora((ls) => {
       const parados = ls.filter((r) => custoEmGemas(r.pokemonId) > 0).map((r) => ({ nome: nomeAnuncio(r), preco: r.preco, custo: custoEmGemas(r.pokemonId), regraCompraParada: est('parados', {})[r.pokemonId] ? est('parados', {})[r.pokemonId].fase : null,
@@ -5006,7 +5009,8 @@
 
 
   // ---------- 2.4.1: vender pelo bot (sempre com o seu "ok"), avisar vendas com lucro, trocar hunt e pokemon pelo bot ----------
-  let pendente = null, acaoMercado = null;
+  let perguntaAte = 0, acaoMercado = null;
+  const perguntaAberta = () => Date.now() < perguntaAte; /* 7/12 (D14 da auditoria): a marca de pergunta com botão vale 15 min. Antes era ligada em toda pergunta e nunca desligada, e a escada dos anúncios manuais (shiny, lendário, TM) parava de propor degrau até a página recarregar. */
   // 2.6: toda pergunta vem com botões ✅ e ❌ (ou responda "ok" em cima dela; "ok" solto vale para a última). Várias podem esperar ao mesmo tempo.
   const propostas = new Map(), msgPropostas = {};
   let propostaSeq = 0, ultimaProposta = null;
@@ -5014,7 +5018,7 @@
     opc = opc || {};
     const id = Date.now().toString(36) + (propostaSeq++).toString(36);
     propostas.set(id, { executar, aoNegar: opc.aoNegar || null, expira: Date.now() + (opc.validade || 24 * 3600e3) });
-    ultimaProposta = id; pendente = { expira: Date.now() + 15 * 60e3 };
+    ultimaProposta = id; perguntaAte = Date.now() + 15 * 60e3;
     const r = opc.rotulos || ['✅ Sim', '❌ Não'];
     enviar(texto, !!opc.silencioso, [[{ text: r[0], callback_data: 'ok:' + id }, { text: r[1], callback_data: 'nao:' + id }]], id);
     return id;
@@ -5093,11 +5097,18 @@
     }
     return null;
   }
+  const QUEDA_PERGUNTA = 0.6;
+  function avisoPreco(novo, atual, custo) { /* 7/12 (G1 da auditoria, ok dela): preço digitado que derruba o anúncio para menos de 60% do preço atual, ou que anuncia abaixo do custo, vira pergunta com botão em vez de sair na hora ("129" no lugar de "1299"). Devolve o aviso, ou '' */
+    if (atual > 0 && novo < QUEDA_PERGUNTA * atual) return '⚠️ Confere o número: é uma queda de ' + Math.round(100 * (1 - novo / atual)) + '% de uma vez.\n';
+    if (!(atual > 0) && custo > 0 && liquido(novo) < custo) return '⚠️ Confere o número: você receberia ~' + fmt(Math.round(liquido(novo))) + ' e ele custou ' + fmt(Math.round(custo)) + '.\n';
+    return '';
+  }
   function mudarPreco(r, novo, motivo, direto) {
     const tpl = formatoEditar();
     if (!tpl) return enviar('Ainda não aprendi a mudar preço. Mude o preço de qualquer anúncio uma vez no jogo e mande de novo (eu gravo o jeito).');
     if (r.editavelEm && r.editavelEm > Date.now()) return enviar('O jogo só deixa mudar o preço do ' + nomeAnuncio(r) + ' depois de ' + quando(r.editavelEm).slice(12, 17) + '.');
-    (direto ? (txt, fn) => fn() : pedirOk)((motivo ? motivo + '\n' : '') + 'Mudar o ' + nomeAnuncio(r) + ' de ' + fmt(r.preco) + ' para ' + fmt(novo) + ' Gemas (você recebe ~' + fmt(Math.round(liquido(novo))) + custoCurto(r.pokemonId, novo) + ')?', () => {
+    const aviso = direto ? avisoPreco(novo, r.preco, 0) : '';
+    (direto && !aviso ? (txt, fn) => fn() : pedirOk)(aviso + (motivo ? motivo + '\n' : '') + 'Mudar o ' + nomeAnuncio(r) + ' de ' + fmt(r.preco) + ' para ' + fmt(novo) + ' Gemas (você recebe ~' + fmt(Math.round(liquido(novo))) + custoCurto(r.pokemonId, novo) + ')?', () => {
       acaoMercado = { quando: Date.now(), texto: 'mudar o preço do ' + r.ficha.nome };
       pedirAoJogo(Object.assign({}, tpl, { id: r.id, preco: novo }));
       const pl = planos[r.pokemonId] || (planos[r.pokemonId] = { piso: novo, passo: 0.1 });
@@ -5127,7 +5138,8 @@
       const p = vendaveis[0], timePvp = est('timePvp', []) || [];
       const aviso = (timePvp.includes(p.id) ? ' Ele está no time de PvP: anunciar tira ele do time.' : '') + (p.slot !== null && p.slot !== undefined ? ' Ele está no time da hunt: anunciar tira ele de lá.' : '');
       const estadia = ' Estadia de ' + dias + ' dia(s): ' + fmtCoins(dias * 100000) + ' Coins.';
-      if (precoDado) return confirmar('Anunciar o ' + p.nome + ' Nv ' + p.level + ' (#' + p.id + ') por ' + fmt(precoDado) + ' Gemas (você recebe ~' + fmt(Math.round(liquido(precoDado))) + ').' + estadia + aviso,
+      const avisoP = precoDado ? avisoPreco(precoDado, 0, custoEmGemas(p.id)) : '';
+      if (precoDado) return (avisoP ? pedirOk : confirmar)(avisoP + 'Anunciar o ' + p.nome + ' Nv ' + p.level + ' (#' + p.id + ') por ' + fmt(precoDado) + ' Gemas (você recebe ~' + fmt(Math.round(liquido(precoDado))) + ').' + estadia + aviso,
         () => { textoAuto[p.id] = { t: ' Você recebe ~' + fmt(Math.round(liquido(precoDado))) + '. A escada desce sozinha deste preço até a revenda esperada.' + aviso }; criarAnuncio(p, precoDado, dias); });
       v3CaladoAte = Math.max(v3CaladoAte, Date.now() + 25e3); /* 2.14.22: o "anunciar" não repete a mensagem de preço */
       responderPreco(fichaDaConta(p), (r) => {
@@ -5423,7 +5435,7 @@
           }
           if (!n) { // etapa 7: no fundo há 6 h sem vender: pergunta se pode ir abaixo (no máximo uma pergunta a cada 12 h)
             if (!pl.manual && r.preco <= pl.piso && r.preco > 1 && agora - (pl.ultimaMudanca || agora) >= 6 * 3600e3 && agora >= (pl.inicio || agora) + ((pl.prazoH || 0) + esperaDe(pl)) * 3600e3 &&
-                agora - (pl.ultimaProposta || 0) >= 12 * 3600e3 && !pendente && !(pl.seguraAte > agora)) {
+                agora - (pl.ultimaProposta || 0) >= 12 * 3600e3 && !perguntaAberta() && !(pl.seguraAte > agora)) {
               pl.ultimaProposta = agora; salvarPlanos();
               mudarPreco(r, Math.max(1, Math.round(r.preco * 0.8)), '🧊 O ' + nomeAnuncio(r) + ' está no piso de ' + fmt(pl.piso) + ' há mais de 6 h sem vender' + (pl.custo ? ' (custou ' + dec(pl.custo) + ')' : '') + '.');
               break;
@@ -5431,7 +5443,7 @@
             continue;
           }
           if (!pl.manual) { const espera = mudancas++ * 8000; if (espera) { pl.ultimaMudanca = agora; setTimeout(() => mudarAuto(r, n, pl), espera); } else mudarAuto(r, n, pl); if (mudancas >= 10) break; continue; } // 2.9.2: todos os vencidos na mesma volta, um a cada 8 s
-          if (pendente || agora - (pl.ultimaProposta || 0) < VENDA_DEGRAU_H * 3600e3) continue;
+          if (perguntaAberta() || agora - (pl.ultimaProposta || 0) < VENDA_DEGRAU_H * 3600e3) continue;
           pl.ultimaProposta = agora; salvarPlanos();
           mudarPreco(r, n.novo, '📉 O ' + nomeAnuncio(r) + ' está a ' + fmt(r.preco) + ' (' + n.motivo + '). Próximo degrau: ' + fmt(n.novo) + ' (piso ' + fmt(pl.piso) + '). Pergunto antes porque: ' + pl.manual + '.');
           break;
@@ -5530,7 +5542,7 @@
         else if (c) txt += ' Custo ' + (c.moeda === 'orb' ? fmt(Math.round(c.bruto)) : fmtCoins(c.bruto) + ' Coins (~' + fmt(Math.round(emG(c.bruto, c.moeda))) + ' Gemas)') + ', ' + lucroCurto(emG(l.valor, l.moeda) - emG(c.bruto, c.moeda)) + '.';
         else if (capt) txt += ' Captura desta conta, sem custo.';
         else txt += '';
-        const pvpUso = (est('comprasPvp', {}) || {})[l.pokemonId];
+        const pvpUso = (est('comprasPvp', {}) || {})[l.pokemonId] && !ehShinyDeRevenda(l.pokemonId);
         const plv = planos[l.pokemonId], degrau = !plv || !plv.mediana || l.moeda !== 'orb' ? null : l.bruto >= plv.ancora && plv.ancora > (plv.justo || plv.mediana) ? 'começo' : l.bruto >= (plv.justo || plv.mediana) ? 'justo' : l.bruto > plv.piso ? 'descida' : l.bruto === plv.piso ? 'saída' : 'abaixo da saída';
         livroVenda({ em: l.em || Date.now(), nome: l.descricao, recebidoG: emG(l.valor, l.moeda), custoG: c ? emG(c.bruto, c.moeda) : 0, bruto: l.bruto, brutoG: emG(l.bruto, l.moeda), pid: l.pokemonId, degrau,
           plano: plv && plv.mediana ? { mediana: Math.round(plv.mediana), modelo: plv.modelo || null, justo: plv.justo || null, conf: plv.conf === undefined ? null : plv.conf, comeco: plv.ancora, isca: plv.isca || 0, piso: plv.piso, prazoH: plv.prazoH || null } : null,
@@ -5771,14 +5783,15 @@
       if (freioLigado() && r.tipo !== 'item' && !(r.ficha && r.ficha.shiny) && !(emGemas(r) < 1) && !(conta && conta.absurda)) return false; /* com o freio, o que a principal não compra as extras também não compram */
       const t = Date.now(); while (soExtrasHora.length && t - soExtrasHora[0] > 3600e3) soExtrasHora.shift();
       if (soExtrasHora.length >= SO_EXTRAS_HORA) return false;
+      if (!sinalExtras(r, via, false, conta)) return false;
       soExtrasHora.push(t);
-      sinalExtras(r, via, false, conta);
       registrar(r, texto);
       return true;
     } catch (e) { console.warn('[monitor] sinal só para as extras', e); return false; }
   }
   function sinalExtras(r, via, paraPvp, conta) {
-    if (r && r.id) { if (sinalizadosExtras.has(r.id)) return; sinalizadosExtras.add(r.id); if (sinalizadosExtras.size > 3000) sinalizadosExtras.clear(); } // 2.11.9: um aviso por anúncio
+    if (est('lancePausado', false) || cautelaBarra(r, via, conta)) return false; /* 7/12 (A1 da auditoria): a pausa e a cautela valem também para o aviso às extras. A trilha de shiny e o "só para as extras" avisam por aqui sem passar pela função central de lance. */
+    if (r && r.id) { if (sinalizadosExtras.has(r.id)) return false; sinalizadosExtras.add(r.id); if (sinalizadosExtras.size > 3000) sinalizadosExtras.clear(); } // 2.11.9: um aviso por anúncio
     const cls = classeExtras(r, via, paraPvp, conta), pes = conta && (conta.pes || conta.saida);
     let esp = conta && conta.saida > 0 ? Math.round(conta.saida * 10) / 10 : null, ju = conta && conta.b && (conta.b.justo || conta.b.mediana) > 0 ? Math.round((conta.b.justo || conta.b.mediana) * 10) / 10 : null; // 2.11.11
     let co = null, pi = null; // 2.11.28: o começo e o piso do mesmo plano que a principal usaria no anúncio
@@ -5793,6 +5806,7 @@
     const lg = est('sinaisExtras', []); lg.push([Date.now(), r.id, cls, via, String(linha(r)).slice(0, 90), Math.round(((r.compravelEm || agoraServidor()) - agoraServidor()) / 1000)]); while (lg.length > 300) lg.shift(); salvar('sinaisExtras', lg);
     /* 2.14.12 (28/11, pedido dela): guarda por qual caminho (regra, geral, IA, shiny) cada lance foi passado às extras, para a medição dizer o caminho das compras delas. */
     try { const vl = est('viaLance', {}) || {}; vl[r.id] = [String(VIAS[via] || via).slice(0, 24), Date.now()]; const kv = Object.keys(vl); if (kv.length > 1500) kv.sort((x, y) => vl[x][1] - vl[y][1]).slice(0, kv.length - 1500).forEach((k) => delete vl[k]); salvar('viaLance', vl); } catch (e) {}
+    return true;
   }
   // ---------- 2.11.41 (pedido dela em 20/11: "pode fazer com que todos os comandos da principal também valham para as secundárias") ----------
   // Pelo Telegram: nome da extra na frente ("capivara anunciar #código 580", "coxinha status", "vortek hunt larvitar"), resposta em cima de uma
@@ -5924,11 +5938,10 @@
     if (!m) return enviar('Escreva assim: "' + ap + ' anunciar #código" (eu calculo o preço) ou "' + ap + ' anunciar #código 580".');
     const q = (m[1] || '').trim(), precoDado = m[2] ? Number(m[2]) : null, dias = Math.max(1, Math.min(30, m[3] ? Number(m[3]) : 3));
     const pidQ = /^#?\d+$/.test(q) ? Number(q.replace('#', '')) : null;
+    const comAviso = (pid, nome, fn) => { const aviso = avisoPreco(precoDado, 0, custoExtra(pid)); if (aviso) pedirOk(aviso + nick + ': anunciar o ' + nome + ' por ' + fmt(precoDado) + ' Gemas?', fn); else fn(); };
     const cands = q ? acharNaExtra(d, q) : (d ? (d.pk || []).filter((p) => !anuncioDaExtra(d, p.id)) : []);
     if (!cands.length && pidQ && precoDado) { // pokemon que ainda não chegou no relatório: com o preço dado, a extra confere sozinha
-      publicarComando(nick, { a: 'anunciar', pid: pidQ, p: precoDado, d: dias });
-      novoPlanoExtra(nick, pidQ, null, precoDado);
-      return anotarPedido('#' + pidQ + ' por ' + fmt(precoDado) + ' Gemas');
+      return comAviso(pidQ, '#' + pidQ, () => { publicarComando(nick, { a: 'anunciar', pid: pidQ, p: precoDado, d: dias }); novoPlanoExtra(nick, pidQ, null, precoDado); anotarPedido('#' + pidQ + ' por ' + fmt(precoDado) + ' Gemas'); });
     }
     if (!cands.length) {
       if (!opc.repetido && (pidQ || q)) { // a ficha ainda não chegou: pede o relatório dela e tenta de novo em ~1 min
@@ -5943,9 +5956,7 @@
     if (anuncioDaExtra(d, p.id)) return enviar('O ' + p.nome + ' Nv ' + p.level + ' (#' + p.id + ') já está anunciado na ' + nick + '. Para mudar o preço: "' + ap + ' mudar #' + p.id + ' PREÇO".');
     if (!(p.shiny || p.potencia >= 5 || (p.level >= 50 && p.nota >= 3.5))) return enviar('O ' + p.nome + ' ainda não pode ser anunciado: o Mercado pede Nv 50+ e nota 3,5+ (shiny e P5 são exceção).');
     if (precoDado) {
-      publicarComando(nick, { a: 'anunciar', pid: p.id, p: precoDado, d: dias });
-      novoPlanoExtra(nick, p.id, f, precoDado);
-      return anotarPedido(p.nome + ' Nv ' + p.level + ' (#' + p.id + ') por ' + fmt(precoDado) + ' Gemas, preço dela');
+      return comAviso(p.id, p.nome + ' Nv ' + p.level + ' (#' + p.id + ')', () => { publicarComando(nick, { a: 'anunciar', pid: p.id, p: precoDado, d: dias }); novoPlanoExtra(nick, p.id, f, precoDado); anotarPedido(p.nome + ' Nv ' + p.level + ' (#' + p.id + ') por ' + fmt(precoDado) + ' Gemas, preço dela'); });
     }
     v3CaladoAte = Math.max(v3CaladoAte, Date.now() + 25e3);
     responderPreco(f, (r) => {
@@ -5979,11 +5990,14 @@
     if (!tpl) return enviar('Ainda não aprendi a mudar preço. Mude o preço de qualquer anúncio uma vez no jogo da principal e mande de novo.');
     const pid = pidDaExtra(d, m[1]);
     if (!pid) return enviar('Não achei anúncio de "' + m[1] + '" na ' + nick + '. Use o #código ("' + ap + ' coleção" mostra os anúncios dela).');
-    const novo = Number(m[2]), x = planosExtras[pid];
-    publicarComando(nick, { a: 'mudar', pid, p: novo, tpl });
-    if (x) { x.seguraAte = Date.now() + 6 * 3600e3; x.pedido = { p: novo, em: Date.now() }; x.ultimaMudanca = Date.now(); salvarPlanosExtras(); }
-    /* 2.14.9 (27/11 13:53, pedido dela): uma mensagem só por mudança; a confirmação vem da extra. 2.38.0 (1/12): o aviso de "não confirmei" saía em 4 minutos, mas a principal só fica sabendo do preço novo quando lê o relatório da extra, o que leva até uns 30 minutos; em 1/12 05h45 ele saiu 4 minutos depois de a CapivaraZen confirmar o Torchic a 3.999. Agora espera 35 minutos, tempo de chegar um relatório novo. */
-    setTimeout(() => { const y = planosExtras[pid]; if (y && y.pedido && y.pedido.p === novo) enviar('⚠️ ' + nick + ': o #' + pid + ' ainda não aparece a ' + fmt(novo) + ' Gemas no relatório dela, 35 minutos depois do pedido. Confira se a aba dela está aberta.', true); }, 35 * 60e3);
+    const novo = Number(m[2]), x = planosExtras[pid], an = anuncioDaExtra(d, pid), aviso = avisoPreco(novo, an ? Number(an.preco) || 0 : 0, 0);
+    const mandar = () => {
+      publicarComando(nick, { a: 'mudar', pid, p: novo, tpl });
+      if (x) { x.seguraAte = Date.now() + 6 * 3600e3; x.pedido = { p: novo, em: Date.now() }; x.ultimaMudanca = Date.now(); salvarPlanosExtras(); }
+      /* 2.14.9 (27/11 13:53, pedido dela): uma mensagem só por mudança; a confirmação vem da extra. 2.38.0 (1/12): o aviso de "não confirmei" saía em 4 minutos, mas a principal só fica sabendo do preço novo quando lê o relatório da extra, o que leva até uns 30 minutos; em 1/12 05h45 ele saiu 4 minutos depois de a CapivaraZen confirmar o Torchic a 3.999. Agora espera 35 minutos, tempo de chegar um relatório novo. */
+      setTimeout(() => { const y = planosExtras[pid]; if (y && y.pedido && y.pedido.p === novo) enviar('⚠️ ' + nick + ': o #' + pid + ' ainda não aparece a ' + fmt(novo) + ' Gemas no relatório dela, 35 minutos depois do pedido. Confira se a aba dela está aberta.', true); }, 35 * 60e3);
+    };
+    if (aviso) pedirOk(aviso + nick + ': mudar o #' + pid + ' de ' + fmt(an.preco) + ' para ' + fmt(novo) + '?', mandar); else mandar();
   }
   function cancelarNaExtra(nick, b, d, ap) {
     const q = b.replace(/^cancelar\s*/, '').trim();
@@ -6348,11 +6362,17 @@
       c[k] = { pct, ate: Date.now() + dias * 864e5 }; salvar('cautela', c); enviar('🐢 Cautela: ' + k + ' só entra em compra automática até ' + pct + '% da revenda esperada, por ' + dias + ' dias. Vale para a principal e as extras.', true); return true; }
     enviar('Escreva assim: "cautela" (mostra), "cautela druddigon 50 7" ou "cautela tirar druddigon".', true); return true;
   }
+  function cautelaBarra(r, via, conta) { /* a cautela dela para a espécie barra este lance? devolve a cautela com a revenda esperada usada na conta, ou null */
+    const ct = cautelaDe(r && r.ficha);
+    if (!ct || /^(vigia manual|ordem|reforço)/.test(String(via || ''))) return null;
+    const sd = conta && conta.saida > 0 ? conta.saida : 0, cg = r.moeda === 'orb' ? Number(r.precoUnit || r.preco) || 0 : (Number(r.precoUnit || r.preco) || 0) / COINS_POR_GEMA;
+    return sd > 0 && cg <= sd * ct.pct / 100 ? null : { pct: ct.pct, sd };
+  }
   function agendarLance(r, via, porque, revenda, paraPvp, conta) {
     if (lances.has(r.id)) return;
     if (r && ehMarcado(r.ficha)) return; /* 2.15.1 */
-    { const ct = cautelaDe(r && r.ficha), sd = conta && conta.saida > 0 ? conta.saida : 0, cg = r.moeda === 'orb' ? Number(r.precoUnit || r.preco) || 0 : (Number(r.precoUnit || r.preco) || 0) / COINS_POR_GEMA;
-      if (ct && !/^(vigia manual|ordem|reforço)/.test(String(via || '')) && !(sd > 0 && cg <= sd * ct.pct / 100)) { if (!barradosRev.has(r.id)) { barradosRev.add(r.id); registrar(r, 'recusado (cautela dela para ' + r.ficha.nome + ': só até ' + ct.pct + '% da revenda esperada' + (sd > 0 ? ', que é ' + dec(Math.round(sd)) : '') + '); seria ' + via); } return; } }
+    { const ct = cautelaBarra(r, via, conta);
+      if (ct) { if (!barradosRev.has(r.id)) { barradosRev.add(r.id); registrar(r, 'recusado (cautela dela para ' + r.ficha.nome + ': só até ' + ct.pct + '% da revenda esperada' + (ct.sd > 0 ? ', que é ' + dec(Math.round(ct.sd)) : '') + '); seria ' + via); } return; } }
     if (r.soExtras) { if (!paraPvp) sinalSoExtras(r, via, conta || null, 'só para as extras (a principal não tem saldo): ' + String(porque || '').slice(0, 300)); return; } // 2.12.54
     { const nao = filtroRevenda(r, via, paraPvp, conta); if (nao) { if (!barradosRev.has(r.id)) { barradosRev.add(r.id); if (barradosRev.size > 3000) barradosRev.clear(); registrar(r, 'recusado (filtro de revenda da 2.11.0): ' + nao + '; seria ' + via + ': ' + porque); } return; } }
     /* 2.28.0 (30/11 15h30): trava única. Todo lance automático passa por aqui; antes, cada regra tinha (ou não tinha) o seu teto, e a "shiny abaixo do piso" gastou 86% do saldo. Fora da trilha de shiny caro, da vigia manual, do Coach e do item em erro de preço (5/12, decisão dela), uma compra em Gemas usa no máximo TETO_UNICO do saldo da principal. */
@@ -6888,6 +6908,7 @@
                 /* 3/12 09h30, print dela: a CapivaraZen levou o Bastiodon shiny a 2.300 e a mensagem não dizia quanto ele vale. O sinal das extras saía sem a estimativa; agora leva o preço de shiny (o menor entre a IA e o modelo) e o pessimista; a extra mostra esse valor e oferece o botão de anunciar por ele (12h13: shiny sempre com o ok dela). */
                 try { sinalExtras(r, 'shiny caro (automático)', true, { pes: reg.pes, b: { justo: ref }, co: ref, pi: reg.pes }); } catch (e) { console.warn('[monitor] sinal do shiny caro', e); }
                 try { agendarLance(r, 'shiny caro (automático)', 'caso forte da trilha de shiny caro: custa ' + it.preco + ', IA ' + ia + ', pessimista ' + reg.pes + ', modelo ' + mod, '', true, null); } catch (e) { return enviar('Não consegui dar o lance automático no shiny caro: ' + String(e && e.message || e).slice(0, 120) + '. Pelo celular: comprar anuncio ' + r.id + ' ' + r.preco, true); }
+                if (!lances.has(r.id)) return; /* 7/12: a função central recusou (pausa, cautela, marca); não registra que deu o lance */
                 return registrar(r, 'shiny caro, caso forte: dei o lance sozinho (degrau de ' + Math.round(100 * dg) + '% sobre ' + fmt(Math.round(gRef)) + ' Gemas; sem mensagem no Telegram, ela só quer saber quando levar). A IA estima ' + fmt(ia) + ' (pessimista ' + fmt(reg.pes) + ') e o modelo ' + fmt(mod) + '. Custa ' + fmt(it.preco) + ', ' + Math.round(100 * fr) + '% do menor dos dois. Revendendo pela estimativa você recebe ~' + fmt(liqIa) + '; no pessimista, ~' + fmt(liqPes) + '. Se eu levar, aviso e NÃO anuncio: o preço de venda é seu. Motivo da IA: ' + reg.motivo, true);
               }
               try { if (sinalSoExtras(r, 'shiny caro (automático)', { pes: reg.pes, b: { justo: ref }, co: ref, pi: reg.pes }, 'shiny caro, caso forte dentro do degrau de ' + Math.round(100 * dg) + '% (custa ' + it.preco + '; a principal tem ' + Math.round(g) + '): chamei as extras')) return; } catch (e) {}
@@ -8821,5 +8842,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { travaRevenda, sinalSoExtras, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { travaRevenda, sinalSoExtras, sinalExtras, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

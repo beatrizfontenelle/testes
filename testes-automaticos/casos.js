@@ -523,7 +523,7 @@ caso('3/12 12h13, pedido dela com o Druddigon (espécie nova, preço caindo, tr�
   const c = T.cautelaDe({ nome: 'Druddigon' }); igual(!!c && c.pct === 50, true, 'a cautela fica ligada para a espécie'); igual(T.cautelaDe({ nome: 'Golem' }), null, 'as outras espécies seguem a regra normal');
   T.comandoCautela('cautela tirar druddigon'); igual(T.cautelaDe({ nome: 'Druddigon' }), null, 'ela tira por comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, "!(sd > 0 && cg <= sd * ct.pct / 100)", 'com cautela, o lance só é marcado se o preço couber no percentual da revenda esperada (Druddigon: 500 contra 855 × 50% = 427, recusa)');
+  contem(fonte, "return sd > 0 && cg <= sd * ct.pct / 100 ? null : { pct: ct.pct, sd };", 'com cautela, o lance só é marcado se o preço couber no percentual da revenda esperada (Druddigon: 500 contra 855 × 50% = 427, recusa); 7/12: a mesma conta passou para uma função só, usada pelo lance e pelo aviso às extras');
 });
 
 caso('ordem de reforço, preço e tetos (decisões dela de 1/12 17h10 e 2/12 05h59): até 5% acima do justo; sem valor justo não compra; time até 3.500 compra, até 3.700 só perguntando, acima não', () => {
@@ -922,6 +922,78 @@ caso('6/12 16h05, decisão dela: revenda comum paga em Coins só com lucro previ
 });
 
 /* Casos que ainda falham de propósito: ficam anotados e não seguram a publicação. Saem daqui para a lista de cima quando a correção for aprovada por ela. */
+/* ---------- 7/12, auditoria linha a linha de 6/12 (ok dela em 7/12 09h33: "os erros, já pode corrigir") ---------- */
+caso('7/12, auditoria D14: a marca de pergunta com botão vale 15 min; antes nunca desligava e a escada de shiny, lendário e TM parava de propor degrau até a página recarregar', () => {
+  const relogio = { t: 1.8e12 };
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '5000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado: { tgChat: '1' }, antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; } });
+  const T = c.T;
+  igual(T.perguntaAberta(), false, 'sem pergunta feita, a escada manual pode propor');
+  T.propor('pergunta de teste (uma compra, a casa, um ovo)', () => {});
+  igual(T.perguntaAberta(), true, 'logo depois de uma pergunta, a escada manual espera');
+  relogio.t += 14 * 60e3; igual(T.perguntaAberta(), true, '14 min depois ainda espera');
+  relogio.t += 2 * 60e3; igual(T.perguntaAberta(), false, '16 min depois a escada manual volta a propor (antes só voltava com F5)');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, 'if (perguntaAberta() || agora - (pl.ultimaProposta || 0) < VENDA_DEGRAU_H * 3600e3) continue;', 'o degrau do anúncio manual olha o prazo da pergunta');
+  contem(fonte, '&& !perguntaAberta() && !(pl.seguraAte > agora)', 'a pergunta de ir abaixo do piso também');
+  igual(fonte.indexOf('pendente = {'), -1, 'a marca sem prazo saiu do código');
+});
+
+caso('7/12, auditoria A1: com o bot pausado nenhum aviso de lance vai para as extras (a trilha de shiny e o "só para as extras" avisavam sem olhar a pausa); a cautela por espécie vale do mesmo jeito', () => {
+  const lancesNoQuadro = (c) => ((c.guardado.get('quadroExtras') || {}).sinais || []).filter((s) => s.k === 'lance').length;
+  const depois = () => ({ compravelEm: Date.now() + 30e3 });
+  const contaShiny = { pes: 2000, b: { justo: 2400 }, co: 2400, pi: 2000 };
+  let c = principal(5231, { lancePausado: true, freioCompras: false });
+  igual(c.T.sinalExtras(anuncio(41, 'Numel', 1128, 900, true, depois()), 'shiny caro (automático)', true, contaShiny), false, 'pausado: a trilha de shiny não avisa as extras');
+  igual(c.T.sinalSoExtras(anuncio(42, 'Tyranitar', 1500, 300, false, depois()), 'modelo geral', { saida: 700, pes: 600 }, 'caso de teste'), false, 'pausado: o "só para as extras" não avisa');
+  igual(lancesNoQuadro(c), 0, 'pausado: nenhum lance publicado no quadro das extras');
+  c.T.salvar('lancePausado', false);
+  igual(c.T.sinalExtras(anuncio(41, 'Numel', 1128, 900, true, depois()), 'shiny caro (automático)', true, contaShiny), true, 'retomado: o mesmo shiny é avisado');
+  igual(c.T.sinalSoExtras(anuncio(42, 'Tyranitar', 1500, 300, false, depois()), 'modelo geral', { saida: 700, pes: 600 }, 'caso de teste'), true, 'retomado: o "só para as extras" avisa');
+  igual(lancesNoQuadro(c), 2, 'retomado: os dois lances no quadro');
+  c = principal(5231, { freioCompras: false, cautela: { druddigon: { pct: 50, ate: Date.now() + 864e5 } } });
+  igual(c.T.sinalExtras(anuncio(43, 'Druddigon', 1500, 900, true, depois()), 'shiny caro (automático)', true, contaShiny), false, 'espécie em cautela: a trilha de shiny não avisa as extras (a principal também recusa)');
+  igual(c.T.sinalExtras(anuncio(44, 'Druddigon', 1500, 300, false, depois()), 'regra fixa', false, { saida: 700 }), true, 'dentro da cautela (300 de 700 esperados, limite de 50%): avisa');
+  igual(lancesNoQuadro(c), 1, 'cautela: só o que passou foi ao quadro');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "if (!lances.has(r.id)) return; /* 7/12: a função central recusou", 'a trilha de shiny não registra "dei o lance" quando a função central recusou');
+});
+
+caso('1/12, Charmander shiny comprado pela trilha por 1.115 e vendido a 5.800 (recebido 5.225): a venda saía como "uso de PvP" e o lucro de 4.110 ficava fora das Fechadas (auditoria C5)', () => {
+  const em = Date.now() - 5 * 864e5;
+  const compra = { em, nome: 'Charmander shiny Nv 20 (Q 1,314, P1, IV 130, nota 5,894) por 1.115 Gemas', via: 'shiny caro (automático)', pvp: true, pid: 176128009, custoG: 1115 };
+  const venda = { em: em + 6 * 3600e3, nome: 'Charmander Nv 20', recebidoG: 5225, custoG: 1115, bruto: 5800, brutoG: 5800, pid: 176128009, tipo: 'uso' };
+  const compraTime = { em, nome: 'Weavile Nv 2256 (Q 1,586, P2, IV 160, nota 3,682) por 500 Gemas', via: 'PvP a preço justo', pvp: true, foiParaPvp: true, pid: 111490729, custoG: 500 };
+  const vendaTime = { em: em + 9 * 3600e3, nome: 'Weavile Nv 2256', recebidoG: 474, custoG: 500, bruto: 512, brutoG: 512, pid: 111490729, tipo: 'uso' };
+  const { T } = principal(5000, { comprasLog: [compra, compraTime], vendasLog: [venda, vendaTime] });
+  igual(T.vendaDeRevenda(venda), true, 'a venda antiga do shiny da trilha, gravada como uso, conta como revenda');
+  igual(T.vendaDeRevenda(vendaTime), false, 'a venda de quem foi comprado para o time continua fora');
+  const f = T.medirCompras().fechadas;
+  igual(f.length, 1, 'vendas fechadas na medição'); igual(Math.round(f[0].lucro), 4110, 'lucro do Charmander nas Fechadas');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "const pvpUso = (est('comprasPvp', {}) || {})[l.pokemonId] && !ehShinyDeRevenda(l.pokemonId);", 'a venda nova do shiny da trilha já é gravada como revenda');
+  contem(fonte, 'const rev = vendas.filter(vendaDeRevenda);', 'o balanço das 23h usa a mesma regra');
+});
+
+caso('7/12, auditoria G1: preço digitado com um dígito a menos ("mudar #código 129" no lugar de 1299) vira pergunta com botão em vez de sair na hora; queda de até 40% e anúncio acima do custo seguem direto', () => {
+  const formatos = { 'json:market.editar:t,id,preco': { exemplo: JSON.stringify({ t: 'market.editar', id: 1, preco: 1 }) } };
+  const dados = () => ({ Vortek77: { v: 1, nick: 'Vortek77', em: Date.now(), orbs: 500, gold: 1, pk: [], an: [{ pid: 198217852, preco: 1299, moeda: 'orb', f: { id: 198217852, nome: 'Magikarp', level: 700, shiny: true, nota: 5.5, potencia: 1 } }] } });
+  const c = principal(5000, { tgChat: '1', familiaNicks: ['Vortek77'], formatos, extrasDados: dados() }), T = c.T;
+  contem(T.avisoPreco(129, 1299, 0), 'queda de 90%', 'mudar de 1.299 para 129');
+  igual(T.avisoPreco(4099, 4799, 0), '', 'mudar de 4.799 para 4.099 (15% a menos) segue direto');
+  igual(T.avisoPreco(780, 1299, 0), '', 'queda de 40% segue direto');
+  contem(T.avisoPreco(180, 0, 680), 'custou 680', 'anunciar a 180 o que custou 680');
+  igual(T.avisoPreco(1800, 0, 680), '', 'anunciar acima do custo segue direto');
+  igual(T.avisoPreco(500, 0, 0), '', 'sem custo conhecido (captura) não há o que comparar');
+  const mudancas = () => ((c.guardado.get('quadroExtras') || {}).sinais || []).filter((s) => s.k === 'cmd' && s.a === 'mudar');
+  T.tgComando('vortek mudar #198217852 129', {});
+  igual(mudancas().length, 0, 'extra: 129 no lugar de 1299 não vai para a conta sem o ok');
+  T.tgComando('vortek mudar #198217852 1199', {});
+  igual(mudancas().length, 1, 'extra: 1.199 (8% a menos) vai direto'); igual(mudancas()[0].p, 1199, 'preço mandado à extra');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "const aviso = direto ? avisoPreco(novo, r.preco, 0) : '';", 'o "mudar" da principal passa pela mesma conferência');
+  contem(fonte, "const avisoP = precoDado ? avisoPreco(precoDado, 0, custoEmGemas(p.id)) : '';", 'o "anunciar #código PREÇO" da principal confere o custo');
+  contem(fonte, 'const aviso = avisoPreco(precoDado, 0, custoExtra(pid));', 'o "anunciar #código PREÇO" da extra também');
+});
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
   'Quase de graça em Coins (até 200 mil): só com revenda prevista de 20 Gemas ou mais. A regra está dentro de um tratador grande e ainda não tem entrada própria para teste.',
