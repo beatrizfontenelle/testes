@@ -1207,6 +1207,47 @@ caso('7/12 19h18, print dela: duas buscas "mercado" coladas numa mensagem viram 
   igual(c.pedidos.filter((q) => /api\.anthropic/.test(String(q.url))).length, 0, 'nada foi para a IA');
 });
 
+/* ---------- ordem de compra dela pelo Telegram ("comprar anuncio N P") ---------- */
+const ordemDeCompra = () => {
+  const relogio = { t: Date.now() }, agendados = [];
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '10113', '#tr-gold': '260000000', '#tr-nick': 'biafontenelle' }, guardado: { tgChat: '1', tgToken: 'x' },
+    antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.setTimeout = (fn, ms) => { agendados.push({ fn, em: relogio.t + (ms || 0) }); return agendados.length; }; j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } }; j.document.dispatchEvent = () => true; } });
+  /* roda os temporizadores que venceram, na ordem */
+  const passar = (ms) => { relogio.t += ms; for (let i = 0; i < 200; i++) { const k = agendados.findIndex((a) => a.em <= relogio.t); if (k < 0) break; const a = agendados.splice(k, 1)[0]; try { a.fn(); } catch (e) { /* temporizador de outra parte do bot */ } } };
+  /* o Telegram responde na hora e a fila do bot manda a mensagem seguinte 1,5 s depois */
+  const mensagens = () => { for (let i = 0; i < 20; i++) { const p = c.pedidos.find((q) => /sendMessage/.test(String(q.url)) && !q.respondido); if (!p) break; p.respondido = true; if (p.onload) p.onload({ status: 200, responseText: '{"ok":true,"result":{"message_id":1}}' }); passar(1600); } return c.pedidos.filter((q) => /sendMessage/.test(String(q.url))).map((q) => JSON.parse(q.data).text); };
+  const saldo = (gemas) => { c.tela['#tr-gemas'] = String(gemas); c.T.olharSaldo({ gemas, coins: 260000000 }); };
+  return { c, relogio, mensagens, passar, saldo };
+};
+const VENUSAUR_1110 = { id: 230853281, nome: 'Venusaur', level: 1110, quality: 1.478, potencia: 4, ivTotal: 122, nota: 3.721, shiny: false, caughtBy: 'outroTreinador' };
+caso('8/12 06h31, print dela: "comprar anuncio 2861316 70" comprou o Venusaur Nv 1110 sem sorteio e sem o evento de compra; o saldo caiu 70. A ordem fecha com "Comprei", sem "O Sniper comprou" e sem o aviso de 3 minutos, e o pokemon chega com o custo de 70', () => {
+  const { c, mensagens, passar, saldo } = ordemDeCompra();
+  saldo(10113);
+  c.T.verNovosNaConta(new Map([[1, { id: 1, nome: 'Blastoise', level: 1735 }]]));
+  c.T.tgComando('comprar anuncio 2861316 70', {});
+  passar(20e3); saldo(10043);
+  const m1 = mensagens().join(' || ');
+  contem(m1, '✅ Comprei o anúncio 2861316 por 70 Gemas (a sua ordem de compra)', 'mensagem de desfecho da ordem');
+  igual(/O Sniper comprou/.test(m1), false, 'a queda de 70 no saldo não é do Sniper');
+  passar(100e3);
+  c.T.verNovosNaConta(new Map([[1, { id: 1, nome: 'Blastoise', level: 1735 }], [VENUSAUR_1110.id, VENUSAUR_1110]]));
+  passar(120e3);
+  const m2 = mensagens().join(' || ');
+  igual(/não respondeu em 3 minutos/.test(m2), false, 'aviso de 3 minutos depois de a compra ter entrado');
+  igual((c.guardado.get('comprasPorPokemon') || {})[VENUSAUR_1110.id].bruto, 70, 'custo guardado do Venusaur');
+  contem(String((c.T.relatorio.find((x) => /chegou d/.test(String(x[2]))) || [])[2]), 'chegou da ordem de compra dela por 70 Gemas', 'registro da chegada');
+});
+caso('ordem de compra dela: sem queda de saldo e sem resposta do jogo, o aviso de 3 minutos continua saindo; e queda de saldo maior que o teto da ordem não é dela', () => {
+  const a = ordemDeCompra();
+  a.saldo(10113); a.c.T.tgComando('comprar anuncio 2861316 70', {});
+  a.passar(181e3);
+  contem(a.mensagens().join(' || '), 'Mandei comprar o anúncio 2861316 e o jogo não respondeu em 3 minutos', 'aviso de 3 minutos');
+  const b = ordemDeCompra();
+  b.saldo(10113); b.c.T.tgComando('comprar anuncio 2861316 70', {});
+  b.passar(20e3); b.saldo(9913);
+  igual(/Comprei o anúncio 2861316/.test(b.mensagens().join(' || ')), false, 'queda de 200 Gemas com ordem de até 70');
+});
+
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
   'Quase de graça em Coins (até 200 mil): só com revenda prevista de 20 Gemas ou mais. A regra está dentro de um tratador grande e ainda não tem entrada própria para teste.',

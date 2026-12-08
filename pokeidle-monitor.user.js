@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.98.0
+// @version      2.99.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1435,9 +1435,21 @@
     const moedaTxt = emCoins ? 'Coins' : 'Gemas';
     pedirAoJogo({ t: 'market.comprar', id, qtd: 1, preco, moeda: emCoins ? 'gold' : 'orb', sorteioUi: 1 });
     relatorio.push([Date.now(), 'anúncio ' + id, 'compra pedida por comando: até ' + preco + ' ' + moedaTxt]); salvar('relatorio', relatorio);
-    ordemCompra = { id: Number(id), preco, t: Date.now() };
-    setTimeout(() => { if (ordemCompra && ordemCompra.id === Number(id)) { ordemCompra = null; enviar('⚠️ Mandei comprar o anúncio ' + id + ' e o jogo não respondeu em 3 minutos. Confira no jogo se comprou.', true); } }, 180e3);
+    ordemCompra = { id: Number(id), preco, coins: !!emCoins, pago: 0, t: Date.now() };
+    setTimeout(() => { if (ordemCompra && ordemCompra.id === Number(id) && !ordemCompra.pago) { ordemCompra = null; enviar('⚠️ Mandei comprar o anúncio ' + id + ' e o jogo não respondeu em 3 minutos. Confira no jogo se comprou.', true); } }, 180e3);
   }
+  /* 8/12 06h31 (print dela): "comprar anuncio 2861316 70" comprou o Venusaur Nv 1110 sem sorteio e sem o evento de compra do jogo. O saldo caiu 70 e saiu "O Sniper comprou"; o pokemon chegou como "não foi lance meu: Sniper ou você", sem o preço; e 3 minutos depois saiu "o jogo não respondeu". Agora a queda do saldo (ou o evento de compra do mesmo anúncio) fecha a ordem com uma mensagem só, e a chegada do pokemon leva o custo da ordem. */
+  const ordemAberta = () => !!(ordemCompra && !ordemCompra.pago);
+  const esperarChegada = () => { prioridadeAte = Date.now() + 5 * 60e3; [30e3, 2 * 60e3, 5 * 60e3, 9 * 60e3].forEach((t) => setTimeout(() => lerConta(() => {}), t)); };
+  function ordemPaga(valor, coins) {
+    if (!ordemAberta() || !!coins !== ordemCompra.coins || !(valor > 0) || valor > ordemCompra.preco) return false;
+    ordemCompra.pago = valor; ordemCompra.t = Date.now();
+    esperarChegada();
+    enviar('✅ Comprei o anúncio ' + ordemCompra.id + ' por ' + (coins ? fmtCoins(valor) + ' Coins' : gemasTxt(valor)) + ' (a sua ordem de compra).', true);
+    return true;
+  }
+  const ordemDoPokemon = (p, agora) => { if (!ordemCompra || !ordemCompra.pago || agora - ordemCompra.t > 30 * 60e3) return null; const r = recentes.get(ordemCompra.id), pid = r && (r.pokemonId || (r.ficha && r.ficha.id)); return pid && Number(pid) !== Number(p.id) ? null : { total: ordemCompra.pago, moeda: ordemCompra.coins ? 'gold' : 'orb', quando: ordemCompra.t, ordem: true }; };
+  const origemDaCompra = (ev) => (ev && ev.ordem ? 'a sua ordem de compra' : 'não foi lance meu: Sniper ou você');
   // 2.11.15: pergunta ao script das lives (na mesma página do jogo) e devolve o texto pronto. Protocolo do adendo de 17/11: evento pokeidle-lives-pedido / pokeidle-lives-resposta
   // (ou postMessage com fonte pokeidle-monitor-lives / pokeidle-lives), com { nonce, texto }. Sem resposta em 4 s: o script das lives não está rodando.
   function pedirLives(texto, cb) {
@@ -4558,18 +4570,18 @@
       const L = lances.get(ev.id);
       if (L) { lances.delete(ev.id); registrarPago(L); depoisDaCompra(L); continue; } // 2.11.47: orçamento do PvP do mês
       const pago = ev.moeda === 'orb' ? gemasTxt(ev.total) : fmtCoins(ev.total) + ' Coins', ehPokemon = /\bNv \d+/.test(String(ev.descricao || ''));
+      const daOrdem = !!(ordemCompra && Number(ev.id) === ordemCompra.id && (ordemCompra.pago || ordemPaga(ev.total, ev.moeda !== 'orb')));
       relatorio.push([Date.now(), String(ev.descricao || 'compra'), 'comprado no Mercado sem ser lance do bot (' + pago + ')']); salvar('relatorio', relatorio);
       const cl = est('comprasLog', []); cl.push({ em: Date.now(), nome: String(ev.descricao || ''), custoG: ev.moeda === 'orb' ? ev.total : ev.total / COINS_POR_GEMA, pvp: false, item: !ehPokemon, deFora: true });
       while (cl.length > 400) cl.shift(); salvar('comprasLog', cl);
-      if (!ehPokemon) { (ordemCompra = null, enviar)('🛒 Comprado no Mercado (não foi lance meu: Sniper ou você): ' + ev.descricao + ' por ' + pago + '.'); continue; }
-      const x = { descricao: String(ev.descricao), total: ev.total, moeda: ev.moeda, quando: Date.now() };
+      if (!ehPokemon) { if (!daOrdem) enviar('🛒 Comprado no Mercado (não foi lance meu: Sniper ou você): ' + ev.descricao + ' por ' + pago + '.'); ordemCompra = null; continue; }
+      const x = { descricao: String(ev.descricao), total: ev.total, moeda: ev.moeda, quando: Date.now(), ordem: daOrdem };
       x.timer = setTimeout(() => {
         const i = comprasDeFora.indexOf(x); if (i < 0) return; comprasDeFora.splice(i, 1);
-        (ordemCompra = null, enviar)('🛒 Comprado no Mercado (não foi lance meu: Sniper ou você): ' + x.descricao + ' por ' + pago + '. Ainda não apareceu na conta; quando aparecer, mande "revisar" que eu vejo PvP e anúncio.');
+        (ordemCompra = null, enviar)('🛒 Comprado no Mercado (' + origemDaCompra(x) + '): ' + x.descricao + ' por ' + pago + '. Ainda não apareceu na conta; quando aparecer, mande "revisar" que eu vejo PvP e anúncio.');
       }, 12 * 60e3);
       comprasDeFora.push(x);
-      prioridadeAte = Date.now() + 5 * 60e3;
-      [30e3, 2 * 60e3, 5 * 60e3, 9 * 60e3].forEach((t) => setTimeout(() => lerConta(() => {}), t));
+      if (!daOrdem) esperarChegada();
     }
   }
   function compraChegou(p) {
@@ -4577,12 +4589,13 @@
     comprasDeFora = comprasDeFora.filter((x) => agora - x.quando < 30 * 60e3);
     let i = comprasDeFora.findIndex((x) => x.descricao.toLowerCase() === desc);
     if (i < 0) i = comprasDeFora.findIndex((x) => x.descricao.toLowerCase().startsWith(p.nome.toLowerCase() + ' '));
-    const ev = i >= 0 ? comprasDeFora.splice(i, 1)[0] : null;
+    const ev = (i >= 0 ? comprasDeFora.splice(i, 1)[0] : null) || ordemDoPokemon(p, agora);
+    if (ev && ev.ordem) ordemCompra = null;
     if (!ev && (planos[p.id] || comprasPorPokemon[p.id] || (est('compradosPeloBot', {}) || {})[p.id] || (est('origemAuto', {}) || {})[p.id])) return; // já conhecido (voltou de um anúncio, por exemplo)
     if (ev) { clearTimeout(ev.timer); if (!comprasPorPokemon[p.id]) { comprasPorPokemon[p.id] = { bruto: ev.total, moeda: ev.moeda, em: ev.quando }; salvar('comprasPorPokemon', comprasPorPokemon); } }
     const pago = ev ? ' por ' + (ev.moeda === 'orb' ? gemasTxt(ev.total) : fmtCoins(ev.total) + ' Coins') : '';
-    relatorio.push([agora, nomeCaptura(p), 'chegou de compra que não foi do bot' + pago]); salvar('relatorio', relatorio);
-    destinoComBotao(p, '🛒 Chegou um ' + nomeCaptura(p) + ' (#' + p.id + ') comprado no Mercado' + pago + ' (não foi lance meu: Sniper ou você).', 'compra de fora', null);
+    relatorio.push([agora, nomeCaptura(p), (ev && ev.ordem ? 'chegou da ordem de compra dela' : 'chegou de compra que não foi do bot') + pago]); salvar('relatorio', relatorio);
+    destinoComBotao(p, '🛒 Chegou um ' + nomeCaptura(p) + ' (#' + p.id + ') comprado no Mercado' + pago + ' (' + origemDaCompra(ev) + ').', 'compra de fora', null);
   }
   // Destino com botão (ovo e compra de fora): o que serve ao time de PvP fica guardado e ela decide; vender pergunta com botão;
   // subir até o 50 entra direto na fila (só tipo Terra tem rota segura); o resto fica na Coleção, com o motivo.
@@ -7546,7 +7559,7 @@
       if (msg && /já saiu/i.test(msg) && acaoMercado && /baixar o preço|subir o preço|mudar o preço/i.test(acaoMercado.texto || '')) { acaoMercado = null; } // 2.12.47: o anúncio vendeu ou venceu antes da escada: não é aviso para ela
       else if (msg && !/sorteio/i.test(msg) && acaoMercado && agora - acaoMercado.quando < 10e3) { enviar('⚠️ O jogo não aceitou (' + acaoMercado.texto + '): ' + msg + '.'); acaoMercado = null; }
       const sorteio = msg && /sorteio/i.test(msg) && !/perd|ganh|venc/i.test(msg); // "market.sorteio": o lance entrou no sorteio
-      if (msg && !sorteio && ordemCompra && agora - ordemCompra.t < 20e3) { enviar('❌ Não comprei o anúncio ' + ordemCompra.id + ': ' + msg + (/já saiu/i.test(msg) ? ' (alguém comprou antes, ou o dono tirou ou mudou o preço)' : '') + '.', true); ordemCompra = null; }
+      if (msg && !sorteio && ordemAberta() && agora - ordemCompra.t < 20e3) { enviar('❌ Não comprei o anúncio ' + ordemCompra.id + ': ' + msg + (/já saiu/i.test(msg) ? ' (alguém comprou antes, ou o dono tirou ou mudou o preço)' : '') + '.', true); ordemCompra = null; }
       for (const L of lances.values()) {
         if (!msg || !L.enviado || L.avisado || agora - L.enviadoEm >= 15e3) continue;
         if (sorteio) { if (!L.sorteio) { L.sorteio = true; registrar(L.r, 'entrou no sorteio'); } continue; }
@@ -8604,6 +8617,21 @@
   }
   setTimeout(checarHuntsNovas, 4 * 60e3);
   setInterval(checarHuntsNovas, 20 * 60e3);
+  /* Compra feita (o saldo caiu): lance do monitor, ordem dela, do Sniper ou dela à mão. Saiu de dentro do checar em 8/12 para ter caso de teste. */
+  function olharSaldo(s) {
+    if (gemasAnt !== null && s.gemas !== null && s.gemas < gemasAnt) {
+      const v = gemasAnt - s.gemas, L = lancePago(v, 'orb');
+      if (L) depoisDaCompra(L);
+      else if (!ordemPaga(v, false) && Date.now() - compradoEvEm > 3 * 60e3 && !foiVoce()) enviar('🛒 O Sniper comprou: ' + fmt(v) + ' Gemas' + provavelCompra(v, 'orb') + '. Confira no Histórico de compras.');
+    }
+    if (coinsAnt !== null && s.coins !== null && s.coins < coinsAnt) {
+      const v = coinsAnt - s.coins, L = lancePago(v, 'gold');
+      if (L) depoisDaCompra(L);
+      else if (!ordemPaga(v, true) && v >= COINS_COMPRA_MIN && Date.now() - compradoEvEm > 3 * 60e3 && !foiVoce()) enviar('🛒 O Sniper comprou: ' + fmt(v) + ' Coins' + provavelCompra(v, 'gold') + '. Confira no Histórico de compras.');
+    }
+    if (s.gemas !== null) gemasAnt = s.gemas;
+    if (s.coins !== null) coinsAnt = s.coins;
+  }
   function checar() {
     const s = ler();
     const agora = Date.now();
@@ -8668,19 +8696,8 @@
     avisoEstoque('ultimate', '⚠️ Ultimate Potion', s.ultimate, POCAO_RESERVA, agora, lojaPedidos[REPOR.ultimate.nome] ?
       'Não consegui repor sozinho (faltam Coins?). Compre no Market.' : 'Compre no Market (na primeira compra eu aprendo e passo a repor sozinho).');
 
-    // 5) Compra feita (o saldo caiu): lance do monitor, do Sniper ou sua
-    if (gemasAnt !== null && s.gemas !== null && s.gemas < gemasAnt) {
-      const v = gemasAnt - s.gemas, L = lancePago(v, 'orb');
-      if (L) depoisDaCompra(L);
-      else if (Date.now() - compradoEvEm > 3 * 60e3 && !foiVoce()) enviar('🛒 O Sniper comprou: ' + fmt(v) + ' Gemas' + provavelCompra(v, 'orb') + '. Confira no Histórico de compras.');
-    }
-    if (coinsAnt !== null && s.coins !== null && s.coins < coinsAnt) {
-      const v = coinsAnt - s.coins, L = lancePago(v, 'gold');
-      if (L) depoisDaCompra(L);
-      else if (v >= COINS_COMPRA_MIN && Date.now() - compradoEvEm > 3 * 60e3 && !foiVoce()) enviar('🛒 O Sniper comprou: ' + fmt(v) + ' Coins' + provavelCompra(v, 'gold') + '. Confira no Histórico de compras.');
-    }
-    if (s.gemas !== null) gemasAnt = s.gemas;
-    if (s.coins !== null) coinsAnt = s.coins;
+    /* 5) Compra feita (o saldo caiu) */
+    olharSaldo(s);
 
     // 5b) Bônus acabando (falta 1 hora ou menos). Bônus que já acabou ou que você não tem não gera aviso.
     const boosts = lerBoosts();
@@ -8776,5 +8793,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
