@@ -1339,6 +1339,56 @@ caso('8/12 10h36, print dela (Shiny Boost da Twitch apagado em dia de Passe): de
   igual(L.lerOrdemTexto('resgatar lure 3h', Date.now()).tipo, 'lure', 'o comando antigo continua valendo');
 });
 
+/* ---------- "ativo" e "hunt" pelo Telegram (8/12 10h39, prints dela) ---------- */
+const jogoDaCaca = (pokemons) => {
+  const relogio = { t: Date.now() }, agendados = [], aoJogo = [], ouvintes = {};
+  const welcome = { t: 'welcome', hunts: [{ slug: 'pupitar', nome: 'Pupitar', nivel: 380, area: 'mapa', especies: [{ pokeId: 247, pontos: 1 }] }, { slug: 'mudkip_hoenn', nome: 'Mudkip', nivel: 500, area: 'mapa', especies: [{ pokeId: 258, pontos: 1 }] }],
+    estado: { cheio: true, nick: 'biafontenelle', level: 1754, huntSlug: 'pupitar', activeId: 111216250, pokemons } };
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '10000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle', '#tr-level': '1754' }, guardado: { tgChat: '1' },
+    antes: (j) => { j.Date = class extends Date { static now() { return relogio.t; } }; j.setTimeout = (fn, ms) => { agendados.push({ fn, em: relogio.t + (ms || 0) }); return agendados.length; };
+      j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } };
+      j.document.addEventListener = (tipo, fn) => { ouvintes[tipo] = fn; };
+      /* a ponte: devolve o último retrato completo da conta e anota o que o bot pede ao jogo */
+      j.document.dispatchEvent = (ev) => { let o = null; try { o = JSON.parse(ev.detail); } catch (e) { return true; }
+        if (o.pedir === 'tipos' && ouvintes['pokeidle-ponte-tipos']) ouvintes['pokeidle-ponte-tipos']({ detail: JSON.stringify({ pedido: o.nonce, tipos: { welcome: { recente: JSON.stringify(welcome), ultima: relogio.t - 3600e3 } } }) });
+        else if (o.texto) { try { aoJogo.push(JSON.parse(o.texto)); } catch (e) { /* outro pedido */ } }
+        return true; }; } });
+  const passar = (ms) => { relogio.t += ms; for (let i = 0; i < 300; i++) { const k = agendados.findIndex((a) => a.em <= relogio.t); if (k < 0) break; const a = agendados.splice(k, 1)[0]; try { a.fn(); } catch (e) { /* temporizador de outra parte do bot */ } } };
+  const mensagens = () => { for (let i = 0; i < 20; i++) { const p = c.pedidos.find((q) => /sendMessage/.test(String(q.url)) && !q.respondido); if (!p) break; p.respondido = true; if (p.onload) p.onload({ status: 200, responseText: '{"ok":true,"result":{"message_id":1}}' }); passar(1600); } return c.pedidos.filter((q) => /sendMessage/.test(String(q.url))).map((q) => JSON.parse(q.data).text).join(' || '); };
+  const pedidos = (tipo) => aoJogo.filter((o) => o.t === tipo);
+  return { c, passar, mensagens, pedidos, ativo: (id) => c.T.entrada(JSON.stringify({ t: 'estado', estado: { activeId: id, servidorAgora: relogio.t } })), hunt: (slug) => c.T.entrada('{"t":"campo.init","slug":"' + slug + '","seq":1}') };
+};
+const BLASTOISE = { id: 111216250, speciesId: 9, nome: 'Blastoise', level: 1753, slot: 0 }, VENUSAUR_FORA = { id: 230853281, speciesId: 3, nome: 'Venusaur', level: 1110, slot: null };
+caso('8/12 10h39, prints dela: "ativo venusaur" e "hunt mudkip" no mesmo bloco, com o Venusaur já no time mas fora do último retrato completo da conta. Antes: "não achei no time" e a Mudkip pedida com o Blastoise. Agora o bloco vira um pedido só: o Venusaur é pedido ao jogo mesmo assim, e a hunt só é pedida depois de ele estar em campo', () => {
+  const j = jogoDaCaca([BLASTOISE, VENUSAUR_FORA]);
+  igual(j.c.T.juntarAtivoEHunt(['ativo venusaur', 'hunt mudkip']).join(' | '), 'ativo venusaur hunt mudkip', 'as duas linhas viram um pedido');
+  igual(j.c.T.juntarAtivoEHunt(['hunt mudkip', 'ativo venusaur', 'mercado venusaur p4']).length, 3, 'outra ordem ou outro comando não se juntam');
+  j.c.T.tgComando('ativo venusaur\nhunt mudkip', {});
+  j.passar(100); j.passar(7000);
+  igual(j.pedidos('team.active').map((o) => o.pokemonId).join(','), '230853281', 'o Venusaur é pedido ao jogo, mesmo fora do time no retrato antigo');
+  igual(j.pedidos('hunt.select').length, 0, 'a hunt ainda não foi pedida');
+  igual(/Não achei/.test(j.mensagens()), false, 'sem "não achei no time"');
+  j.ativo(230853281); j.passar(13000); j.passar(8000);
+  igual(j.pedidos('hunt.select').map((o) => o.slug).join(','), 'mudkip_hoenn', 'com o Venusaur em campo, a Mudkip é pedida');
+  j.hunt('mudkip_hoenn'); j.passar(21000);
+  contem(j.mensagens(), '✅ O Venusaur está lutando na hunt Mudkip Nv 500.', 'mensagem final');
+});
+caso('8/12, "ativo venusaur hunt mudkip" quando o jogo não põe o Venusaur em campo (ele não está no time): a hunt não é trocada e sai um aviso só, depois de 3 tentativas', () => {
+  const j = jogoDaCaca([BLASTOISE, VENUSAUR_FORA]);
+  j.c.T.tgComando('ativo venusaur hunt mudkip', {});
+  for (let i = 0; i < 12; i++) j.passar(7000);
+  igual(j.pedidos('team.active').length, 3, 'tentativas de pôr o Venusaur'); igual(j.pedidos('hunt.select').length, 0, 'a Mudkip nunca é pedida com o Blastoise em campo');
+  contem(j.mensagens(), 'O jogo não pôs o Venusaur para lutar em 3 tentativas, então não troquei para a hunt Mudkip', 'aviso');
+});
+caso('8/12 10h39, "hunt mudkip" recusada pelo jogo no meio do combate: o bot pede de novo (até 3 vezes) em vez de avisar na primeira; confirmada na segunda, sai só o "Caçando"', () => {
+  const j = jogoDaCaca([BLASTOISE, VENUSAUR_FORA]);
+  j.c.T.tgComando('hunt mudkip', {});
+  j.passar(100); j.passar(7000); j.passar(14000); j.passar(7000);
+  igual(j.pedidos('hunt.select').length, 2, 'segunda tentativa depois de 20 s sem a hunt mudar');
+  j.hunt('mudkip_hoenn'); j.passar(21000);
+  const m = j.mensagens(); contem(m, '✅ Caçando Mudkip Nv 500.', 'confirmação'); igual(/Não confirmei/.test(m), false, 'sem aviso de falha');
+});
+
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
   'Quase de graça em Coins (até 200 mil): só com revenda prevista de 20 Gemas ou mais. A regra está dentro de um tratador grande e ainda não tem entrada própria para teste.',

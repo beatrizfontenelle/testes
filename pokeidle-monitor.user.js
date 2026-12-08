@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.101.0
+// @version      2.102.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1468,6 +1468,8 @@
     setTimeout(() => fim(null), 4000);
   }
   /* 1/12 12h02, pedido dela: vários comandos numa mensagem só, executados de cima para baixo (4 s entre eles). Só quando TODAS as linhas começam por um comando conhecido; texto livre de várias linhas segue como antes. */
+  /* 8/12 10h39: "ativo venusaur" e "hunt mudkip" em linhas seguidas do mesmo bloco viram "ativo venusaur hunt mudkip" */
+  const juntarAtivoEHunt = (ls) => ls.reduce((L, x) => { const ant = L[L.length - 1]; if (ant && /^\/?ativo\s+\S/i.test(ant) && !/\shunt\s/i.test(ant) && /^\/?hunt\s+\S/i.test(x)) L[L.length - 1] = ant + ' ' + x.replace(/^\//, ''); else L.push(x); return L; }, []);
   const COMANDO_DE_LINHA = /^\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar)\b/; /* 7/12 19h18, print dela: duas buscas "mercado" coladas numa mensagem caíram na IA ("não reconheci"). Entraram mercado, freio, descida e comprar. */
   function tgComando(texto, opc) {
     opc = opc || {};
@@ -1477,7 +1479,7 @@
       if (ls.length > 1 && ls.length <= 12 && !opc.lote && ls.every((x) => /(^|\s)mudar\s/.test(semAcento(x.toLowerCase())))) { ls.forEach((x, i) => setTimeout(() => { try { tgComando(x, Object.assign({}, opc, { lote: true })); } catch (e) { console.warn('[monitor] mudar em lote', e); } }, i * 6000)); return; } }
     /* 1/12 11h56, print dela: seis comandos de coach e scout colados numa mensagem só caíram na IA, que respondeu que "não existem no bot". Várias linhas que são comandos de regra viram um comando por linha, em ordem, com 2 s entre elas. */
     { const ls = t.split(/\n+/).map((x) => x.trim()).filter(Boolean);
-      if (ls.length > 1 && ls.length <= 12 && !opc.lote && ls.every((x) => COMANDO_DE_LINHA.test(semAcento(x.toLowerCase())))) { let espera = 0; ls.forEach((x) => { setTimeout(() => { try { tgComando(x, Object.assign({}, opc, { lote: true })); } catch (e) { console.warn('[monitor] comandos em lote', e); } }, espera); espera += /^\/?mercado\b/.test(semAcento(x.toLowerCase())) ? 10000 : 4000; }); return; } } /* a busca do Mercado espera a resposta do jogo (até 8 s) antes da linha seguinte */
+      if (ls.length > 1 && ls.length <= 12 && !opc.lote && ls.every((x) => COMANDO_DE_LINHA.test(semAcento(x.toLowerCase())))) { let espera = 0; juntarAtivoEHunt(ls).forEach((x) => { setTimeout(() => { try { tgComando(x, Object.assign({}, opc, { lote: true })); } catch (e) { console.warn('[monitor] comandos em lote', e); } }, espera); espera += /^\/?mercado\b/.test(semAcento(x.toLowerCase())) ? 10000 : 4000; }); return; } } /* a busca do Mercado espera a resposta do jogo (até 8 s) antes da linha seguinte */
     { const rx = rotaExtra(t, b, opc); if (rx) return comandoExtra(rx.nick, rx.resto, opc); } // 2.11.41: comando para uma extra
     if (/^\/?resgat/.test(b)) return pedirLives(t.replace(/^\//, ''), (r) => enviar(r && r.texto ? r.texto : r ? 'O script das lives respondeu sem texto: confira se as lives estão ligadas (menu "Lives: ligar").' : 'O script das lives não respondeu. Confira se o "PokeIdle: lives" 1.2 está instalado e ligado no perfil da conta principal.')); // 2.11.15
     if (/^\/?(ler|le|leia|ver) (o )?topo\b/.test(b) || /^\/?topo( do)? pvp\b/.test(b)) return lerTopo(); // 2.11.4
@@ -5626,40 +5628,69 @@
   }
   try { consertarVendasItem2136(); } catch (e) { console.warn('[monitor] conserto 2.11.36', e); }
 
-  // Caça pelo bot: "hunt larvitar" e "ativo blastoise"
+  /* Caça pelo bot: "hunt larvitar", "ativo blastoise" e "ativo venusaur hunt mudkip".
+     8/12 10h39 (prints dela): "ativo venusaur" e "hunt mudkip" no mesmo bloco. O Venusaur já estava no time, mas o retrato completo da conta que o bot tinha era de antes de ela pôr (o jogo só manda a conta inteira de vez em quando), e a resposta foi "não achei no time". A linha seguinte rodou assim mesmo e pediu a Mudkip com o Blastoise; o jogo recusou (troca de hunt no meio do combate) e saiu "não confirmei". Agora: o pokemon é procurado na conta inteira e quem diz se ele pode lutar é o jogo; ativo e hunt do mesmo bloco viram um pedido só, que não troca a hunt se o pokemon não entrar; a troca é tentada até 3 vezes; e a mensagem final diz quem luta e em qual hunt. */
+  function acharHunt(q, c) {
+    const hs = (catalogo && catalogo.hunts) || [];
+    if (!hs.length) return { erro: 'Ainda não tenho a lista de hunts (precisa da ponte 1.4; dê F5 no jogo uma vez).' };
+    const nv = Number((q.match(/(\d+)\s*$/) || [])[1]) || null, nome = q.replace(/\s*\d+\s*$/, '').trim();
+    let a = hs.filter((h) => h.slug === nome || semAcento(String(h.nome).toLowerCase()) === nome);
+    if (!a.length) a = hs.filter((h) => semAcento(String(h.nome).toLowerCase()).startsWith(nome) || String(h.slug).startsWith(nome));
+    if (nv) a = a.filter((h) => h.nivel === nv);
+    const nivelTr = (c && c.e && c.e.level) || ler().nivel || 0;
+    if (!a.length) return { erro: 'Não achei a hunt "' + q + '".' };
+    if (a.length > 1) return { erro: 'Achei mais de uma: ' + a.slice(0, 6).map((h) => h.nome + ' Nv ' + h.nivel + ' ("hunt ' + h.slug + '")').join('; ') + '.' };
+    if (nivelTr && a[0].nivel > nivelTr) return { erro: 'A hunt ' + a[0].nome + ' pede o Nv ' + a[0].nivel + ' da treinadora (você está no ' + nivelTr + ').' };
+    return { h: a[0] };
+  }
+  function acharLutador(q, c) {
+    const id = /^#?\d+$/.test(q) ? Number(q.replace('#', '')) : 0, todos = Array.from((c.todos && c.todos.values()) || []);
+    if (id) return { p: todos.find((p) => p.id === id) || { id, nome: 'pokemon #' + id, level: 0 } };
+    const porNome = (L) => L.filter((p) => semAcento(String(p.nome).toLowerCase()).startsWith(q)).sort((x, y) => y.level - x.level);
+    const a = porNome(c.time).concat(porNome(todos.filter((p) => !c.time.includes(p))));
+    return a.length ? { p: a[0] } : { erro: 'Não achei "' + q + '" na conta (o jogo só me manda a conta inteira de vez em quando). Mande com o código: "ativo #CÓDIGO".' };
+  }
+  function trocarCaca(p, h, vez) {
+    const n = vez || 1, slug = h ? h.slug : huntAtual && huntAtual !== 'centro' ? huntAtual : (contaCache && contaCache.e && contaCache.e.huntSlug) || null;
+    executar([{ t: 'centro.ir' }].concat(p ? [{ t: 'team.active', pokemonId: p.id }] : [], slug ? [{ t: 'hunt.select', slug }] : []));
+    setTimeout(() => {
+      const okP = !p || !!(estadoConta.ativo && estadoConta.ativo.id === p.id), okH = !h || huntAtual === h.slug;
+      const agoraTxt = 'quem luta: ' + ((estadoConta.ativo && estadoConta.ativo.nome) || '?') + '; hunt: ' + (huntAtual || '?');
+      if (okP && okH) return enviar('✅ ' + (p ? 'O ' + p.nome + ' está lutando' + (h ? ' na hunt ' + h.nome + ' Nv ' + h.nivel : huntAtual ? ' (' + huntAtual + ')' : '') : 'Caçando ' + h.nome + ' Nv ' + h.nivel) + '.');
+      if (n < 3) return trocarCaca(p, h, n + 1);
+      enviar('⚠️ Não confirmei a troca em 3 tentativas (' + agoraTxt + '). ' + (p && !okP ? 'Confira no jogo se o ' + p.nome + ' está no time de caça.' : 'O jogo recusa a troca de hunt no meio do combate: mande de novo.'));
+    }, 20000);
+  }
+  /* com pokemon e hunt no mesmo pedido, a hunt só é pedida depois de o pokemon estar em campo */
+  function trocarLutadorEHunt(p, h, vez) {
+    const n = vez || 1;
+    executar([{ t: 'centro.ir' }, { t: 'team.active', pokemonId: p.id }]);
+    setTimeout(() => {
+      if (estadoConta.ativo && estadoConta.ativo.id === p.id) return trocarCaca(p, h, 1);
+      if (n < 3) return trocarLutadorEHunt(p, h, n + 1);
+      enviar('⚠️ O jogo não pôs o ' + p.nome + ' para lutar em 3 tentativas, então não troquei para a hunt ' + h.nome + ' (quem luta: ' + ((estadoConta.ativo && estadoConta.ativo.nome) || '?') + '; hunt: ' + (huntAtual || '?') + '). Confira no jogo se ele está no time de caça e mande de novo.');
+    }, 12000);
+  }
   function comandoHunt(b) {
     const q = b.replace(/^\/?hunt\s*/, '').trim();
     if (!q) return enviar('Escreva assim: "hunt larvitar" (ou com o nível: "hunt larvitar 290").');
     if (subida) return enviar('Tem uma subida em andamento (' + subida.nome + '). Mande "parar" antes.');
     lerConta((c) => {
-      const hs = (catalogo && catalogo.hunts) || [];
-      if (!hs.length) return enviar('Ainda não tenho a lista de hunts (precisa da ponte 1.4; dê F5 no jogo uma vez).');
-      const nv = Number((q.match(/(\d+)\s*$/) || [])[1]) || null, nome = q.replace(/\s*\d+\s*$/, '').trim();
-      let a = hs.filter((h) => h.slug === nome || semAcento(String(h.nome).toLowerCase()) === nome);
-      if (!a.length) a = hs.filter((h) => semAcento(String(h.nome).toLowerCase()).startsWith(nome) || String(h.slug).startsWith(nome));
-      if (nv) a = a.filter((h) => h.nivel === nv);
-      const nivelTr = (c && c.e && c.e.level) || ler().nivel || 0;
-      if (!a.length) return enviar('Não achei a hunt "' + q + '".');
-      if (a.length > 1) return enviar('Achei mais de uma: ' + a.slice(0, 6).map((h) => h.nome + ' Nv ' + h.nivel + ' ("hunt ' + h.slug + '")').join('; ') + '.');
-      const h = a[0];
-      if (nivelTr && h.nivel > nivelTr) return enviar('A hunt ' + h.nome + ' pede o Nv ' + h.nivel + ' da treinadora (você está no ' + nivelTr + ').');
-      executar([{ t: 'centro.ir' }, { t: 'hunt.select', slug: h.slug }]);
-      enviar('🎯 Trocando para a hunt ' + h.nome + ' Nv ' + h.nivel + '...', true);
-      setTimeout(() => enviar(huntAtual === h.slug ? '✅ Caçando ' + h.nome + ' Nv ' + h.nivel + '.' : '⚠️ Não confirmei a troca de hunt (o jogo mostra "' + (huntAtual || '?') + '"). Confira no jogo.'), 15000);
+      const r = acharHunt(q, c); if (r.erro) return enviar(r.erro);
+      enviar('🎯 Trocando para a hunt ' + r.h.nome + ' Nv ' + r.h.nivel + '...', true);
+      trocarCaca(null, r.h);
     });
   }
   function comandoAtivo(b) {
-    const q = b.replace(/^\/?ativo\s*/, '').trim();
-    if (!q) return enviar('Escreva assim: "ativo blastoise" (ou "ativo #código").');
+    const partes = b.replace(/^\/?ativo\s*/, '').trim().split(/\s+hunt\s+/), q = (partes[0] || '').trim(), qh = (partes[1] || '').trim();
+    if (!q) return enviar('Escreva assim: "ativo blastoise" (ou "ativo #código"; com a hunt junto: "ativo venusaur hunt mudkip").');
     if (subida) return enviar('Tem uma subida em andamento (' + subida.nome + '). Mande "parar" antes.');
     lerConta((c) => {
       if (!c) return enviar('Não consegui ler a conta: instale a ponte 1.4 e dê F5 no jogo.');
-      const a = /^#?\d+$/.test(q) ? c.time.filter((p) => p.id === Number(q.replace('#', ''))) : c.time.filter((p) => semAcento(p.nome.toLowerCase()).startsWith(q)).sort((x, y) => y.level - x.level);
-      if (!a.length) return enviar('Não achei "' + q + '" no time da hunt. Só dá para pôr para lutar quem está no time.');
-      const p = a[0], hunt = huntAtual && huntAtual !== 'centro' ? huntAtual : c.e.huntSlug;
-      executar([{ t: 'centro.ir' }, { t: 'team.active', pokemonId: p.id }].concat(hunt ? [{ t: 'hunt.select', slug: hunt }] : []));
-      enviar('🎯 Pondo o ' + p.nome + ' Nv ' + p.level + ' para lutar' + (hunt ? ' na hunt ' + hunt : '') + '...', true);
-      setTimeout(() => enviar(estadoConta.ativo && estadoConta.ativo.id === p.id ? '✅ O ' + p.nome + ' está lutando' + (huntAtual ? ' (' + huntAtual + ')' : '') + '.' : '⚠️ Não confirmei a troca (quem luta agora: ' + ((estadoConta.ativo && estadoConta.ativo.nome) || '?') + '). Confira no jogo.'), 20000);
+      const a = acharLutador(q, c); if (a.erro) return enviar(a.erro);
+      const r = qh ? acharHunt(qh, c) : {}; if (r.erro) return enviar(r.erro);
+      enviar('🎯 Pondo o ' + a.p.nome + (a.p.level ? ' Nv ' + a.p.level : '') + ' para lutar' + (r.h ? ' na hunt ' + r.h.nome + ' Nv ' + r.h.nivel : '') + '...', true);
+      if (r.h) trocarLutadorEHunt(a.p, r.h); else trocarCaca(a.p, null);
     });
   }
 
@@ -8818,5 +8849,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, quemSobeNaVaga, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
