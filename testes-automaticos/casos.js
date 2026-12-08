@@ -291,6 +291,17 @@ caso('1/12 06h26, print dela: com o chat da Twitch recolhido a seta se chama só
   contem(fonte, "chat recolhido e sem botão de expandir; botões parecidos: ", 'quando não acha a seta, grava os botões parecidos para o relatório');
 });
 
+caso('8/12 14h02, Kick: a hora paga às 13h02 em axt não apareceu no jogo, o resgate automático se desligou por 2 h e o XP acabou às 14h24 com 280 pontos em mecmeno e 210 em axt. Regra dela de 23/11: o resgate automático não para sozinho deixando o bônus acabar. A hora não entregue fica no diário e na conta, e não desliga o resgate', () => {
+  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js')), dia = (h, m) => new Date(2026, 11, 8, h, m).getTime();
+  const lista = L.entregasDoResgate([{ t: dia(12, 26), h: 1, c: 'mecmeno' }, { t: dia(13, 2), h: 1, c: 'axt' }], [{ t: dia(11, 37), fim: dia(13, 24) }, { t: dia(13, 1), fim: dia(14, 24) }], dia(14, 5));
+  igual(lista.map((x) => x.estado).join(', '), 'entregue, não entregue', 'a conta continua marcando a hora das 13h02 como não entregue');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-lives.user.js'), 'utf8');
+  igual((fonte.match(/gravar\('auto_bloq_' \+ p, \{/g) || []).length, 1, 'lugares do script que desligam o resgate automático');
+  contem(fonte, "motivo: '2 resgates seguidos não deram certo'", 'o único motivo que desliga é o botão falhar duas vezes seguidas (não gasta pontos e volta sozinho em 20 min)');
+  if (/resgate automático desligado por 2 h/.test(fonte)) throw new Error('a trava de 2 h por hora não entregue ainda está no script');
+  contem(fonte, "não apareceu no jogo em 60 min", 'a hora não entregue continua indo para o diário');
+});
+
 caso('1/12 09h55, Vortek77: o anúncio do Larvitar venceu e ele foi reanunciado a 284; a conta não pode avisar "vendeu por 299". Venda só com o histórico de vendas da conta (ideia dela, 11h16)', () => {
   const { X, avisos } = extra(1626), agora = Date.now();
   X.M.sumidos = [{ pid: 232902037, nome: 'Larvitar Nv 51 (P4, Q 1,8, nota 3,624)', preco: 299, moeda: 'orb', em: agora - 12 * 60e3, venceu: true }];

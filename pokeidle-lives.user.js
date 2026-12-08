@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.47
+// @version      1.48
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.47';
+  const VERSAO = '1.48';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -1830,7 +1830,7 @@
       } finally { resgatando = false; }
     }
     // 1.27: o jogo às vezes mostra as horas resgatadas depois de 5 min (Kick, 18/11 19:32: às 19:37 ainda não; às 20:07 já estava).
-    // Confere a cada minuto, de 5 a 20 min depois do resgate; só desliga o automático se em 20 min o jogo não mostrar as horas.
+    /* Confere a cada minuto, de 5 a 60 min depois do resgate, e anota no diário se o jogo mostrou as horas. */
     // 1.28: canal ao vivo agora (pela lista de canais ao vivo que a central atualiza)
     function vivoAgora(p, c) { const v = ler('vivos_' + p, {}) || {}; return !!(v[c] && v[c].sid); }
     function conferirResgates() {
@@ -1845,7 +1845,6 @@
         gravar('conferir_' + p, null);
         logar(NOME[p] + ': no jogo, o XP ia até ' + (c.fim0 ? hora(c.fim0) : '?') + ' e agora vai até ' + (fim1 ? hora(fim1) : '?') +
           (recebeu ? ' (o jogo recebeu ' + c.h + ' h' + (dt >= 6.5 * MIN ? ', visto ' + Math.round(dt / MIN) + ' min depois do resgate' : '') + ')' : ' (o jogo não mostrou as ' + c.h + ' h em 60 min)'));
-        if (!recebeu && c.origem === 'automático') { gravar('auto_bloq_' + p, { t: agora(), motivo: 'o jogo não mostrou as horas resgatadas em 60 min', base: c.base, h: c.h }); logar(NOME[p] + ': resgate automático desligado por 2 h (ou até a hora aparecer no jogo, ou um resgate certo pelo painel)'); }
         mostrar();
         ghRelatorio('conferência do resgate').catch(() => {});
       }
@@ -1857,24 +1856,11 @@
         if (!x) continue;
         gravar('entrega_vista_' + p, Math.max(...L.filter((y) => y.estado === 'não entregue').map((y) => y.t)));
         logar(NOME[p] + ': a hora paga às ' + hora(x.t) + ' em ' + x.c + ' não apareceu no jogo em 60 min (' + resumoEntregas(L, agora(), hora) + ')');
-        if (/^ligado/.test(autoXpEstadoGlobal(p))) { const j = ler('jogo_bonus', null); gravar('auto_bloq_' + p, { t: agora(), motivo: 'o jogo não mostrou as horas resgatadas em 60 min', base: Math.max(j ? Number(j[p]) || 0 : 0, agora()), h: 1 }); logar(NOME[p] + ': resgate automático desligado por 2 h (ou até a hora aparecer no jogo, ou um resgate certo pelo painel)'); }
         mostrar();
       }
     }
-    // 1.32: o bloqueio por "o jogo não mostrou as horas" não é mais para sempre. Sai sozinho quando a hora aparece no jogo, ou depois de 2 h (aí tenta de novo uma vez).
-    function reverBloqueios() {
-      for (const p of ['tw', 'kk']) {
-        const b = ler('auto_bloq_' + p, null);
-        if (!b || !/não mostrou as horas/.test(b.motivo || '')) continue;
-        const j = ler('jogo_bonus', null), fim = j ? Number(j[p]) || 0 : 0;
-        const chegou = b.base && b.h && fim - b.base > b.h * H - 20 * MIN, venceu = agora() - (b.t || 0) > 2 * H;
-        if (!chegou && !venceu) continue;
-        gravar('auto_bloq_' + p, null); gravar('auto_falhas_' + p, 0);
-        logar(NOME[p] + ': resgate automático religado (1.32: ' + (chegou ? 'a hora apareceu no jogo depois' : 'passaram 2 h do bloqueio; tento de novo') + ')');
-        mostrar();
-      }
-    }
-    setInterval(reverBloqueios, 60e3);
+    /* 1.48 (8/12 15h43, ela: "o monitor de lives continua sem resgatar o bônus"): o XP da Kick acabou às 14h24 com 280 pontos em mecmeno e 210 em axt, e o resgate automático estava desligado desde as 14h02 porque a hora paga às 13h02 não apareceu no jogo em 60 min. Regra dela de 23/11: ficar sem o bônus com pontos para resgatar não pode acontecer; o resgate automático não para sozinho. Hora paga que o jogo não mostra fica anotada no diário e na conta de horas pagas e entregues, e não desliga mais nada. O que limita o gasto é o que já existia: um resgate a cada 20 min e 30 h por dia. A linha abaixo solta o bloqueio antigo que estiver guardado. */
+    for (const p of ['tw', 'kk']) { const b = ler('auto_bloq_' + p, null); if (b && /não mostrou as horas/.test(b.motivo || '')) { gravar('auto_bloq_' + p, null); logar(NOME[p] + ': resgate automático religado (1.48: hora paga que não aparece no jogo não desliga mais o resgate)'); } }
     setInterval(conferirResgates, 60e3);
     setInterval(conferirEntregas, 60e3);
     async function resgatarAgora(p, tipo, h) {
