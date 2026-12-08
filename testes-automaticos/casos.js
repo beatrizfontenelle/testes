@@ -1311,6 +1311,22 @@ caso('8/12 10h32 e 11h32, CoxinhaFria: a aba da extra recarregou e publicou o es
   b.c.T.lerDadosDaExtra('CoxinhaFria', b.texto(t + 15e3, t + 14e3, b.dez.slice(0, 9)));
   igual(b.pedidos().map((s) => s.pid).join(' '), String(TYRANITAR_P5.id), 'quando a lista é lida com uma vaga de verdade, sobe o de maior custo');
 });
+caso('8/12 12h40, Tyranitar Nv 1035 da CoxinhaFria: com as três repetições gastas, a vaga abriu, o bot avisou "pedi o anúncio 4 vezes e ele não entrou" e, no mesmo segundo, anunciou o Tyranitar por outro caminho a 463 (a escada estava em 428). Depois desse aviso o pokemon espera o comando dela: nenhum pedido de anunciar sai', () => {
+  const t = Date.now(), d3 = t - 72 * 3600e3, h1 = t - 3600e3;
+  const desc = TYRANITAR_P5.nome + ' Nv ' + TYRANITAR_P5.level + ' (Q 1,5, P5, IV 149, nota 3,701) por 300 Gemas';
+  const guardado = { tgChat: '1', formatos: FORMATO_EDITAR,
+    familiaSorteios: { 2700001: { levou: 'CoxinhaFria', t: d3, desc } }, sorteios: [[d3, 2700001, 4, desc, 'levou a CoxinhaFria (família)', TYRANITAR_P5.id]],
+    planosExtras: { [TYRANITAR_P5.id]: { nick: 'CoxinhaFria', pid: TYRANITAR_P5.id, nome: 'Tyranitar Nv 1035', f: { nome: 'Tyranitar', level: 1035, shiny: false }, pl: null, semBase: true, criado: h1, inicio: d3, ultimaMudanca: h1, ultimoPreco: 428, pedido: { p: 428, em: h1, criar: true }, repetiuCriar: 3, fixo: false, seguraAte: 0, expira: 0, relistes: 1 } } };
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '10000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado, antes: (j) => { j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } }; j.document.dispatchEvent = () => true; } });
+  const nove = Array.from({ length: 9 }, (x, i) => ({ id: 900 + i, pid: 5000 + i, preco: 60, moeda: 'gold', f: { nome: 'Dragonite', level: 850 } }));
+  const estado = { em: t, meusEm: t, versao: '1.76', pk: [TYRANITAR_P5], an: nove };
+  igual(c.T.compraDaExtra(TYRANITAR_P5.id).g, 300, 'o Tyranitar é compra do bot (300 Gemas)');
+  c.T.cuidarAnunciosExtras('CoxinhaFria', estado); c.T.cuidarAnunciosExtras('CoxinhaFria', estado);
+  const pedidos = (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((s) => s.k === 'cmd' && s.a === 'anunciar');
+  igual(pedidos.length, 0, 'pedidos de anunciar depois do aviso de 4 tentativas');
+  igual(!!(c.guardado.get('extrasTirados') || {})[TYRANITAR_P5.id], true, 'fica marcado como esperando o comando dela');
+  igual((c.guardado.get('falhas24') || []).filter((f) => /Pedi o anúncio 4 vezes/.test(JSON.stringify(f))).length, 1, 'o aviso sai uma vez');
+});
 const extraCheia = (anuncios) => {
   const e = extra(2353); const { X } = e;
   X.S.nick = 'CoxinhaFria'; X.S.gold = 165000000; X.S.pk = new Map([[TYRANITAR_P5.id, TYRANITAR_P5]]);

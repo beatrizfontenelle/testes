@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.104.0
+// @version      2.105.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6209,6 +6209,8 @@
           relatorio.push([agora, nick + ': ' + x.nome, 'o anúncio pedido por ' + x.pedido.p + ' não apareceu: pedi de novo (' + x.repetiuCriar + ' de 3)']); salvar('relatorio', relatorio); mudou = true; continue;
         }
         enviar('⚠️ ' + nick + ': o ' + x.nome + ' (#' + x.pid + ') está parado na Coleção. Pedi o anúncio 4 vezes e ele não entrou. Para anunciar: "' + apelidoExtra(nick) + ' anunciar #' + x.pid + ' ' + x.pedido.p + '".');
+        /* 8/12 12h40, Tyranitar Nv 1035 da CoxinhaFria (#277225101): no mesmo segundo deste aviso o plano foi apagado e o anúncio automático de compra parada pôs o Tyranitar no Mercado a 463, acima dos 428 em que a escada estava, com um aviso de falha e um de sucesso lado a lado. Quem recebe este aviso espera o comando dela e não sobe sozinho por outro caminho. */
+        marcarTiradoDaExtra(x.pid);
       }
       if (voltou && !(x.pedido && x.pedido.criar) && (!venceu || (x.relistes || 0) >= 6)) marcarTiradoDaExtra(x.pid); /* ela tirou do Mercado, ou já voltou 6 vezes sem vender: não sobe sozinho de novo */
       delete planosExtras[k]; mudou = true;
