@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.103.0
+// @version      2.104.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6108,6 +6108,10 @@
     d.lido = Date.now();
     const D = extrasDados();
     if (D[nick] && Number(D[nick].em) > Number(d.em)) return D[nick]; /* 2.40.0: o relatório de 15 minutos pode chegar depois de um estado mais novo; dado mais velho não passa por cima */
+    if (!anunciosLidos(d) && D[nick] && anunciosLidos(D[nick])) {
+      d.an = D[nick].an; d.meusEm = D[nick].meusEm;
+      relatorio.push([d.lido, nick, 'estado sem os anúncios lidos (aba da extra recém-aberta): valem os anúncios lidos em ' + quando(d.meusEm)]); salvar('relatorio', relatorio);
+    }
     D[nick] = d; salvar('extrasDados', D);
     try { v3PreyExtra(nick, d); } catch (e) { console.warn('[monitor] prey da extra', e); }
     try { cuidarAnunciosExtras(nick, d); } catch (e) { console.warn('[monitor] anúncios da extra', e); }
@@ -6139,10 +6143,12 @@
   const VENCIDO_ESPERA_MS = 30 * 60e3;
   /* 8/12 09h23, CoxinhaFria em 10 de 10 com três pokemon esperando vaga: o anúncio do Tyranitar Nv 1035 (custou 300) venceu, abriu uma vaga e a principal mandou anunciar de novo o Tyranitar e, no mesmo segundo, o Charizard Nv 1301 parado na Coleção; a fila da própria extra já tinha posto na vaga o Gardevoir (custou 15). Os dois pedidos bateram na conta cheia e viraram três alertas.
      8/12 10h26, decisão dela ("Sim"): quando abre vaga numa extra com mais de um esperando, sobe primeiro o que tem mais Gemas paradas (o custo), e só a principal decide; a fila da extra foi apagada (extra 1.77). quemSobeNaVaga é o único lugar dessa decisão: o pedido de anunciar que ainda está a caminho segura a vaga dele, e as vagas que sobram vão para quem espera, do maior custo para o menor. */
+  /* 8/12 10h32 e 11h32, CoxinhaFria: a aba da extra foi recarregada (a ponte procurava a versão nova) e publicou o estado antes de ler os próprios anúncios (meusEm 0, lista vazia). A principal leu "nenhum anúncio, 10 vagas livres", mandou anunciar o Charizard Nv 1301 e o Tyranitar Nv 1035 com a conta em 10 de 10 (dois alertas em cada vez) e apagou os planos da escada dos 10 anúncios abertos. Estado sem leitura dos anúncios não diz nada sobre anúncio: lerDadosDaExtra mantém a última lista lida, com a hora em que foi lida, e sem lista lida nenhuma decisão de anúncio é tomada. */
+  const anunciosLidos = (d) => !!(d && d.meusEm > 0);
   const vagasDaExtra = (an) => VITRINE_MAX - an.filter((a) => a.pid).length;
   const esperaCriarMs = (d) => (Number(d.versao) >= 1.67 ? 3 : 10) * 60e3;
   const planoVivo = (x, an) => (x.aid ? an.some((a) => a.id === x.aid) : an.some((a) => a.pid === x.pid));
-  const planoVenceu = (x, d, agora) => !!(x.expira && (d.meusEm || d.em || agora) >= x.expira - 15 * 60e3);
+  const planoVenceu = (x, d, agora) => !!(x.expira && d.meusEm >= x.expira - 15 * 60e3);
   function comprasParadas(nick, d, an, agora) {
     const feitos = est('v3ExtraAuto', {}) || {}, tirados = extrasTirados(), L = [];
     for (const p of d.pk || []) {
@@ -6158,14 +6164,15 @@
   function quemSobeNaVaga(nick, d, an, agora) {
     const naConta = (pid) => (d.pk || []).some((p) => p.id === pid), planos = Object.values(planosExtras).filter((x) => x && x.nick === nick && x.pid && !planoVivo(x, an));
     const aCaminho = (x) => !!(x && x.nick === nick && x.pid && x.pedido && x.pedido.criar && x.pedido.em > 0 && agora - x.pedido.em < esperaCriarMs(d) && !planoVivo(x, an));
-    const espera = planos.filter((x) => !x.fixo && !aCaminho(x) && naConta(x.pid) && (d.meusEm || d.em || 0) > (x.criado || 0) + 3 * 60e3 && ((x.pedido && x.pedido.criar) || (planoVenceu(x, d, agora) && (x.relistes || 0) < 6)))
+    const espera = planos.filter((x) => !x.fixo && !aCaminho(x) && naConta(x.pid) && d.meusEm > (x.criado || 0) + 3 * 60e3 && ((x.pedido && x.pedido.criar) || (planoVenceu(x, d, agora) && (x.relistes || 0) < 6)))
       .map((x) => ({ pid: x.pid, custo: (x.pl && x.pl.custo > 0 ? x.pl.custo : (compraDaExtra(x.pid) || {}).g) || 0, preco: x.ultimoPreco || 0 }))
       .concat(comprasParadas(nick, d, an, agora).map((y) => ({ pid: y.p.id, custo: y.c.g, preco: 0 })))
       .sort((a, b) => b.custo - a.custo || b.preco - a.preco);
-    const vagas = Math.max(0, vagasDaExtra(an) - planos.filter(aCaminho).length);
+    const vagas = anunciosLidos(d) ? Math.max(0, vagasDaExtra(an) - planos.filter(aCaminho).length) : 0;
     return { aCaminho, espera, vagas, daVez: new Set(espera.slice(0, vagas).map((f) => f.pid)) };
   }
   function cuidarAnunciosExtras(nick, d) {
+    if (!anunciosLidos(d)) return;
     const agora = Date.now(), tpl = formatoEditar(), an = d.an || [], vaga = quemSobeNaVaga(nick, d, an, agora);
     let mudou = false, pedidos = 0;
     // anúncio que sumiu (vendeu, venceu ou foi cancelado): o plano sai. A extra avisa a venda.
@@ -6173,7 +6180,7 @@
       const x = planosExtras[k]; if (!x || x.nick !== nick) continue;
       const vivo = planoVivo(x, an);
       if (vivo) { if (x.sumiuEm) { delete x.sumiuEm; mudou = true; } continue; }
-      if (!((d.meusEm || d.em || 0) > (x.criado || 0) + 3 * 60e3)) continue;
+      if (!(d.meusEm > (x.criado || 0) + 3 * 60e3)) continue;
       if (x.pid && x.ultimoPreco > 0 && (d.pk || []).some((p) => p.id === x.pid)) naoVendeuA(x.pid, x.ultimoPreco); // 2.11.45: saiu sem vender
       // 2.11.44: venceu sem vender (o pokemon voltou para a conta perto da hora de vencer): anuncia de novo no preço da escada, sem mensagem
       const voltou = x.pid && (d.pk || []).some((p) => p.id === x.pid), venceu = planoVenceu(x, d, agora);
@@ -6219,7 +6226,7 @@
       if (a.expira) x.expira = a.expira; // 2.11.44
       if (x.pedido) { // mudança pedida: confere no relatório
         if (a.preco === x.pedido.p) { x.ultimoPreco = a.preco; x.pedido = null; mudou = true; }
-        else if ((d.meusEm || d.em || 0) > x.pedido.em + 4 * 60e3) { x.ultimoPreco = a.preco; x.pedido = null; x.falhas = (x.falhas || 0) + 1; mudou = true; } // não pegou: tenta de novo na próxima hora
+        else if (d.meusEm > x.pedido.em + 4 * 60e3) { x.ultimoPreco = a.preco; x.pedido = null; x.falhas = (x.falhas || 0) + 1; mudou = true; } // não pegou: tenta de novo na próxima hora
         else continue;
       } else if (a.preco !== x.ultimoPreco) { // ela mudou à mão: se subiu, segura 6 h
         x.seguraAte = agora + 6 * 3600e3; /* 2.14.6 (26/11 22:17): preço que ela põe à mão fica 6 h, também quando baixa (o Venusaur da CapivaraZen foi de 140 para 135 uma hora depois de ela baixar) */
@@ -6358,7 +6365,7 @@
         '; anúncios: ' + ((d.an || []).map((a) => (a.f ? a.f.nome + ' Nv ' + a.f.level + ' #' + a.pid : ((a.qtd || 1) > 1 ? a.qtd + '× ' : '') + (a.item || 'item')) + ' a ' + a.preco + (a.moeda === 'gold' ? ' Coins' : '')).join('; ') || 'nenhum') +
         '; pokemon que o Mercado aceita: ' + ((d.pk || []).map((p) => p.nome + ' Nv ' + p.level + ' #' + p.id).join('; ') || 'nenhum'));
     }
-    L.push('Vaga de anúncio nas extras (decisão dela de 8/12): quando abre vaga com mais de um esperando (anúncio vencido ou compra parada na Coleção), sobe primeiro o de maior custo; só a principal decide, a extra não tem fila própria.');
+    L.push('Vaga de anúncio nas extras (decisão dela de 8/12): quando abre vaga com mais de um esperando (anúncio vencido ou compra parada na Coleção), sobe primeiro o de maior custo; só a principal decide, a extra não tem fila própria. Estado de extra publicado sem os anúncios lidos (aba recém-aberta) não mexe em anúncio nem em plano: vale a última lista lida.');
     for (const n of Object.keys(D)) { const v = quemSobeNaVaga(n, D[n], D[n].an || [], Date.now()); if (v.espera.length) L.push(n + ': ' + v.vagas + ' vaga(s) livre(s); esperando, na ordem: ' + v.espera.map((f) => '#' + f.pid + ' (custo ' + f.custo + ')').join(', ')); }
     L.push('planos da escada (chave | conta | o quê | preço | plano | pedido | fixo | início):');
     for (const k of Object.keys(planosExtras)) { const x = planosExtras[k]; L.push([k, x.nick, x.nome, x.ultimoPreco, x.pl ? JSON.stringify({ justo: x.pl.justo, saida: x.pl.saida, piso: x.pl.piso, prazoH: x.pl.prazoH, conf: x.pl.conf, custo: x.pl.custo, manual: x.pl.manual || '' }) : x.aid ? 'item (mediana e quartil de 7 dias)' : shinyDaExtra(x, null) ? (descidaShinyCfg().ligada && custoShinyDoBot(x.pid) > 0 ? 'shiny comprado pelo bot (custou ' + custoShinyDoBot(x.pid) + '): desce ' + descidaShinyCfg().pct + '% a cada ' + descidaShinyCfg().horas + ' h até o zero a zero de ' + precoParaLiquido(custoShinyDoBot(x.pid)) : 'shiny: o preço só muda com o ok dela') : x.semBase ? 'sem base (desce ' + Math.round(V3_SEMBASE_PASSO * 100) + '% a cada ' + V3_SEMBASE_H + ' h)' : 'sem plano ainda', x.pedido ? JSON.stringify(x.pedido) : '-', x.fixo ? 'fixo' : '-', z(x.inicio)].join(' | ')); }
@@ -8890,5 +8897,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, lerDadosDaExtra, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

@@ -1280,6 +1280,37 @@ caso('8/12 09h23, CoxinhaFria: o anúncio do Tyranitar Nv 1035 (custou 300) venc
   const cheia = montar(300, 35); cheia.c.T.cuidarAnunciosExtras('CoxinhaFria', cheia.estado(10));
   igual(cheia.relistes().length + cheia.parada(), 0, 'com 10 de 10, ninguém é pedido');
 });
+caso('8/12 10h32 e 11h32, CoxinhaFria: a aba da extra recarregou e publicou o estado antes de ler os anúncios (meusEm 0, lista vazia); a principal leu 10 vagas livres, mandou anunciar o Charizard Nv 1301 e o Tyranitar Nv 1035 com a conta em 10 de 10 (dois alertas por vez) e apagou os planos da escada dos anúncios abertos. Estado sem os anúncios lidos não pede anúncio nem apaga plano: vale a última lista lida', () => {
+  const t = Date.now(), d3 = t - 72 * 3600e3, h1 = t - 3600e3;
+  const plano = (p, extra) => Object.assign({ nick: 'CoxinhaFria', pid: p.id, nome: p.nome + ' Nv ' + p.level, f: { nome: p.nome, level: p.level, shiny: false }, pl: null, semBase: true, criado: d3, inicio: d3, ultimaMudanca: d3, ultimoPreco: 60, pedido: null, fixo: false, seguraAte: 0, expira: 0, relistes: 2 }, extra);
+  const DRAGONITE = { id: 9784046, nome: 'Dragonite', level: 858 };
+  const montar = () => {
+    const guardado = { tgChat: '1', formatos: FORMATO_EDITAR,
+      planosExtras: { [DRAGONITE.id]: plano(DRAGONITE, { fixo: true }), [CHARIZARD_1301.id]: plano(CHARIZARD_1301, { ultimoPreco: 81, pedido: { p: 81, em: h1, criar: true }, repetiuCriar: 0 }), [TYRANITAR_P5.id]: plano(TYRANITAR_P5, { ultimoPreco: 428, pedido: { p: 428, em: h1, criar: true }, repetiuCriar: 0 }) } };
+    const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '10000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado, antes: (j) => { j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } }; j.document.dispatchEvent = () => true; } });
+    const dez = [{ id: 2884382, pid: DRAGONITE.id, preco: 60, moeda: 'orb', criado: d3, f: { nome: 'Dragonite', level: 858 } }].concat(Array.from({ length: 9 }, (x, i) => ({ id: 900 + i, pid: 5000 + i, preco: 60, moeda: 'gold', f: { nome: 'Scizor', level: 1351 } })));
+    const texto = (em, meusEm, an) => 'PokeIdle conta extra 1.76 | CoxinhaFria\nDADOS ' + JSON.stringify({ v: 1, nick: 'CoxinhaFria', em, versao: '1.76', meusEm, pk: [TYRANITAR_P5, CHARIZARD_1301], an }) + '\n';
+    const pedidos = () => (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((s) => s.k === 'cmd' && s.a === 'anunciar');
+    return { c, dez, texto, pedidos };
+  };
+  const a = montar();
+  a.c.T.lerDadosDaExtra('CoxinhaFria', a.texto(t - 75e3, t - 80e3, a.dez));
+  igual(a.pedidos().length, 0, 'com 10 de 10 lidos, ninguém é pedido');
+  const d = a.c.T.lerDadosDaExtra('CoxinhaFria', a.texto(t, 0, []));
+  igual(a.pedidos().length, 0, 'pedidos de anunciar depois do estado sem os anúncios lidos');
+  igual(d.an.length, 10, 'vale a última lista lida'); igual(d.meusEm, t - 80e3, 'com a hora em que ela foi lida');
+  const planos = a.c.guardado.get('planosExtras');
+  igual(!!planos[DRAGONITE.id] && planos[DRAGONITE.id].fixo === true && planos[DRAGONITE.id].relistes === 2, true, 'o plano do anúncio aberto continua, com o preço fixo e a contagem de voltas');
+  igual(a.c.T.quemSobeNaVaga('CoxinhaFria', d, d.an, t).vagas, 0, 'vagas livres com a conta em 10 de 10');
+  if (a.c.pedidos.some((q) => /sendMessage/.test(String(q.url || '')) && /Tyranitar|Charizard/.test(String(q.data || '')))) throw new Error('mandou mensagem no Telegram');
+  const b = montar();
+  const d0 = b.c.T.lerDadosDaExtra('CoxinhaFria', b.texto(t, 0, []));
+  igual(b.pedidos().length, 0, 'primeiro estado que a principal lê, sem os anúncios: nenhum pedido');
+  igual(Object.keys(b.c.guardado.get('planosExtras')).length, 3, 'e nenhum plano apagado');
+  igual(b.c.T.quemSobeNaVaga('CoxinhaFria', d0, d0.an, t).vagas, 0, 'sem lista lida não há vaga a decidir');
+  b.c.T.lerDadosDaExtra('CoxinhaFria', b.texto(t + 15e3, t + 14e3, b.dez.slice(0, 9)));
+  igual(b.pedidos().map((s) => s.pid).join(' '), String(TYRANITAR_P5.id), 'quando a lista é lida com uma vaga de verdade, sobe o de maior custo');
+});
 const extraCheia = (anuncios) => {
   const e = extra(2353); const { X } = e;
   X.S.nick = 'CoxinhaFria'; X.S.gold = 165000000; X.S.pk = new Map([[TYRANITAR_P5.id, TYRANITAR_P5]]);
