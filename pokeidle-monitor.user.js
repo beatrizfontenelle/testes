@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.105.0
+// @version      2.106.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -4133,6 +4133,7 @@
     const n = negociacoes[conv] || (negociacoes[conv] = { inicio: ts || Date.now(), comprador: null, anuncio: null, ofertas: [] });
     if (!minha && de) n.comprador = de;
     if (a) n.anuncio = { id: a.id, pokemonId: a.pokemonId || null, nome: nomeDoAnuncio(a), preco: a.preco, moeda: a.moeda };
+    if (!txt) { salvar('negociacoes', negociacoes); return; }
     if (n.ofertas.some((x) => x[0] === ts && x[1] === (minha ? 'ela' : 'ele'))) return;
     const vs = valoresDe(txt);
     n.ofertas.push([ts || Date.now(), minha ? 'ela' : 'ele', vs.length ? vs : null, String(txt || '').slice(0, 80)]);
@@ -4156,19 +4157,22 @@
     const anuncioDe = (id) => anunciosConversa.get(id) || ((estadoConta.meus && estadoConta.meus.linhas) || []).find((r) => r.id === id) || null;
     /* 2.12.64 (24/11, pedidos dela): 1) mensagens picadas do mesmo comprador viram uma só (junto por 40 s, no máximo 90); 2) vem com sugestão de resposta (pela IA; sem IA, por conta simples);
        3) a escada desse anúncio para por 6 h a cada mensagem, para o preço não cair no meio da negociação. */
-    const avisarMsg = (conv, de, txt, ts, anuncio) => {
+    /* 8/12 13h55 (print dela): "biafontenelle / DedeyCast: 250 gemas nele", sem dizer de qual anúncio. A primeira mensagem de um comprador novo chega com o número do anúncio (anuncioId), e a principal só conhecia o anúncio depois da lista de conversas, pedida a cada 3 min. Mensagem que chega sem anúncio conhecido guarda o número, pede a lista de conversas na hora e procura de novo no minuto em que o aviso sai. */
+    const avisarMsg = (conv, de, txt, ts, anuncio, anuncioId) => {
       if (!conv || !txt || (comercioVisto[conv] || 0) >= ts) return;
       comercioVisto[conv] = ts; salvar('comercioVisto', comercioVisto);
       const a = anuncio || null;
       try { anotarNegociacao(conv, a, de, txt, ts, false); } catch (e) { console.warn('[monitor] negociação', e); }
-      const B = chatBuf[conv] || (chatBuf[conv] = { conv, de, a, txts: [], t0: Date.now(), timer: 0 });
-      if (a) B.a = a; if (de) B.de = de;
+      const B = chatBuf[conv] || (chatBuf[conv] = { conv, de, a, anuncioId: 0, txts: [], t0: Date.now(), timer: 0 });
+      if (a) B.a = a; if (de) B.de = de; if (anuncioId) B.anuncioId = anuncioId;
+      if (!B.a && !B.pediuLista) { B.pediuLista = true; pedirAoJogo({ t: 'comercio.info' }); }
       B.txts.push(String(txt).slice(0, 300));
       clearTimeout(B.timer);
       B.timer = setTimeout(() => { delete chatBuf[conv]; try { mandarChat(B); } catch (e) { console.warn('[monitor] chat', e); } }, Math.max(1000, Math.min(60e3, B.t0 + 180e3 - Date.now()))); /* 2.12.66: espera 1 min de silêncio (no máximo 3 min) */
     };
     const mandarChat = (B) => {
-      const a = B.a, de = B.de;
+      const a = B.a || anuncioDe(B.anuncioId), de = B.de;
+      if (a && !B.a) anotarNegociacao(B.conv, a, null, '', 0, true);
       let foi = false;
       /* 2.12.78 (25/11): na conversa com o kazemarow ela era a COMPRADORA e o bot sugeriu "Fechado em 1000", como se o Tyranitar fosse dela. Anúncio de outro vendedor: só repassa a mensagem, sem sugestão. */
       if (a && a.vendedor && nick && String(a.vendedor).toLowerCase() !== nick) { if (foi) return; foi = true; return enviar('💬 ' + (de || 'O vendedor') + ', sobre o ' + (a.ficha && a.ficha.nome ? nomeDoAnuncio(a) : 'anúncio') + ' dele a ' + fmt(a.preco) + (a.moeda === 'orb' ? ' Gemas' : ' Coins') + ' (você é a compradora): ' + B.txts.map((t) => '"' + t + '"').join(' / ') + '.'); }
@@ -4187,14 +4191,14 @@
       for (const cv of o.lista) {
         if (!cv.ultima) continue;
         if (cv.ultima.minha) { if ((comercioVisto[cv.id] || 0) < (cv.ultima.ts || 0)) anotarNegociacao(cv.id, cv.anuncio, null, cv.ultima.texto, cv.ultima.ts || 0, true); comercioVisto[cv.id] = Math.max(comercioVisto[cv.id] || 0, cv.ultima.ts || 0); continue; }
-        avisarMsg(cv.id, cv.outro && cv.outro.nick, cv.ultima.texto, cv.ultima.ts || 0, cv.anuncio);
+        avisarMsg(cv.id, cv.outro && cv.outro.nick, cv.ultima.texto, cv.ultima.ts || 0, cv.anuncio, cv.anuncioId);
       }
       salvar('comercioVisto', comercioVisto);
     }
     if (o.msg) {
       const m = o.msg;
       if (String(m.de || '').toLowerCase() === nick) { anotarNegociacao(m.conversaId, anuncioDe(m.anuncioId), null, m.texto, m.ts || Date.now(), true); comercioVisto[m.conversaId] = Math.max(comercioVisto[m.conversaId] || 0, m.ts || 0); salvar('comercioVisto', comercioVisto); }
-      else { comercioIniciado = true; avisarMsg(m.conversaId, m.de, m.texto, m.ts || Date.now(), anuncioDe(m.anuncioId)); }
+      else { comercioIniciado = true; avisarMsg(m.conversaId, m.de, m.texto, m.ts || Date.now(), anuncioDe(m.anuncioId), m.anuncioId); }
     }
     if (o.conversa && Array.isArray(o.conversa.mensagens)) { // ela abriu a conversa: o que está ali já foi visto
       if (o.conversa.anuncio) anunciosConversa.set(o.conversa.anuncioId, o.conversa.anuncio);
@@ -8899,5 +8903,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, lerDadosDaExtra, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

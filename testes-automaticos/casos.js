@@ -1416,6 +1416,23 @@ const jogoDaCaca = (pokemons) => {
   const pedidos = (tipo) => aoJogo.filter((o) => o.t === tipo);
   return { c, passar, mensagens, pedidos, ativo: (id) => c.T.entrada(JSON.stringify({ t: 'estado', estado: { activeId: id, servidorAgora: relogio.t } })), hunt: (slug) => c.T.entrada('{"t":"campo.init","slug":"' + slug + '","seq":1}') };
 };
+caso('8/12 13h55, print dela: "biafontenelle / DedeyCast: 250 gemas nele", sem o anúncio. A primeira mensagem de um comprador novo chega só com o número do anúncio; a principal pede a lista de conversas na hora e o aviso sai com o pokemon e o preço, como nas extras (anúncio do teste: um Snorlax a 253; o da conversa real não ficou guardado)', () => {
+  const j = jogoDaCaca([{ id: 111216250, speciesId: 9, nome: 'Blastoise', level: 1753, slot: 0 }]), t = Date.now();
+  const anuncio = { id: 2990001, pokemonId: 301234567, preco: 253, moeda: 'orb', vendedor: 'biafontenelle', ficha: { nome: 'Snorlax', level: 1258, quality: 1.045, potencia: 5, ivTotal: 96, nota: 4.105 } };
+  j.c.T.comercioEvento(JSON.stringify({ t: 'comercio', msg: { conversaId: 71343, de: 'DedeyCast', texto: '250 gemas nele', ts: t, anuncioId: 2990001 } }));
+  igual(j.pedidos('comercio.info').length, 1, 'pedidos da lista de conversas logo que a mensagem chega sem anúncio conhecido');
+  j.c.T.comercioEvento(JSON.stringify({ t: 'comercio', lista: [{ id: 71343, anuncioId: 2990001, anuncio, outro: { nick: 'DedeyCast' }, ultima: { texto: '250 gemas nele', ts: t, minha: false } }] }));
+  j.passar(61e3);
+  const m = j.mensagens();
+  contem(m, '💬 biafontenelle · Snorlax Nv 1258 · anúncio 253', 'aviso com o pokemon e o preço do anúncio');
+  contem(m, 'DedeyCast:\n"250 gemas nele"', 'texto do comprador em linha própria');
+  igual((m.match(/250 gemas nele/g) || []).length, 1, 'um aviso só');
+  igual((j.c.guardado.get('negociacoes') || {})[71343].anuncio.id, 2990001, 'a negociação guardada fica com o anúncio');
+  const k = jogoDaCaca([{ id: 111216250, speciesId: 9, nome: 'Blastoise', level: 1753, slot: 0 }]);
+  k.c.T.comercioEvento(JSON.stringify({ t: 'comercio', msg: { conversaId: 71344, de: 'DedeyCast', texto: '250 gemas nele', ts: t, anuncioId: 2990001 } }));
+  k.passar(61e3);
+  contem(k.mensagens(), '💬 biafontenelle\nDedeyCast:\n"250 gemas nele"', 'se o jogo não manda a lista, o aviso sai do mesmo jeito, sem inventar anúncio');
+});
 const BLASTOISE = { id: 111216250, speciesId: 9, nome: 'Blastoise', level: 1753, slot: 0 }, VENUSAUR_FORA = { id: 230853281, speciesId: 3, nome: 'Venusaur', level: 1110, slot: null };
 caso('8/12 10h39, prints dela: "ativo venusaur" e "hunt mudkip" no mesmo bloco, com o Venusaur já no time mas fora do último retrato completo da conta. Antes: "não achei no time" e a Mudkip pedida com o Blastoise. Agora o bloco vira um pedido só: o Venusaur é pedido ao jogo mesmo assim, e a hunt só é pedida depois de ele estar em campo', () => {
   const j = jogoDaCaca([BLASTOISE, VENUSAUR_FORA]);
