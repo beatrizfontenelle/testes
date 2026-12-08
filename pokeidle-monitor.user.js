@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.100.0
+// @version      2.101.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -364,7 +364,7 @@
 
   // ---------- bônus com hora para acabar ----------
   // Twitch e Kick: o jogo guarda, para cada live, quando acabam XP, Capture Boost e Secret Lure (0 = sem).
-  const NOMES_LIVE = ['XP', 'Capture Boost', 'Secret Lure'];
+  const NOMES_LIVE = ['XP', 'Capture Boost', 'Shiny Boost'];
   function lerBoosts() {
     const el = $('#tr-ativos');
     if (!el) return null;
@@ -1491,18 +1491,18 @@
       if (me) { if (me[1]) salvar('estoqueTetoPct', Number(me[1]) / 100); const e = folgaEstoque(); return enviar('📦 Teto do estoque de revenda da principal: ' + Math.round(estoqueTetoPct() * 100) + '% do total (livres + parado). Hoje: ' + fmt(Math.round(e.parado)) + ' paradas de ' + fmt(Math.round(e.teto)) + ' permitidas; cabem mais ' + fmt(Math.max(0, Math.round(e.folga))) + '. Mudar: "estoque teto 50".', true); } }
     if (/^\/?bola ligar$/.test(b)) { salvar('v3BolaDeixar', false); return enviar(v3BolaLigar('pedido seu') ? '🎯 Pedi ao jogo: "Lançar sem Parar" ligado na principal (e "Lançar até Capturar" desligado).' : '🎯 Não tenho a configuração do Auto desta sessão para religar daqui. Ligue "Lançar sem Parar" no painel de Automações.', true); }
     if (/^\/?bola deixar$/.test(b)) { salvar('v3BolaDeixar', true); return enviar('🎯 Certo: não religo mais a bola automática sozinho. "bola ligar" volta.', true); }
-    if (/^\/?passe segurar$/.test(b)) { salvar('passeSegurar', { em: Date.now(), solto: 0 }); return enviar('🎟️ Combinado: no próximo dia de Capture ou Lure do Passe eu não resgato à meia-noite nem peço a Twitch na véspera. Quando você estiver olhando, mande "passe soltar": peço Capture e Lure da Twitch, resgato o Passe quando eles entrarem (espero até 30 min) e troco para a Beast Ball se for o caso. Se você não mandar, resgato às 21:00 para não perder o dia. Para desfazer: "passe automatico".', true); }
+    if (/^\/?passe segurar$/.test(b)) { salvar('passeSegurar', { em: Date.now(), solto: 0 }); return enviar('🎟️ Combinado: no próximo dia de Capture ou Shiny Boost do Passe eu não resgato à meia-noite nem peço a Twitch na véspera. Quando você estiver olhando, mande "passe soltar": peço Capture e Shiny Boost da Twitch, resgato o Passe quando eles entrarem (espero até 30 min) e troco para a Beast Ball se for o caso. Se você não mandar, resgato às 21:00 para não perder o dia. Para desfazer: "passe automatico".', true); }
     if (/^\/?passe autom[aá]tico$/.test(b)) { salvar('passeSegurar', null); return enviar('🎟️ Passe de volta ao automático da meia-noite.', true); }
     if (/^\/?passe soltar$/.test(b)) {
       const px = proximoDoPasse(), seg = est('passeSegurar', null);
       if (!seg) return enviar('🎟️ O Passe não está segurado. Para resgatar agora: "passe".', true);
-      if (!px || !diaDeCaptura(px.b)) return enviar('🎟️ O próximo resgate do Passe não é de Capture nem de Lure. Para resgatar agora: "passe".', true);
+      if (!px || !diaDeCaptura(px.b)) return enviar('🎟️ O próximo resgate do Passe não é de Capture nem de Shiny Boost. Para resgatar agora: "passe".', true);
       if (Number((PB.passe || {}).ultimo) + 1 > diaBR(Date.now())) return enviar('🎟️ O dia de boost ainda não começou (vira à meia-noite). Mande "passe soltar" depois disso.', true);
       seg.solto = Date.now(); salvar('passeSegurar', seg); salvar('passeTentouEm', 0);
       const hs = Math.max(px.b.captura || 0, px.b.shiny || 0);
       salvar('twitchVespera', { dia: diaBR(Date.now()), t: Date.now() }); /* 2.12.88: sem isto o resgate pedia a Twitch de novo e gastava os pontos duas vezes */
       try { twitchJunto(Math.min(24, hs + 1), 'Passe dia ' + px.degrau + ' (solto por você)'); } catch (e) {}
-      return enviar('🎟️ Soltei: pedi Capture e Lure da Twitch por ' + Math.min(24, hs + 1) + ' h. Resgato o Passe assim que eles aparecerem ativos (espero até 30 min) e te aviso do que aconteceu.', true);
+      return enviar('🎟️ Soltei: pedi Capture e Shiny Boost da Twitch por ' + Math.min(24, hs + 1) + ' h. Resgato o Passe assim que eles aparecerem ativos (espero até 30 min) e te aviso do que aconteceu.', true);
     }
     if (/^\/?(passe|resgatar passe|resgata o passe|resgate o passe)$/.test(b)) { const r = cuidarDoPasse(true); return enviar(r === 'pedido' ? '🎟️ Pedi o resgate do Passe.' : '🎟️ ' + (r || 'Não deu para pedir agora.') + '.', true); } // 2.11.29
     if (/^\/?(travar|trava|trave) (o )?time\b/.test(b)) return travarTime(true, 'comando');
@@ -7377,7 +7377,7 @@
     { const ml = String(b || '').match(/^\/?comprar (\d{1,5})(?: x| de| unidades de)? ([a-z][a-z .'-]{2,40}?)(?: (?:ate|por ate|max) (\d{1,6}))?$/);
       if (ml && !/^anuncio/.test(ml[2])) { v3ComandoLote(Number(ml[1]), ml[2].trim(), ml[3] ? Number(ml[3]) : 0); return true; } }
     { const mo = String(b || '').match(/^\/?outland loot (ligar|desligar)$/);
-      if (mo) { const on = mo[1] === 'ligar'; salvar('v3OutlandLoot', on); enviar(on ? '✅ Com Loot Boost (sem Capture nem Lure), a principal vai para a Outland e volta depois.' : '✅ A principal não vai mais sozinha para a Outland no Loot Boost.', true); return true; } }
+      if (mo) { const on = mo[1] === 'ligar'; salvar('v3OutlandLoot', on); enviar(on ? '✅ Com Loot Boost (sem Capture nem Shiny Boost), a principal vai para a Outland e volta depois.' : '✅ A principal não vai mais sozinha para a Outland no Loot Boost.', true); return true; } }
     let m;
     if (/^\/?reservas?$/.test(b)) { enviar(v3TextoReservas(), true); return true; }
     if ((m = b.match(/^\/?mercado (.+)$/))) { v3ComandoMercado(m[1]); return true; }
@@ -7826,7 +7826,7 @@
   setTimeout(lerWelcomeInteiro, 20e3); setInterval(lerWelcomeInteiro, 15 * 60e3);
   function passeResgatado(j) {
     const r = j && j.resgate; if (!r) return;
-    const nomes = { loot: 'Loot', xp: 'XP', pokexp: 'XP Pokemon', captura: 'Capture', shiny: 'Lure' };
+    const nomes = { loot: 'Loot', xp: 'XP', pokexp: 'XP Pokemon', captura: 'Capture', shiny: 'Shiny Boost' };
     const bs = (r.premios || []).filter((p) => p && p.tipo === 'boost').map((p) => (nomes[chaveBoost(p.boost)] || p.boost) + ' ' + p.horas + ' h');
     const t = Date.now(), auto = t - est('passeTentouEm', 0) < 2 * 60e3;
     if (r.degrau) PB.passe = Object.assign({}, PB.passe || {}, { ultimo: diaBR(t), degrau: Number(r.degrau) }); // 2.11.34: marca o dia como resgatado (antes pedia de novo a cada 10 min)
@@ -7837,7 +7837,7 @@
     const horas = Math.min(24, Math.max(hs.captura, hs.shiny));
     const ves = est('twitchVespera', null), jaPediu = ves && ves.dia === diaBR(t);
     if (horas > 0 && !jaPediu) twitchJunto(horas, 'Passe dia ' + r.degrau);
-    if ((auto && bs.length) || r.quebrou || horas > 0) enviar('🎟️ Passe dia ' + r.degrau + ' resgatado' + (bs.length ? ': ' + bs.join(', ') + '.' : '.') + (horas > 0 ? (jaPediu ? ' Capture e Lure da Twitch já tinham sido pedidos antes.' : ' Pedi Capture e Lure de ' + horas + ' h na Twitch.') : '') + (r.quebrou ? ' ⚠️ A sequência quebrou.' : ''), !r.quebrou);
+    if ((auto && bs.length) || r.quebrou || horas > 0) enviar('🎟️ Passe dia ' + r.degrau + ' resgatado' + (bs.length ? ': ' + bs.join(', ') + '.' : '.') + (horas > 0 ? (jaPediu ? ' Capture e Shiny Boost da Twitch já tinham sido pedidos antes.' : ' Pedi Capture e Shiny Boost de ' + horas + ' h na Twitch.') : '') + (r.quebrou ? ' ⚠️ A sequência quebrou.' : ''), !r.quebrou);
   }
   function twitchJunto(horas, motivo) { // Capture e depois Lure, agora, pelas ordens da lives 1.21
     const quando = Date.now(), tipos = ['captura', 'lure'], ids = {};
@@ -7845,8 +7845,8 @@
       if (i >= tipos.length) { salvar('twitchPasse', { t: quando, motivo, horas, ids }); return; }
       pedirLivesObj({ ordem: { tipo: tipos[i], h: horas, quando, motivo } }, (r) => {
         const ok = !!(r && r.aceita && r.ordem && r.ordem.id); if (ok) ids[tipos[i]] = r.ordem.id;
-        relatorio.push([Date.now(), 'Passe', 'Twitch: ordem de ' + (tipos[i] === 'lure' ? 'Lure' : 'Capture') + ' ' + horas + ' h (' + motivo + '): ' + (ok ? 'aceita (' + r.ordem.id + ')' : r ? 'recusada (' + (r.texto || '?') + ')' : 'o script das lives não respondeu')]); salvar('relatorio', relatorio);
-        if (!ok) enviar('⚠️ A ordem de ' + (tipos[i] === 'lure' ? 'Lure' : 'Capture') + ' na Twitch não ' + (r ? 'foi aceita (' + (r.texto || '?') + ')' : 'teve resposta do script das lives') + '. Mande "resgatar ' + (tipos[i] === 'lure' ? 'lure' : 'captura') + ' ' + horas + 'h" aqui, ou resgate à mão.');
+        relatorio.push([Date.now(), 'Passe', 'Twitch: ordem de ' + (tipos[i] === 'lure' ? 'Shiny Boost' : 'Capture') + ' ' + horas + ' h (' + motivo + '): ' + (ok ? 'aceita (' + r.ordem.id + ')' : r ? 'recusada (' + (r.texto || '?') + ')' : 'o script das lives não respondeu')]); salvar('relatorio', relatorio);
+        if (!ok) enviar('⚠️ A ordem de ' + (tipos[i] === 'lure' ? 'Shiny Boost' : 'Capture') + ' na Twitch não ' + (r ? 'foi aceita (' + (r.texto || '?') + ')' : 'teve resposta do script das lives') + '. Mande "resgatar ' + (tipos[i] === 'lure' ? 'shiny' : 'captura') + ' ' + horas + 'h" aqui, ou resgate à mão.');
         prox(i + 1);
       });
     };
@@ -7877,7 +7877,7 @@
         else {
           const tw = PB.twitch || {}, twOk = (!px.b.captura || ativo(tw.captura, t + 3600e3)) && ativo(tw.shiny, t + 3600e3);
           if (!twOk && desdeTw < (PASSE_MIN + TWITCH_ESPERA_MIN) * 60e3) return ''; // espera a Twitch até 00:35 (ou 30 min depois do "passe soltar")
-          if (!twOk && !est('avisouTwitchPasse', 0)) { salvar('avisouTwitchPasse', hoje); enviar('⚠️ Capture e Lure da Twitch não apareceram ativos até 00:35; resgatei o Passe assim mesmo.', true); }
+          if (!twOk && !est('avisouTwitchPasse', 0)) { salvar('avisouTwitchPasse', hoje); enviar('⚠️ Capture e Shiny Boost da Twitch não apareceram ativos até 00:35; resgatei o Passe assim mesmo.', true); }
           salvar('beastPasse', { dia: hoje, t });
         }
       }
@@ -7939,7 +7939,7 @@
     }
     if (fim > t + 60e3 && beast >= 30) return; // ainda vale
     const volta = [...new Set((Array.isArray(tr.de) && tr.de.length ? tr.de : [4]).map((x) => (x === 5 ? 4 : x)))]; /* 2.12.101: a lista de volta nunca leva a Beast (em 26/11 a lista guardada era Great + Beast: com a Beast zerada sobraria só a Great); no lugar dela entra a Ultra */
-    if (trocarBolas(volta, beast < 30 ? 'a Beast acabou' : 'Capture e Lure acabaram')) { if (beast < 30) salvar('beastSemBolaAte', Math.max(fim, Number(tr.ate) || 0, t + 60 * 60e3)); salvar('beastTrocada', null); enviar('🎯 ' + (beast < 30 ? 'A Beast Ball acabou' : 'Capture e Lure acabaram') + ': voltei a bola do Auto para ' + (volta.indexOf(4) >= 0 ? 'Ultra' : 'a de antes') + '.', true); }
+    if (trocarBolas(volta, beast < 30 ? 'a Beast acabou' : 'Capture e Shiny Boost acabaram')) { if (beast < 30) salvar('beastSemBolaAte', Math.max(fim, Number(tr.ate) || 0, t + 60 * 60e3)); salvar('beastTrocada', null); enviar('🎯 ' + (beast < 30 ? 'A Beast Ball acabou' : 'Capture e Shiny Boost acabaram') + ': voltei a bola do Auto para ' + (volta.indexOf(4) >= 0 ? 'Ultra' : 'a de antes') + '.', true); }
   }
   function pedirLivesObj(obj, cb) { // como pedirLives, mas com um pedido estruturado
     const nonce = 'monb' + Date.now() + Math.random().toString(36).slice(2, 7);
@@ -7973,8 +7973,8 @@
     if (t < ini - 4 * 3600e3 || t >= ini) return;
     if (est('lembreteVespera', 0) === px.dia) return;
     salvar('lembreteVespera', px.dia);
-    const txt = [b.captura ? 'Capture ' + b.captura + ' h' : '', b.shiny ? 'Lure ' + b.shiny + ' h' : ''].filter(Boolean).join(' + ');
-    enviar('🎟️ Amanhã é o dia ' + px.degrau + ' do Passe (' + txt + '). Não vou resgatar à meia-noite. Quando estiver no PC: troque a bola do Auto para Beast Ball e resgate o Passe (no jogo, ou mande "passe" aqui). Capture e Lure da Twitch entram sozinhos na hora do resgate. Se até as 21:00 você não tiver resgatado, eu resgato para não perder a sequência.');
+    const txt = [b.captura ? 'Capture ' + b.captura + ' h' : '', b.shiny ? 'Shiny Boost ' + b.shiny + ' h' : ''].filter(Boolean).join(' + ');
+    enviar('🎟️ Amanhã é o dia ' + px.degrau + ' do Passe (' + txt + '). Não vou resgatar à meia-noite. Quando estiver no PC: troque a bola do Auto para Beast Ball e resgate o Passe (no jogo, ou mande "passe" aqui). Capture e Shiny Boost da Twitch entram sozinhos na hora do resgate. Se até as 21:00 você não tiver resgatado, eu resgato para não perder a sequência.');
   }
   // 2.11.51 (pedido dela em 20/11): o Pacote de Suprimentos (1.000 Beast Balls por 5 diamantes) libera 1× por semana; o jogo manda a hora em
   // estado.comprasCooldown.supplypack. Avisa um dia antes, 1 hora antes e na hora (ou assim que puder, se o Lenovo estava desligado).
@@ -7992,7 +7992,7 @@
     const t = Date.now(), fim = Math.max(Number(PB.boosts.captura) || 0, Number(PB.boosts.shiny) || 0), l = est('lembreteBeast', null);
     if (fim > t + 10 * 60e3) { if (!l || l.fim !== fim) salvar('lembreteBeast', { fim, t }); return; }
     if (l && !l.fimAvisado && t - l.fim > 3 * 3600e3) { l.fimAvisado = true; salvar('lembreteBeast', l); } /* 2.12.96: lembrete velho não vira aviso (em 26/11 06:04 saiu um "acabaram" de dias atrás, junto com o resgate) */
-    if (l && !l.fimAvisado && t >= l.fim && !est('beastTrocada', null) && !(est('beastPasse', null) && est('beastPasse', null).dia === diaBR(l.fim))) { l.fimAvisado = true; salvar('lembreteBeast', l); enviar('🎯 Capture e Lure do Passe acabaram: se trocou para Beast Ball, volte a bola do Auto para Ultra.', true); }
+    if (l && !l.fimAvisado && t >= l.fim && !est('beastTrocada', null) && !(est('beastPasse', null) && est('beastPasse', null).dia === diaBR(l.fim))) { l.fimAvisado = true; salvar('lembreteBeast', l); enviar('🎯 Capture e Shiny Boost do Passe acabaram: se trocou para Beast Ball, volte a bola do Auto para Ultra.', true); }
   }
   // Outland com Loot Boost (e sem Capture nem Lure, que ficam no Larvitar)
   const ehOutland = (slug) => !!slug && (PB.hunts.find((h) => h.slug === slug) || {}).area === 'outland';

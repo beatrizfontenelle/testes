@@ -1326,6 +1326,19 @@ caso('8/12, rede da compra que espera vaga na extra (entra no lugar da fila apag
   e = rodar(9, 30, false); igual(e.avisos.length, 0, 'já saiu da Coleção: sem aviso'); igual(e.X.M.pendCompras.length, 0, 'sai da lista');
 });
 
+/* ---------- lives: o Secret Lure virou Shiny Boost (8/12, print dela) ---------- */
+caso('8/12 10h36, print dela (Shiny Boost da Twitch apagado em dia de Passe): desde 5/12 o prêmio se chama "Bônus de +15% Shiny Boost" e o script ainda procurava "Lure"; as ordens da véspera do Passe falharam em 5, 6 e 7/12 ("nenhum canal tem pacotes de Lure"). O nome novo é reconhecido com os pacotes de horas, e "resgatar shiny 3h" vale como ordem', () => {
+  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js'));
+  const premios = [{ title: 'Bônus +15% XP PokeIdle', cost: 300 }, { title: 'Bônus de +15% Capture Boost', cost: 500 }, { title: 'Bônus de +15% Shiny Boost', cost: 1000 }, { title: 'Bônus de +15% Shiny Boost (3h)', cost: 3000 }, { title: 'Bônus de +15% Shiny Boost (5h)', cost: 5000 }, { title: 'Bônus de +15% Shiny Boost (10h)', cost: 10000 }];
+  const t = L.tiposDePremios(premios, 300);
+  igual(t.lure.map((x) => x.h + ':' + x.custo).sort().join(' '), '10:10000 1:1000 3:3000 5:5000', 'pacotes de Shiny Boost lidos do menu do canal');
+  igual(t.captura.length, 1, 'o Capture Boost continua sendo lido'); igual(t.captura.some((x) => x.custo === 1000), false, 'Shiny Boost não é contado como Capture');
+  igual(L.tiposDePremios([{ title: 'Bônus de +15% Secret Lure (10h)', cost: 10000 }], 300).lure.length, 1, 'o nome antigo ainda é aceito');
+  igual(L.lerOrdemTexto('resgatar shiny 3h', Date.now()).tipo, 'lure', '"resgatar shiny 3h" vira ordem do mesmo bônus');
+  igual(L.lerOrdemTexto('resgatar shiny boost 5h', Date.now()).tipo, 'lure', '"resgatar shiny boost 5h" também');
+  igual(L.lerOrdemTexto('resgatar lure 3h', Date.now()).tipo, 'lure', 'o comando antigo continua valendo');
+});
+
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
   'Quase de graça em Coins (até 200 mil): só com revenda prevista de 20 Gemas ou mais. A regra está dentro de um tratador grande e ainda não tem entrada própria para teste.',

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.45
+// @version      1.46
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.45';
+  const VERSAO = '1.46';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -64,9 +64,10 @@
   const RX_TIPO = {
     xp: RX_XP_TITULO,
     captura: /b[oô]nus\s*(de\s*)?\+?\s*15\s*%\s*(de\s*)?capture/i,
-    lure: /b[oô]nus\s*(de\s*)?\+?\s*15\s*%\s*(de\s*)?(secret\s*)?lure/i,
+    /* 8/12: desde 5/12 o jogo chama o Secret Lure de Shiny Boost ("Bônus de +15% Shiny Boost"); o nome antigo deixou de casar e as ordens de Lure da véspera do Passe falharam em 5, 6 e 7/12. A chave interna continua "lure". */
+    lure: /b[oô]nus\s*(de\s*)?\+?\s*15\s*%\s*(de\s*)?(shiny(\s*boost)?|(secret\s*)?lure)/i,
   };
-  const NOME_TIPO = { xp: 'XP', captura: 'Captura', lure: 'Lure' };
+  const NOME_TIPO = { xp: 'XP', captura: 'Captura', lure: 'Shiny Boost' };
   function tiposDePremios(premios, custoXpHora) {
     const out = { xp: [], captura: [], lure: [] };
     for (const r of premios || []) {
@@ -370,9 +371,9 @@
   function lerOrdemTexto(txt, agoraT) {
     const t = String(txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     if (/^resgates\b|^resgatar\s+(status|lista|ordens)\b/.test(t)) return { lista: true };
-    const m = t.match(/^resgat\w*\s+(xp|captura|capture|lure)\b(.*)$/);
+    const m = t.match(/^resgat\w*\s+(xp|captura|capture|lure|shiny(?:\s+boost)?)\b(.*)$/);
     if (!m) return null;
-    const tipo = m[1] === 'capture' ? 'captura' : m[1];
+    const tipo = m[1] === 'capture' ? 'captura' : /^shiny/.test(m[1]) ? 'lure' : m[1];
     let resto = m[2];
     if (/\b(kick|kik)\b/.test(resto)) return { erro: 'Pela Kick não: os pontos de lá só pagam o XP. Ordens de resgate são só na Twitch.' };
     let quando = 0;
@@ -735,7 +736,7 @@
   }
   function criarOrdem(o) {
     if (!o || o.plat !== 'tw') return { ok: false, texto: 'Ordens de resgate são só na Twitch.' };
-    if (!RX_TIPO[o.tipo]) return { ok: false, texto: 'Tipo de bônus desconhecido (use xp, captura ou lure).' };
+    if (!RX_TIPO[o.tipo]) return { ok: false, texto: 'Tipo de bônus desconhecido (use xp, captura ou shiny).' };
     const h = Number(o.h);
     if (!(h >= 1 && h <= 24)) return { ok: false, texto: 'As horas vão de 1 a 24.' };
     const ordens = ler('ordens', []);
@@ -1507,7 +1508,7 @@
         '<div class="segue"></div>' +
         '<div><button class="ligar">Ligar</button><button class="desligar">Desligar</button><button class="plano">O que resgatar (12 h)</button><button class="relatorio">Relatório (arquivo)</button></div>' +
         '<div class="resg">Resgatar agora: <select class="r-plat"><option value="tw">Twitch</option><option value="kk">Kick</option></select> ' +
-        '<select class="r-tipo"><option value="xp">XP</option><option value="captura">Captura</option><option value="lure">Lure</option></select> ' +
+        '<select class="r-tipo"><option value="xp">XP</option><option value="captura">Captura</option><option value="lure">Shiny Boost</option></select> ' +
         '<select class="r-h"><option value="1">1 h</option><option value="3">3 h</option><option value="5">5 h</option><option value="10">10 h</option></select> ' +
         '<button class="resgatar">Resgatar</button></div>' +
         '<div><button class="mais" data-p="kk">Kick +1</button><button class="menos" data-p="kk">Kick −1</button><button class="mais" data-p="tw">Twitch +1</button><button class="menos" data-p="tw">Twitch −1</button></div>' +
@@ -2096,7 +2097,7 @@
         .filter((x) => ['captura', 'lure'].some((k) => (x.t[k] || []).some((q) => q.custo <= x.pts))).sort((a, b) => b.pts - a.pts);
       if (!ls.length) continue;
       linhas.push('');
-      linhas.push(NOME[p] + ', Captura e Lure nos canais com pontos (horas: preço):');
+      linhas.push(NOME[p] + ', Captura e Shiny Boost nos canais com pontos (horas: preço):');
       ls.forEach((x) => linhas.push(' ' + x.c + ' (' + milhar(x.pts) + '): ' + ['captura', 'lure'].filter((k) => (x.t[k] || []).length).map((k) => NOME_TIPO[k] + ' ' + x.t[k].map((q) => q.h + ' h ' + milhar(q.custo)).join(', ')).join('; ')));
     }
     for (const p of ['tw', 'kk']) {
