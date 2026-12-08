@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.99.0
+// @version      2.100.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6088,39 +6088,67 @@
   /* Shiny anunciado numa extra: o preço só muda sozinho pela descida fina do shiny comprado pelo bot (decisão dela de 7/12, função descidaShiny, a mesma da principal). Shiny capturado ou sem compra do bot registrada não muda de preço sozinho (decisão dela de 4/12 20h12, depois de o Magikarp shiny da Vortek77 descer de 1.944 para 1.847 sem o ok dela pela regra antiga de 5% a cada 12 h). Anúncio de shiny que vence volta no mesmo preço. */
   const shinyDaExtra = (x, a) => !!((x && x.f && x.f.shiny) || (a && a.f && a.f.shiny) || /\bshiny\b/i.test(String((x && x.nome) || '')));
   const VENCIDO_ESPERA_MS = 30 * 60e3;
+  /* 8/12 09h23, CoxinhaFria em 10 de 10 com três pokemon esperando vaga: o anúncio do Tyranitar Nv 1035 (custou 300) venceu, abriu uma vaga e a principal mandou anunciar de novo o Tyranitar e, no mesmo segundo, o Charizard Nv 1301 parado na Coleção; a fila da própria extra já tinha posto na vaga o Gardevoir (custou 15). Os dois pedidos bateram na conta cheia e viraram três alertas.
+     8/12 10h26, decisão dela ("Sim"): quando abre vaga numa extra com mais de um esperando, sobe primeiro o que tem mais Gemas paradas (o custo), e só a principal decide; a fila da extra foi apagada (extra 1.77). quemSobeNaVaga é o único lugar dessa decisão: o pedido de anunciar que ainda está a caminho segura a vaga dele, e as vagas que sobram vão para quem espera, do maior custo para o menor. */
+  const vagasDaExtra = (an) => VITRINE_MAX - an.filter((a) => a.pid).length;
+  const esperaCriarMs = (d) => (Number(d.versao) >= 1.67 ? 3 : 10) * 60e3;
+  const planoVivo = (x, an) => (x.aid ? an.some((a) => a.id === x.aid) : an.some((a) => a.pid === x.pid));
+  const planoVenceu = (x, d, agora) => !!(x.expira && (d.meusEm || d.em || agora) >= x.expira - 15 * 60e3);
+  function comprasParadas(nick, d, an, agora) {
+    const feitos = est('v3ExtraAuto', {}) || {}, tirados = extrasTirados(), L = [];
+    for (const p of d.pk || []) {
+      if (!p || !p.id || (feitos[p.id] && agora - feitos[p.id] < 24 * 3600e3) || tirados[p.id] || planosExtras[p.id] || an.some((a) => a.pid === p.id)) continue;
+      const c = compraDaExtra(p.id);
+      if (!c || !(c.g > 0) || agora - c.t < 3 * 60e3) continue;
+      if (p.shiny || ehLendario(p.nome)) continue; /* esses esperam ela */
+      if (!(p.potencia >= 5 || (p.level >= 50 && p.nota >= 3.5))) continue;
+      L.push({ p, c });
+    }
+    return L.sort((a, b) => b.c.g - a.c.g);
+  }
+  function quemSobeNaVaga(nick, d, an, agora) {
+    const naConta = (pid) => (d.pk || []).some((p) => p.id === pid), planos = Object.values(planosExtras).filter((x) => x && x.nick === nick && x.pid && !planoVivo(x, an));
+    const aCaminho = (x) => !!(x && x.nick === nick && x.pid && x.pedido && x.pedido.criar && x.pedido.em > 0 && agora - x.pedido.em < esperaCriarMs(d) && !planoVivo(x, an));
+    const espera = planos.filter((x) => !x.fixo && !aCaminho(x) && naConta(x.pid) && (d.meusEm || d.em || 0) > (x.criado || 0) + 3 * 60e3 && ((x.pedido && x.pedido.criar) || (planoVenceu(x, d, agora) && (x.relistes || 0) < 6)))
+      .map((x) => ({ pid: x.pid, custo: (x.pl && x.pl.custo > 0 ? x.pl.custo : (compraDaExtra(x.pid) || {}).g) || 0, preco: x.ultimoPreco || 0 }))
+      .concat(comprasParadas(nick, d, an, agora).map((y) => ({ pid: y.p.id, custo: y.c.g, preco: 0 })))
+      .sort((a, b) => b.custo - a.custo || b.preco - a.preco);
+    const vagas = Math.max(0, vagasDaExtra(an) - planos.filter(aCaminho).length);
+    return { aCaminho, espera, vagas, daVez: new Set(espera.slice(0, vagas).map((f) => f.pid)) };
+  }
   function cuidarAnunciosExtras(nick, d) {
-    const agora = Date.now(), tpl = formatoEditar(), an = d.an || [];
+    const agora = Date.now(), tpl = formatoEditar(), an = d.an || [], vaga = quemSobeNaVaga(nick, d, an, agora);
     let mudou = false, pedidos = 0;
     // anúncio que sumiu (vendeu, venceu ou foi cancelado): o plano sai. A extra avisa a venda.
     for (const k of Object.keys(planosExtras)) {
       const x = planosExtras[k]; if (!x || x.nick !== nick) continue;
-      const vivo = x.aid ? an.some((a) => a.id === x.aid) : an.some((a) => a.pid === x.pid);
+      const vivo = planoVivo(x, an);
       if (vivo) { if (x.sumiuEm) { delete x.sumiuEm; mudou = true; } continue; }
       if (!((d.meusEm || d.em || 0) > (x.criado || 0) + 3 * 60e3)) continue;
       if (x.pid && x.ultimoPreco > 0 && (d.pk || []).some((p) => p.id === x.pid)) naoVendeuA(x.pid, x.ultimoPreco); // 2.11.45: saiu sem vender
       // 2.11.44: venceu sem vender (o pokemon voltou para a conta perto da hora de vencer): anuncia de novo no preço da escada, sem mensagem
-      const voltou = x.pid && (d.pk || []).some((p) => p.id === x.pid), venceu = x.expira && (d.meusEm || d.em || agora) >= x.expira - 15 * 60e3;
+      const voltou = x.pid && (d.pk || []).some((p) => p.id === x.pid), venceu = planoVenceu(x, d, agora);
       /* 5/12 11h00, Scizor Nv 1351 da CoxinhaFria (#12538069): o anúncio venceu com a conta em 10 de 10 (a vaga dele foi para um Charizard que esperava na fila), o pedido de anunciar de novo foi repetido 4 vezes e cada um virou um aviso. Sem vaga na extra, o pedido espera a vaga abrir, sem contar tentativa e sem mensagem. */
       /* 6/12 10h03, Bastiodon shiny da CapivaraZen (#138043354): o anúncio venceu a 3.899 e ele ficou fora do Mercado até ela ver o aviso. A extra tira o anúncio da lista na hora, mas a lista de pokemon da conta só é lida de novo um pouco depois; nesse intervalo o anúncio já sumiu e o pokemon ainda não aparece, e o plano era apagado sem pedir o anúncio de novo. Anúncio que some na hora de vencer espera o pokemon aparecer por até 30 minutos. */
       if (!voltou && venceu && !x.fixo) { if (!x.sumiuEm) { x.sumiuEm = agora; mudou = true; } if (agora - x.sumiuEm < VENCIDO_ESPERA_MS) continue; }
-      const semVaga = an.filter((a) => a.pid).length >= VITRINE_MAX;
+      const semVaga = !vaga.daVez.has(x.pid) && !vaga.aCaminho(x);
       if (voltou && semVaga && !x.fixo && ((venceu && (x.relistes || 0) < 6) || (x.pedido && x.pedido.criar))) {
-        if (!x.semVaga) { x.semVaga = agora; relatorio.push([agora, nick + ': ' + x.nome, 'venceu sem vender e a conta está com ' + VITRINE_MAX + ' de ' + VITRINE_MAX + ' anúncios: espero abrir vaga para anunciar de novo']); salvar('relatorio', relatorio); mudou = true; }
+        if (!x.semVaga) { x.semVaga = agora; relatorio.push([agora, nick + ': ' + x.nome, 'fora do Mercado e sem vaga (' + an.filter((a) => a.pid).length + ' de ' + VITRINE_MAX + ' anúncios, ' + vaga.espera.length + ' esperando; sobe primeiro o de maior custo): espero a vaga para anunciar de novo']); salvar('relatorio', relatorio); mudou = true; }
         continue;
       }
       if (x.semVaga) { delete x.semVaga; if (x.pedido && x.pedido.criar) x.pedido.em = 0; mudou = true; }
       if (voltou && venceu && !x.fixo && (x.relistes || 0) < 6) {
         let p = shinyDaExtra(x, null) ? x.ultimoPreco : Math.max(1, Math.round(x.ultimoPreco * 0.95)); // 2.11.45: não vendeu neste preço: volta um degrau abaixo (shiny volta no mesmo preço)
         try { if (x.pl && !x.pl.manual && !shinyDaExtra(x, null)) { const alvo = precoAlvo(Object.assign({}, x.pl, { inicio: x.inicio }), agora); if (alvo > 0) p = Math.min(p, Math.round(alvo)); } } catch (e) {}
-        publicarComando(nick, { a: 'anunciar', pid: x.pid, p, d: 3 });
+        publicarComando(nick, { a: 'anunciar', pid: x.pid, p, d: 3, auto: 1 });
         Object.assign(x, { aid: null, criado: agora, ultimoPreco: p, ultimaMudanca: agora, pedido: { p, em: agora, criar: true }, expira: 0, sumiuEm: 0, relistes: (x.relistes || 0) + 1 });
         relatorio.push([agora, nick + ': ' + x.nome, 'venceu sem vender: anunciado de novo por ' + p + ' (a escada continua)']); salvar('relatorio', relatorio); mudou = true; continue;
       }
       /* 2.36.0 (30/11, Lucario Nv 838 da CoxinhaFria): o pedido de anunciar (o primeiro ou o de anúncio vencido) pode se perder no caminho; em 30/11 17h27 ele saiu com as extras sem ler os avisos, o plano foi apagado na leitura seguinte e o pokemon ficou parado na Coleção sem aviso. Agora o pedido é repetido até 3 vezes e, se nem assim o anúncio aparecer, ela é avisada uma vez, com o comando pronto. */
       if (voltou && x.pedido && x.pedido.criar && !x.fixo) {
-        if (agora - x.pedido.em < (Number(d.versao) >= 1.67 ? 3 : 10) * 60e3) continue; /* 2.41.0: com o estado rápido da extra (1.67) dá para saber em 3 minutos que o anúncio não entrou */
+        if (agora - x.pedido.em < esperaCriarMs(d)) continue; /* 2.41.0: com o estado rápido da extra (1.67) dá para saber em 3 minutos que o anúncio não entrou */
         if ((x.repetiuCriar || 0) < 3) {
-          publicarComando(nick, { a: 'anunciar', pid: x.pid, p: x.pedido.p, d: 3 });
+          publicarComando(nick, { a: 'anunciar', pid: x.pid, p: x.pedido.p, d: 3, auto: 1 });
           Object.assign(x, { criado: agora, ultimaMudanca: agora, pedido: { p: x.pedido.p, em: agora, criar: true }, repetiuCriar: (x.repetiuCriar || 0) + 1 });
           relatorio.push([agora, nick + ': ' + x.nome, 'o anúncio pedido por ' + x.pedido.p + ' não apareceu: pedi de novo (' + x.repetiuCriar + ' de 3)']); salvar('relatorio', relatorio); mudou = true; continue;
         }
@@ -6194,7 +6222,7 @@
       relatorio.push([agora, nick + ': ' + x.nome, 'preço ' + a.preco + ' → ' + n.novo + (a.moeda === 'gold' ? ' Coins' : '') + ' sozinho (' + n.motivo + (x.pl ? '; piso ' + x.pl.piso : '') + ')']); salvar('relatorio', relatorio);
     }
     if (mudou) salvarPlanosExtras();
-    try { v3AnunciarComprasExtras(nick, d, an); } catch (e) { console.warn('[monitor] anúncio automático da extra', e); }
+    try { v3AnunciarComprasExtras(nick, d, an, vaga.daVez); } catch (e) { console.warn('[monitor] anúncio automático da extra', e); }
     const falta = Object.values(planosExtras).find((x) => x && x.nick === nick && x.pid && (x.precisaPlano || (x.semBase && !x.tentouModelo && x.f)) && agora - (x.avaliadoEm || 0) > 10 * 60e3); // 2.12.2: quem ficou "sem base" antes ganha uma avaliação pelo modelo
     if (falta) avaliarPlanoExtra(falta);
   }
@@ -6221,16 +6249,11 @@
   let v3ExtraAutoEm = 0;
   const extrasTirados = () => est('extrasTirados', {}) || {};
   function marcarTiradoDaExtra(pid) { const t = extrasTirados(); t[pid] = Date.now(); const ks = Object.keys(t); if (ks.length > 300) delete t[ks.sort((a, b) => t[a] - t[b])[0]]; salvar('extrasTirados', t); }
-  function v3AnunciarComprasExtras(nick, d, an) {
+  function v3AnunciarComprasExtras(nick, d, an, daVez) {
     if (est('v3ExtrasAnunciar', true) === false || Date.now() - v3ExtraAutoEm < 3 * 60e3) return;
-    if (an.filter((a) => a.pid).length >= VITRINE_MAX) return;
-    const feitos = est('v3ExtraAuto', {}) || {}, tirados = extrasTirados(), agora = Date.now();
-    for (const p of d.pk || []) {
-      if (!p || !p.id || (feitos[p.id] && agora - feitos[p.id] < 24 * 3600e3) || tirados[p.id] || planosExtras[p.id] || an.some((a) => a.pid === p.id)) continue;
-      const c = compraDaExtra(p.id);
-      if (!c || !(c.g > 0) || agora - c.t < 3 * 60e3) continue;
-      if (p.shiny || ehLendario(p.nome)) continue; // esses esperam você
-      if (!(p.potencia >= 5 || (p.level >= 50 && p.nota >= 3.5))) continue;
+    const agora = Date.now(), vez = daVez || quemSobeNaVaga(nick, d, an, agora).daVez, feitos = est('v3ExtraAuto', {}) || {};
+    for (const { p, c } of comprasParadas(nick, d, an, agora)) {
+      if (!vez.has(p.id)) continue;
       feitos[p.id] = agora; const ks = Object.keys(feitos); if (ks.length > 300) delete feitos[ks[0]]; salvar('v3ExtraAuto', feitos);
       v3ExtraAutoEm = agora;
       relatorio.push([agora, nick + ': ' + p.nome + ' Nv ' + p.level, 'comprado pelo bot por ' + c.g + ': anúncio automático pedido (2.12.6)']); salvar('relatorio', relatorio);
@@ -6243,7 +6266,7 @@
           Object.assign(pl, { saida, justo, ancora, mercado: Math.min(pl.mercado || saida, saida), piso: Math.min(pl.piso, saida), passo: Math.max(1, Math.ceil((justo - saida) / VENDA_DEGRAUS)), daCompra: c.esp });
           const comeco = Math.round(comecoDe(pl, null));
           if (comeco > 0) {
-            publicarComando(nick, { a: 'anunciar', pid: p.id, p: comeco, d: 3 });
+            publicarComando(nick, { a: 'anunciar', pid: p.id, p: comeco, d: 3, auto: 1 });
             novoPlanoExtra(nick, p.id, f, comeco, pl);
             relatorio.push([agora, nick + ': ' + p.nome + ' Nv ' + p.level, 'anúncio automático pela conta da compra: começa a ' + comeco + ', saída ' + saida + ' (revenda esperada na compra ' + c.esp + '), piso ' + pl.piso]); salvar('relatorio', relatorio);
             return;
@@ -6286,6 +6309,8 @@
         '; anúncios: ' + ((d.an || []).map((a) => (a.f ? a.f.nome + ' Nv ' + a.f.level + ' #' + a.pid : ((a.qtd || 1) > 1 ? a.qtd + '× ' : '') + (a.item || 'item')) + ' a ' + a.preco + (a.moeda === 'gold' ? ' Coins' : '')).join('; ') || 'nenhum') +
         '; pokemon que o Mercado aceita: ' + ((d.pk || []).map((p) => p.nome + ' Nv ' + p.level + ' #' + p.id).join('; ') || 'nenhum'));
     }
+    L.push('Vaga de anúncio nas extras (decisão dela de 8/12): quando abre vaga com mais de um esperando (anúncio vencido ou compra parada na Coleção), sobe primeiro o de maior custo; só a principal decide, a extra não tem fila própria.');
+    for (const n of Object.keys(D)) { const v = quemSobeNaVaga(n, D[n], D[n].an || [], Date.now()); if (v.espera.length) L.push(n + ': ' + v.vagas + ' vaga(s) livre(s); esperando, na ordem: ' + v.espera.map((f) => '#' + f.pid + ' (custo ' + f.custo + ')').join(', ')); }
     L.push('planos da escada (chave | conta | o quê | preço | plano | pedido | fixo | início):');
     for (const k of Object.keys(planosExtras)) { const x = planosExtras[k]; L.push([k, x.nick, x.nome, x.ultimoPreco, x.pl ? JSON.stringify({ justo: x.pl.justo, saida: x.pl.saida, piso: x.pl.piso, prazoH: x.pl.prazoH, conf: x.pl.conf, custo: x.pl.custo, manual: x.pl.manual || '' }) : x.aid ? 'item (mediana e quartil de 7 dias)' : shinyDaExtra(x, null) ? (descidaShinyCfg().ligada && custoShinyDoBot(x.pid) > 0 ? 'shiny comprado pelo bot (custou ' + custoShinyDoBot(x.pid) + '): desce ' + descidaShinyCfg().pct + '% a cada ' + descidaShinyCfg().horas + ' h até o zero a zero de ' + precoParaLiquido(custoShinyDoBot(x.pid)) : 'shiny: o preço só muda com o ok dela') : x.semBase ? 'sem base (desce ' + Math.round(V3_SEMBASE_PASSO * 100) + '% a cada ' + V3_SEMBASE_H + ' h)' : 'sem plano ainda', x.pedido ? JSON.stringify(x.pedido) : '-', x.fixo ? 'fixo' : '-', z(x.inicio)].join(' | ')); }
     L.push('comandos mandados às extras (quando | conta | ação | código | preço | escada | nome):', ...(est('cmdExtrasLog', []) || []).slice(-60).map((x) => [z(x[0]), x[1], x[2], x[3], x[4], x[5], x[6]].join(' | ')));
@@ -8793,5 +8818,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, quemSobeNaVaga, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

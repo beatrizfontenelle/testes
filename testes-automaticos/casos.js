@@ -1248,6 +1248,84 @@ caso('ordem de compra dela: sem queda de saldo e sem resposta do jogo, o aviso d
   igual(/Comprei o anúncio 2861316/.test(b.mensagens().join(' || ')), false, 'queda de 200 Gemas com ordem de até 70');
 });
 
+/* ---------- uma vaga, três esperando (8/12 09h23, CoxinhaFria em 10 de 10) ---------- */
+const TYRANITAR_P5 = { id: 277225101, nome: 'Tyranitar', level: 1035, nota: 4.415, potencia: 5, quality: 1.166, ivTotal: 100, shiny: false, tm: false };
+const CHARIZARD_1301 = { id: 273897374, nome: 'Charizard', level: 1301, nota: 3.701, potencia: 3, quality: 1.573, ivTotal: 149, shiny: false, tm: false };
+caso('8/12 09h23, CoxinhaFria: o anúncio do Tyranitar Nv 1035 (custou 300) venceu e abriu UMA vaga; a principal pediu o Tyranitar e o Charizard Nv 1301 (custou 35) parado na Coleção no mesmo segundo, os dois bateram na conta cheia e viraram alertas. 8/12 10h26, decisão dela: com mais de um esperando, sobe primeiro o de maior custo. Sai um pedido por vaga, marcado como automático, e o pedido a caminho segura a vaga nas leituras seguintes', () => {
+  const t = Date.now(), d3 = t - 72 * 3600e3, compra = t - 2 * 3600e3;
+  const desc = (p, g) => p.nome + ' Nv ' + p.level + ' (Q 1,5, P' + p.potencia + ', IV 149, nota 3,701) por ' + g + ' Gemas';
+  const montar = (custoVencido, custoParado) => {
+    const guardado = { tgChat: '1', formatos: FORMATO_EDITAR,
+      familiaSorteios: { 2956426: { levou: 'CoxinhaFria', t: compra, desc: desc(CHARIZARD_1301, custoParado) }, 2700001: { levou: 'CoxinhaFria', t: d3, desc: desc(TYRANITAR_P5, custoVencido) } },
+      sorteios: [[d3, 2700001, 4, desc(TYRANITAR_P5, custoVencido), 'levou a CoxinhaFria (família)', TYRANITAR_P5.id], [compra, 2956426, 4, desc(CHARIZARD_1301, custoParado), 'levou a CoxinhaFria (família)', CHARIZARD_1301.id]],
+      planosExtras: { [TYRANITAR_P5.id]: { nick: 'CoxinhaFria', pid: TYRANITAR_P5.id, nome: 'Tyranitar Nv 1035', f: { nome: 'Tyranitar', level: 1035, shiny: false }, pl: null, semBase: true, criado: d3, inicio: d3, ultimaMudanca: d3, ultimoPreco: 451, pedido: null, fixo: false, seguraAte: 0, expira: t - 60e3, relistes: 0 } } };
+    const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '10000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado, antes: (j) => { j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } }; j.document.dispatchEvent = () => true; } });
+    const outros = (n) => Array.from({ length: n }, (x, i) => ({ id: 900 + i, pid: 5000 + i, preco: 60, moeda: 'gold', f: { nome: 'Dragonite', level: 850 } }));
+    const estado = (n) => ({ em: t, meusEm: t, versao: '1.76', pk: [TYRANITAR_P5, CHARIZARD_1301], an: outros(n) });
+    return { c, estado, outros, relistes: () => (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((s) => s.k === 'cmd' && s.a === 'anunciar' && s.pid === TYRANITAR_P5.id), parada: () => (c.guardado.get('relatorio') || []).filter((r) => /Charizard Nv 1301/.test(String(r[1])) && /anúncio automático pedido/.test(String(r[2]))).length };
+  };
+  const a = montar(300, 35);
+  igual(a.c.T.compraDaExtra(CHARIZARD_1301.id).g, 35, 'o Charizard é compra do bot (35 Gemas)');
+  igual(a.c.T.quemSobeNaVaga('CoxinhaFria', a.estado(9), a.outros(9), t).espera.map((f) => f.pid + ':' + f.custo).join(' '), TYRANITAR_P5.id + ':300 ' + CHARIZARD_1301.id + ':35', 'ordem de quem espera: do maior custo para o menor');
+  a.c.T.cuidarAnunciosExtras('CoxinhaFria', a.estado(9));
+  igual(a.relistes().length, 1, 'com uma vaga, o Tyranitar de 300 é pedido'); igual(a.parada(), 0, 'e o Charizard de 35 espera');
+  igual(a.relistes()[0].auto, 1, 'o pedido vai marcado como automático'); igual(a.relistes()[0].p, 428, 'um degrau abaixo de 451');
+  a.c.T.cuidarAnunciosExtras('CoxinhaFria', a.estado(9)); a.c.T.cuidarAnunciosExtras('CoxinhaFria', a.estado(9));
+  igual(a.relistes().length, 1, 'pedido repetido com o primeiro ainda a caminho'); igual(a.parada(), 0, 'nas leituras seguintes, com o pedido a caminho e a extra ainda em 9 de 10, o Charizard continua esperando');
+  if (a.c.pedidos.some((q) => /sendMessage/.test(String(q.url || '')) && /Tyranitar|Charizard/.test(String(q.data || '')))) throw new Error('mandou mensagem no Telegram');
+  const b = montar(300, 35); b.c.T.cuidarAnunciosExtras('CoxinhaFria', b.estado(8));
+  igual(b.relistes().length + b.parada(), 2, 'com duas vagas, sobem os dois');
+  const inv = montar(15, 300); inv.c.T.cuidarAnunciosExtras('CoxinhaFria', inv.estado(9));
+  igual(inv.parada(), 1, 'se a compra parada é a de maior custo (300 contra 15), a vaga é dela'); igual(inv.relistes().length, 0, 'e o anúncio vencido de 15 espera');
+  const cheia = montar(300, 35); cheia.c.T.cuidarAnunciosExtras('CoxinhaFria', cheia.estado(10));
+  igual(cheia.relistes().length + cheia.parada(), 0, 'com 10 de 10, ninguém é pedido');
+});
+const extraCheia = (anuncios) => {
+  const e = extra(2353); const { X } = e;
+  X.S.nick = 'CoxinhaFria'; X.S.gold = 165000000; X.S.pk = new Map([[TYRANITAR_P5.id, TYRANITAR_P5]]);
+  X.S.meus = Array.from({ length: anuncios }, (x, i) => ({ id: 900 + i, pokemonId: 5000 + i, preco: 60, moeda: 'orb' }));
+  return e;
+};
+caso('8/12 09h23 e 09h44, CoxinhaFria em 10 de 10: pedido automático de anunciar com a conta cheia não vai ao jogo e não vira alerta (só o registro); o mesmo pedido digitado por ela recebe uma linha de resposta; e a rede do anúncio vencido não avisa enquanto não há vaga', () => {
+  const a = extraCheia(10);
+  a.X.receberSinal({ n: 1, k: 'cmd', c: 'CoxinhaFria', a: 'anunciar', pid: TYRANITAR_P5.id, p: 428, d: 3, auto: 1, q: Date.now() });
+  contem(a.X.M.sinais[a.X.M.sinais.length - 1][7], 'sem vaga de anúncio (10 de 10)', 'resultado do pedido automático');
+  igual(a.avisos.length, 0, 'alertas do pedido automático com a conta cheia');
+  a.X.receberSinal({ n: 2, k: 'cmd', c: 'CoxinhaFria', a: 'anunciar', pid: TYRANITAR_P5.id, p: 428, d: 3, q: Date.now() });
+  igual(a.avisos.length, 1, 'resposta ao pedido digitado por ela'); contem(a.avisos[0].texto, 'está com 10 de 10 anúncios', 'texto da resposta');
+  const b = extraCheia(10);
+  b.X.M.vencidos = [{ pid: TYRANITAR_P5.id, nome: 'Tyranitar Nv 1035 (P5, Q 1,166, nota 4,415)', preco: 451, em: Date.now() - 20 * 60e3 }];
+  b.X.vencidosParados();
+  igual(b.avisos.length, 0, 'aviso de anúncio vencido com a conta cheia'); igual(b.X.M.vencidos.length, 1, 'o vencido continua na lista, esperando a vaga');
+  const d = extraCheia(9);
+  d.X.M.vencidos = [{ pid: TYRANITAR_P5.id, nome: 'Tyranitar Nv 1035 (P5, Q 1,166, nota 4,415)', preco: 451, em: Date.now() - 20 * 60e3 }];
+  d.X.vencidosParados();
+  igual(d.avisos.length, 1, 'com vaga aberta há mais de 10 minutos e o pokemon ainda parado, o aviso continua saindo'); contem(d.avisos[0].texto, 'venceu a 451 Gemas e ele continua fora do Mercado', 'texto do aviso');
+});
+caso('8/12 10h26, decisão dela: a extra não tem mais fila própria de anúncio. Compra que chega com vaga livre mas com outro pokemon esperando vaga (o Tyranitar de anúncio vencido) não pega a vaga: avisa uma vez que espera e deixa a principal decidir; sem ninguém esperando, anuncia na hora como antes', () => {
+  const gardevoir = { id: 136624482, nome: 'Gardevoir', level: 754, nota: 3.72, potencia: 3, quality: 1.8, ivTotal: 109, shiny: false };
+  const chegar = (vencidos) => {
+    const e = extraCheia(9); const { X } = e;
+    X.S.pk.set(gardevoir.id, gardevoir); X.M.vencidos = vencidos;
+    const pc = { t: Date.now(), pid: gardevoir.id, nome: 'Gardevoir Nv 754', preco: 15, custoG: 15, txt: '15 Gemas' }, linha = [Date.now(), 1, 'lance', 2949650, 'gemas25', 0, null, '', '', 'Gardevoir Nv 754'];
+    X.M.pendCompras = [pc]; X.anunciarNaHora({ pid: gardevoir.id, esp: 60, co: 66 }, 'Gardevoir Nv 754', pc, linha, 0);
+    return { e, linha };
+  };
+  const a = chegar([{ pid: TYRANITAR_P5.id, nome: 'Tyranitar Nv 1035', preco: 451, em: Date.now() - 60e3 }]);
+  igual(a.linha[7], 'esperando vaga de anúncio', 'com o Tyranitar esperando, a compra nova não pega a vaga');
+  igual(a.e.avisos.length, 1, 'uma mensagem só'); contem(a.e.avisos[0].texto, 'comprou Gardevoir Nv 754', 'a mensagem da compra'); contem(a.e.avisos[0].texto, 'espera vaga de anúncio (1 esperando): sobe primeiro o de maior custo', 'diz que espera a vaga');
+  const b = chegar([]);
+  igual(b.linha[7], '', 'sem ninguém esperando e com vaga, segue para o anúncio na hora'); igual(b.e.avisos.length, 0, 'sem mensagem de espera');
+});
+caso('8/12, rede da compra que espera vaga na extra (entra no lugar da fila apagada): calada nas primeiras 24 h e enquanto a conta está cheia; com mais de 24 h, vaga livre e o pokemon ainda na Coleção, avisa uma vez com o comando; se ele já saiu da Coleção, some sem aviso', () => {
+  const gardevoir = { id: 136624482, nome: 'Gardevoir', level: 754, nota: 3.72, potencia: 3, quality: 1.8, ivTotal: 109, shiny: false };
+  const rodar = (anuncios, horas, naColecao) => { const e = extraCheia(anuncios); if (naColecao) e.X.S.pk.set(gardevoir.id, gardevoir); e.X.M.pendCompras = [{ t: Date.now() - horas * 3600e3, pid: gardevoir.id, nome: 'Gardevoir Nv 754', preco: 15, custoG: 15, txt: '15 Gemas', avisouFila: true }]; e.X.comprasSemAnuncio(); return e; };
+  let e = rodar(9, 2, true); igual(e.avisos.length, 0, 'com 2 horas de espera: calada'); igual(e.X.M.pendCompras.length, 1, 'continua esperando');
+  e = rodar(10, 30, true); igual(e.avisos.length, 0, 'com 30 horas e a conta cheia: calada'); igual(e.X.M.pendCompras.length, 1, 'continua esperando com a conta cheia');
+  e = rodar(9, 30, true); igual(e.avisos.length, 1, 'com 30 horas, vaga livre e ainda na Coleção: avisa'); contem(e.avisos[0].texto, 'coxinhafria anunciar #136624482 PREÇO', 'o aviso leva o comando'); igual(e.X.M.pendCompras.length, 0, 'e avisa uma vez só');
+  e = rodar(9, 30, false); igual(e.avisos.length, 0, 'já saiu da Coleção: sem aviso'); igual(e.X.M.pendCompras.length, 0, 'sai da lista');
+});
+
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
   'Quase de graça em Coins (até 200 mil): só com revenda prevista de 20 Gemas ou mais. A regra está dentro de um tratador grande e ainda não tem entrada própria para teste.',

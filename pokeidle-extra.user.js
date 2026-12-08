@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.76
+// @version      1.77
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.76';
+  const VERSAO = '1.77';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -169,9 +169,10 @@
   /* rede do anúncio vencido: se em 10 minutos a principal não mandou recolocar e o pokemon segue parado na conta, avisa uma vez, com o comando pronto */
   function vencidosParados() {
     if (!Array.isArray(M.vencidos) || !M.vencidos.length || !S.pk) return;
-    const t = agora(), fica = [];
+    const t = agora(), fica = [], cheia = semVagaDeAnuncio();
     for (const v of M.vencidos) {
       if ((S.meus || []).some((l) => pidDe(l) === v.pid) || !S.pk.has(v.pid)) continue;
+      if (cheia) v.em = t; /* 8/12 09h44, Tyranitar Nv 1035 da CoxinhaFria: com a conta em 10 de 10 não há o que recolocar; os 10 minutos contam de quando abrir vaga */
       if (t - v.em < 10 * 60e3) { fica.push(v); continue; }
       avisar('⚠️ ' + S.nick + ': o anúncio de ' + v.nome + ' (#' + v.pid + ') venceu a ' + fmt(v.preco) + ' Gemas e ele continua fora do Mercado. Para recolocar: "' + String(S.nick || '').toLowerCase() + ' anunciar #' + v.pid + ' PREÇO".');
     }
@@ -725,7 +726,7 @@
       if (direto) return avisar(textoGanhou(ev, linha), botaoAnunciarShiny(ev, linha));
       if (!Array.isArray(M.pendCompras)) M.pendCompras = []; // 1.30: espera o anúncio automático para mandar uma mensagem só
       const totC = Number(ev.total) || 0; // 1.37: compra em Coins também anuncia na hora; o custo vira Gemas pela mesma taxa da principal (5 mi por Gema)
-      const pcNovo = { t: agora(), nome: nomeC, preco: totC, part: Number(linha[11]) || 0, fam: Array.isArray(linha[13]) ? linha[13].length : 1, txt: emCoins ? fmt(totC) + ' Coins' : fmt(totC) + ' Gemas', custoG: emCoins ? Math.round(totC / 5e6 * 10) / 10 : totC };
+      const pcNovo = { t: agora(), pid: Number(info.pid) || 0, nome: nomeC, preco: totC, part: Number(linha[11]) || 0, fam: Array.isArray(linha[13]) ? linha[13].length : 1, txt: emCoins ? fmt(totC) + ' Coins' : fmt(totC) + ' Gemas', custoG: emCoins ? Math.round(totC / 5e6 * 10) / 10 : totC };
       /* 1.47 (25/11, vendas da Vortek77 sem custo nem lucro na mensagem): com o anúncio na hora o pokemon nunca aparece na Coleção, e era por lá que o custo era ligado. Agora o custo é guardado já na compra, pelo código que veio no sinal. */
       try { const pidC = Number(info.pid) || 0; if (pidC > 0 && pcNovo.custoG > 0) { if (!M.custos) M.custos = {}; M.custos[pidC] = { v: pcNovo.custoG, moeda: 'orb', t: linha[0], nome: nomeC.replace(/ Nv \d+.*$/, ''), coins: emCoins ? totC : 0 }; } } catch (e7) { /* nada */ }
       M.pendCompras.push(pcNovo); salvar();
@@ -737,6 +738,10 @@
   // e manda a mensagem única "comprou e já anunciou". Sem esses dois dados, ou se o jogo recusar, fica o caminho antigo (a principal anuncia na leitura seguinte).
   /* 1.39 (24/11, pedido dela): "sorteio 4/18" = 4 contas da família entre 18 participantes */
   const sortTxt = (x) => (x && x.part ? ' (sorteio ' + Math.max(1, Number(x.fam) || 1) + '/' + x.part + ')' : '');
+  /* o Mercado aceita 10 pokemon anunciados por conta */
+  const VAGAS_MERCADO = 10, semVagaDeAnuncio = () => (S.meus || []).filter((l) => pidDe(l)).length >= VAGAS_MERCADO;
+  const paradoNaConta = (pid) => !!(pid && S.pk && S.pk.has(pid) && !(S.meus || []).some((l) => pidDe(l) === pid));
+  const outroEsperaVaga = (pid, pc) => (M.pendCompras || []).some((y) => y !== pc && y.avisouFila && paradoNaConta(y.pid)) || (Array.isArray(M.vencidos) ? M.vencidos : []).some((v) => v.pid !== pid && paradoNaConta(v.pid));
   function anunciarNaHora(info, nomeC, pc, linha, n) {
     try {
       const esp0 = Number(info && info.esp) || 0, co0 = Number(info && info.co) || 0, co = Math.round(esp0 > 0 ? Math.min(co0, 1.25 * esp0) : co0), pid = Number(info && info.pid) || 0; /* o mesmo teto da principal: começo de até 1,25 vez a revenda esperada na compra */
@@ -745,22 +750,20 @@
       if (!M.pendCompras.includes(pc)) return; // já saiu por outro caminho
       if ((S.meus || []).some((l) => pidDe(l) === pid)) return;
       if (S.gold - 3 * 100000 < RESERVA_OURO) return;
-      /* 1.38 (24/11, pedido dela): sem vaga de anúncio, a mesma mensagem única diz que ficou na fila; tento de novo a cada 5 min e aviso quando entrar */
-      const abertos = () => (S.meus || []).filter((l) => pidDe(l)).length;
-      const naFila = () => { try {
-        if (!pc.avisouFila) { pc.avisouFila = true; salvar(); const p0 = S.pk && S.pk.get(pid); avisar('🎉 ' + S.nick + ' comprou ' + (p0 ? fichaTxt(p0) : nomeC) + ' (#' + pid + ') por ' + (pc.txt || fmt(pc.preco) + ' Gemas') + sortTxt(pc) + ' e está na fila para anunciar (' + (M.pendCompras || []).filter((y) => y.avisouFila).length + ' na fila): anuncio por ' + fmt(co) + ' Gemas quando abrir vaga.'); linha[7] = 'na fila: sem vaga de anúncio'; salvar(); setTimeout(subirRelatorio, 1500); }
-        setTimeout(() => pedirMeus(() => anunciarNaHora(info, nomeC, pc, linha, 0)), 5 * 60e3);
+      /* 8/12 10h26, decisão dela: a extra não tem mais fila própria de anúncio. Sem vaga, ou com outro pokemon já esperando vaga nesta conta, a compra espera e quem decide a ordem é a principal (primeiro o de maior custo). A mensagem única da compra diz que ficou esperando. */
+      const esperaVaga = () => { try {
+        if (!pc.avisouFila) { pc.avisouFila = true; salvar(); const p0 = S.pk && S.pk.get(pid); avisar('🎉 ' + S.nick + ' comprou ' + (p0 ? fichaTxt(p0) : nomeC) + ' (#' + pid + ') por ' + (pc.txt || fmt(pc.preco) + ' Gemas') + sortTxt(pc) + ' e espera vaga de anúncio (' + (M.pendCompras || []).filter((y) => y.avisouFila).length + ' esperando): sobe primeiro o de maior custo.'); linha[7] = 'esperando vaga de anúncio'; salvar(); setTimeout(subirRelatorio, 1500); }
       } catch (e0) { /* nada */ } };
-      if (n === 0 && abertos() >= 10) return naFila();
+      if (n === 0 && (semVagaDeAnuncio() || outroEsperaVaga(pid, pc))) return esperaVaga();
       const espera = n === 0 ? 3000 : 12000;
       setTimeout(() => { try {
         if (!M.pendCompras.includes(pc)) return;
         if (!M.cmdAnuncio || typeof M.cmdAnuncio !== 'object') M.cmdAnuncio = {};
         M.cmdAnuncio[pid] = agora(); salvar();
-        if (!mandar({ t: 'market.criar', tipo: 'pokemon', pokemonId: pid, casaId: null, bicicletaId: null, qtd: 1, preco: co, moeda: 'orb', dias: 3 })) { if (n < 3) anunciarNaHora(info, nomeC, pc, linha, n + 1); else naFila(); return; }
+        if (!mandar({ t: 'market.criar', tipo: 'pokemon', pokemonId: pid, casaId: null, bicicletaId: null, qtd: 1, preco: co, moeda: 'orb', dias: 3 })) { if (n < 3) anunciarNaHora(info, nomeC, pc, linha, n + 1); else esperaVaga(); return; }
         setTimeout(() => pedirMeus((ls) => { try {
           const l = ls && ls.find((x) => pidDe(x) === pid);
-          if (!l) { if (n < 3) anunciarNaHora(info, nomeC, pc, linha, n + 1); else naFila(); return; }
+          if (!l) { if (n < 3) anunciarNaHora(info, nomeC, pc, linha, n + 1); else esperaVaga(); return; }
           M.pendCompras = M.pendCompras.filter((y) => y !== pc); salvar();
           const rc = liquidoPk(l.preco), p = S.pk && S.pk.get(pid), nomeTxt = nomeCompra(p, nomeC, shinyDoSinal(linha));
           linha[7] = 'anunciado na hora a ' + l.preco; salvar();
@@ -772,9 +775,22 @@
   }
   // 1.30: compra que esperou o anúncio demais: avisa só a compra
   const pendDe = (nomeFicha) => { const L = Array.isArray(M.pendCompras) ? M.pendCompras : []; return L.find((x) => agora() - x.t < (x.avisouFila ? 24 * 3600e3 : 40 * 60e3) && String(nomeFicha || '').indexOf(x.nome) === 0) || null; };
-  setInterval(() => { try { const L = Array.isArray(M.pendCompras) ? M.pendCompras : []; if (!L.length) return; const fica = [];
-    for (const x of L) { if (agora() - x.t < 35 * 60e3 || (x.avisouFila && agora() - x.t < 24 * 3600e3)) { fica.push(x); continue; } if (x.avisouFila) continue; /* 1.35: 35 min (eram 15) */ avisar('🎉 ' + S.nick + ' comprou ' + x.nome + ' por ' + (x.txt || fmt(x.preco) + ' Gemas') + sortTxt(x) + '. Ainda sem anúncio: a principal não achou preço seguro ou não leu a conta. Para anunciar: "' + String(S.nick || '').toLowerCase() + ' anunciar ' + x.nome.split(' Nv ')[0].toLowerCase() + '".'); }
-    M.pendCompras = fica; salvar(); } catch (e) { /* nada */ } }, 60e3);
+  /* Compras que ainda não têm anúncio: a que nunca entrou em espera avisa aos 35 minutos (1.35). 8/12: a que espera vaga fica calada enquanto a conta está cheia; se passaram 24 h, há vaga e ela segue na Coleção, a principal não a pegou e sai um aviso, uma vez. */
+  function comprasSemAnuncio() {
+    const L = Array.isArray(M.pendCompras) ? M.pendCompras : []; if (!L.length) return;
+    const fica = [], ap = String(S.nick || '').toLowerCase();
+    for (const x of L) {
+      if (agora() - x.t < 35 * 60e3 || (x.avisouFila && agora() - x.t < 24 * 3600e3)) { fica.push(x); continue; }
+      if (x.avisouFila) {
+        if (!paradoNaConta(x.pid)) continue;
+        if (semVagaDeAnuncio()) { fica.push(x); continue; }
+        avisar('⚠️ ' + S.nick + ': ' + x.nome + ' (#' + x.pid + ') foi comprado há mais de 24 h, há vaga de anúncio e ele continua na Coleção. Para anunciar: "' + ap + ' anunciar #' + x.pid + ' PREÇO".'); continue;
+      }
+      avisar('🎉 ' + S.nick + ' comprou ' + x.nome + ' por ' + (x.txt || fmt(x.preco) + ' Gemas') + sortTxt(x) + '. Ainda sem anúncio: a principal não achou preço seguro ou não leu a conta. Para anunciar: "' + ap + ' anunciar ' + x.nome.split(' Nv ')[0].toLowerCase() + '".');
+    }
+    M.pendCompras = fica; salvar();
+  }
+  setInterval(() => { try { comprasSemAnuncio(); } catch (e) { /* nada */ } }, 60e3);
   /* 1.64 (30/11, pedido dela): shiny comprado para revenda já chega com a oferta de anúncio. O preço é a estimativa que justificou a compra (a mesma que vai na mensagem); o botão leva o comando pronto para a principal, que faz o anúncio e a escada. */
   /* 1.65: o jogo descreve a compra sem a palavra shiny ("Torchic Nv 20"); por isso o Torchic de 30/11 não teve mensagem de compra na hora. Quem diz que é shiny é o aviso do sorteio. */
   const shinyDoSinal = (linha) => !!linha && (linha[4] === 'shiny' || /shiny/i.test(String(linha[9] || '')));
@@ -946,12 +962,14 @@
     fim('hunt fixa: ' + nomeHunt(h.slug), '🎯 ' + nome + ' vai para ' + nomeHunt(h.slug) + ' e fica lá. Para o script voltar a escolher sozinho: "' + ap + ' hunt auto".');
   }
   function cmdAnunciar(s, fim, nome, linha) {
-    const pid = Number(s.pid), preco = Math.round(Number(s.p)), dias = Math.max(1, Math.min(30, Math.round(Number(s.d) || 3)));
+    const pid = Number(s.pid), preco = Math.round(Number(s.p)), dias = Math.max(1, Math.min(30, Math.round(Number(s.d) || 3))), quieto = !!s.auto;
     const p = S.pk && S.pk.get(pid);
     if (!p) return fim('não achei #' + pid, '⚠️ ' + nome + ': não achei o pokemon #' + pid + ' nesta conta (se acabou de entrar, mande de novo em 1 minuto).');
     if (!(preco >= 1)) return fim('preço inválido', '⚠️ ' + nome + ': preço inválido para o ' + fichaTxt(p) + '.');
     if (!(p.shiny || (p.potencia || 1) >= 5 || ((p.level || 0) >= 50 && (p.nota || 0) >= 3.5))) return fim('não pode ser anunciado', '⚠️ ' + nome + ': o ' + fichaTxt(p) + ' ainda não pode ser anunciado (o Mercado pede Nv 50+ e nota 3,5+; shiny e P5 são exceção).');
     if ((S.meus || []).some((l) => pidDe(l) === pid)) return fim('já anunciado', 'ℹ️ ' + nome + ': o ' + fichaTxt(p) + ' já está anunciado. Para mudar o preço: "' + String(S.nick || '').toLowerCase() + ' mudar #' + pid + ' PREÇO".');
+    /* 8/12 09h23, CoxinhaFria em 10 de 10: dois pedidos automáticos da principal (Tyranitar Nv 1035 e Charizard Nv 1301) chegaram com a conta cheia, o jogo não respondeu e cada um virou um alerta. Sem vaga o pedido nem vai ao jogo; pedido automático que não entra fica só no registro, porque a principal repete e avisa uma vez se não der. */
+    if (semVagaDeAnuncio()) return fim('sem vaga de anúncio (' + VAGAS_MERCADO + ' de ' + VAGAS_MERCADO + ')', quieto ? false : 'ℹ️ ' + nome + ': a conta está com ' + VAGAS_MERCADO + ' de ' + VAGAS_MERCADO + ' anúncios. O ' + fichaTxt(p) + ' não entrou; mande de novo quando abrir vaga.');
     if (S.gold - dias * 100000 < RESERVA_OURO) return fim('sem ouro para a estadia', '⚠️ ' + nome + ': sem ouro para a estadia de ' + dias + ' dia(s) (' + fmt(dias * 100000) + ').');
     if (!M.cmdAnuncio || typeof M.cmdAnuncio !== 'object') M.cmdAnuncio = {};
     M.cmdAnuncio[pid] = agora(); salvar();
@@ -966,7 +984,7 @@
         else { const voltou = M.venceuEm && agora() - (M.venceuEm[pid] || 0) < 24 * 3600e3; if (voltou) { delete M.venceuEm[pid]; salvar(); } /* 1/12, pedido dela: anúncio que venceu e voltou diz "reanunciou" */
           fim('anunciado a ' + l.preco, (voltou ? '🔁 ' + nome + ' reanunciou ' : '✅ ' + nome + ' anunciou ') + fichaTxt(p) + ' (#' + pid + ') por ' + fmt(l.preco) + (voltou ? ' Gemas: o anúncio anterior venceu.' : ' Gemas.') + origemExtra(pid, l.preco) + (s.nota ? ' ' + String(s.nota).slice(0, 700) : '')); }
         setTimeout(subirRelatorio, 1500); }
-      else fim('o anúncio não apareceu' + textoJogo(), '⚠️ ' + nome + ': pedi o anúncio de ' + fichaTxt(p) + ' por ' + fmt(preco) + ' Gemas, mas ele não apareceu nos anúncios da conta' + textoJogo() + '.');
+      else fim('o anúncio não apareceu' + textoJogo(), quieto ? false : '⚠️ ' + nome + ': pedi o anúncio de ' + fichaTxt(p) + ' por ' + fmt(preco) + ' Gemas, mas ele não apareceu nos anúncios da conta' + textoJogo() + '.');
     }), 3500);
   }
   function cmdMudar(s, fim, nome) {
@@ -1345,5 +1363,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();
