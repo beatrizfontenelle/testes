@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.48
+// @version      1.49
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.48';
+  const VERSAO = '1.49';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -425,6 +425,15 @@
   }
   /* 8/12 (pergunta dela: "o resgate da Kick também ficou sem funcionar"): de 7/12 00h a 8/12 10h30 foram 36 horas de XP pagas na Kick e o jogo mostrou 26. A conferência antiga guardava um resgate só por plataforma: dois resgates com 22 minutos de diferença viravam uma conferência, e bastava uma hora aparecer para o script dar as duas como entregues. Aqui cada hora paga é casada, na ordem, com cada hora que o fim do bônus subiu no jogo.
      resgates: [{ t, h, c }]; fins: [{ t, fim }] (leituras do fim do bônus informado pelo jogo, só quando muda). Devolve um estado por resgate: entregue (com os minutos de espera), pendente (menos de 60 min) ou não entregue. */
+  /* 1.49 (8/12 17h49, pedido dela: "vamos começar a checar pela própria mensagem do jogo e também pelo contador de horas de bônus restante de dentro do próprio jogo"): o fim do bônus de XP passa a ter duas leituras do próprio jogo, lado a lado: a mensagem de estado que o jogo manda (msg) e o contador de tempo restante da tela do jogo (tela). Cada leitura vale 15 min. A hora conta como creditada quando qualquer uma das duas mostra; o diário e o relatório dizem o que cada uma viu. */
+  function fimPelasDuasLeituras(msg, tela, p, agoraT) {
+    const f = (x) => (x && agoraT - x.t < 15 * 60e3 && x[p] != null ? Number(x[p]) || 0 : null), m = f(msg), s = f(tela);
+    return { msg: m, msgEm: (m != null && msg.em) || 0, tela: s, fim: m == null && s == null ? null : Math.max(m || 0, s || 0) };
+  }
+  function leiturasTxt(L, agoraT, hora) {
+    const um = (v) => (v == null ? 'sem leitura' : v > agoraT ? 'até ' + hora(v) : 'sem bônus');
+    return 'mensagem do jogo' + (L.msgEm ? ' (recebida às ' + hora(L.msgEm) + ')' : '') + ': ' + um(L.msg) + '; contador da tela do jogo: ' + um(L.tela);
+  }
   function entregasDoResgate(resgates, fins, agoraT) {
     const creditos = []; let ant = 0;
     for (const f of (fins || []).slice().sort((a, b) => a.t - b.t)) {
@@ -453,7 +462,7 @@
     return bs.find((b) => /right-column__toggle-collapse-btn/.test(b.alvo) && !/collapse|recolher|ocultar/i.test(b.nome))
       || bs.find((b) => /^(expand|expandir|abrir|mostrar)( o)?( chat)?$/i.test(b.nome.trim())) || null;
   }
-  const PURAS = { entregasDoResgate, resumoEntregas, botaoQueAbreOChat, ordenarCanaisDoResgate, lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
+  const PURAS = { fimPelasDuasLeituras, leiturasTxt, entregasDoResgate, resumoEntregas, botaoQueAbreOChat, ordenarCanaisDoResgate, lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
   if (typeof window === 'undefined' || typeof GM_getValue === 'undefined') {
     if (typeof module !== 'undefined') module.exports = PURAS;
     return;
@@ -744,6 +753,11 @@
       if (custo) out.push({ titulo, custo, ativo: true });
     }
     return out;
+  }
+  const fimDoBonus = (p) => fimPelasDuasLeituras(ler('jogo_bonus', null), ler('tela_bonus', null), p, agora());
+  /* o fim do bônus só anda para a frente: guarda cada subida (é ela que conta uma hora como entregue) */
+  function anotarFins() {
+    for (const p of ['tw', 'kk']) { const fs = ler('fins_' + p, []), fim = fimDoBonus(p).fim || 0, u = fs[fs.length - 1]; if (fim > (u ? u.fim : 0) + MIN) { fs.push({ t: agora(), fim }); while (fs.length > 200) fs.shift(); gravar('fins_' + p, fs); } }
   }
   function autoXpEstadoGlobal(p) {
     if (!(ler('auto_ok_' + p, false) || ((ler('teste_resgate_fim_' + p, null) || {}).ok === true && ((ler('teste_resgate_fim_' + p, null) || {}).tipo || 'xp') === 'xp'))) return 'espera um resgate de XP certo pelo painel';
@@ -1390,12 +1404,10 @@
     function cicloJogo() {
       atualizarCustos();
       const twEl = $('[data-tw-fim]'), kkEl = $('[data-kk-fim]');
-      const jogo = ler('jogo_bonus', null); // o fim do bônus que o próprio jogo informa vale mais que a tela
-      const fresco = jogo && agora() - jogo.t < 15 * MIN;
-      const bonus = {
-        tw: fresco && jogo.tw != null ? jogo.tw : (twEl ? Number(twEl.getAttribute('data-tw-fim')) || 0 : null),
-        kk: fresco && jogo.kk != null ? jogo.kk : (kkEl ? Number(kkEl.getAttribute('data-kk-fim')) || 0 : null), t: agora() };
+      gravar('tela_bonus', { t: agora(), tw: twEl ? Number(twEl.getAttribute('data-tw-fim')) || 0 : null, kk: kkEl ? Number(kkEl.getAttribute('data-kk-fim')) || 0 : null });
+      const bonus = { tw: fimDoBonus('tw').fim, kk: fimDoBonus('kk').fim, t: agora() };
       if (bonus.tw != null || bonus.kk != null) gravar('bonus', bonus);
+      anotarFins();
       const reco = { t: agora(), versao: VERSAO };
       for (const p of ['tw', 'kk']) {
         const r = recomendar(p, ler('saldos_' + p, {}), ler('vivos_' + p, {}), ler('opcoes_' + p, {}));
@@ -1419,7 +1431,7 @@
     window.addEventListener('message', (e) => {
       if (e.origin === location.origin && e.data && e.data.fonte === 'pokeidle-ponte' && e.data.canal === 'tipos') recebeuPonte(e.data.dado);
     });
-    function aplicarJogo(d) {
+    function aplicarJogo(d, recebidaEm) {
       if (!d) return;
       const antes = ler('canais_jogo', null);
       const nova = { t: agora(), tw: (d.tw && d.tw.canais) || (antes && antes.tw) || [], kk: (d.kk && d.kk.canais) || (antes && antes.kk) || [] };
@@ -1430,7 +1442,7 @@
       }
       if (!antes) logar('Lista de parceiros do jogo: Twitch ' + nova.tw.length + ', Kick ' + nova.kk.length);
       gravar('canais_jogo', nova);
-      const custos = ler('custos', {}), jb = { t: agora() };
+      const custos = ler('custos', {}), jb = { t: agora(), em: recebidaEm || 0 };
       for (const p of ['tw', 'kk']) {
         if (!d[p]) continue;
         if (d[p].custo && d[p].custo !== custos[p]) { if (custos[p]) logar(NOME[p] + ': hora de XP passou de ' + custos[p] + ' para ' + d[p].custo + ' pontos'); custos[p] = d[p].custo; }
@@ -1447,8 +1459,8 @@
         }
       }
       gravar('custos', custos);
-      for (const p of ['tw', 'kk']) { const fs = ler('fins_' + p, []), fim = Number(jb[p]) || 0, u = fs[fs.length - 1]; if (fim > 0 && (!u || Math.abs(u.fim - fim) > MIN)) { fs.push({ t: agora(), fim }); while (fs.length > 200) fs.shift(); gravar('fins_' + p, fs); } }
       gravar('jogo_bonus', jb);
+      anotarFins();
       gravar('t_jogo', agora());
       atualizarCustos();
     }
@@ -1457,7 +1469,7 @@
       esperaPonte.set(nonce, (tipos) => {
         const g = tipos && tipos['estado|cheio'];
         const d = g && (lerEstadoJogo(g.recente) || lerEstadoJogo(g.maior));
-        if (d) aplicarJogo(d);
+        if (d) aplicarJogo(d, Number(g.ultima) || 0);
       });
       setTimeout(() => esperaPonte.delete(nonce), 5000);
       document.dispatchEvent(new CustomEvent('pokeidle-monitor-lance', { detail: JSON.stringify({ fonte: 'pokeidle-monitor', pedir: 'tipos', chaves: ['estado|cheio'], nonce }) }));
@@ -1484,10 +1496,9 @@
       else if (!cmd) texto = '';
       else {
         atualizarCustos();
-        const bonus = ler('bonus', {}), jogo = ler('jogo_bonus', null);
-        const el = { tw: $('[data-tw-fim]'), kk: $('[data-kk-fim]') };
+        const bonus = ler('bonus', {});
         texto = cmd.plats.map((p) => {
-          const fim = jogo && agora() - jogo.t < 15 * MIN && jogo[p] != null ? jogo[p] : (el[p] ? Number(el[p].getAttribute('data-' + p + '-fim')) || 0 : (bonus[p] || 0));
+          const L = fimDoBonus(p), fim = L.fim != null ? L.fim : (bonus[p] || 0);
           const t = textoPlano(p, ler('saldos_' + p, {}), ler('vivos_' + p, {}), fim, cmd.horas, cmd.tudo, agora(), ler('opcoes_' + p, {}));
           const tS = ler('t_saldos_' + p, 0);
           const bq = ler('auto_bloq_' + p, null);
@@ -1577,9 +1588,8 @@
           '<tr class="tot"><td>Total</td><td class="n">' + n(d.total.gemas) + ' 💎</td><td class="n">' + n(d.total.anuncios) + ' anúncios</td><td class="n">' + n(d.total.valor) + '</td></tr></table>' +
           (d.em && agora() - d.em > 40 * MIN ? '<div class="leg"><span class="velho">dados de ' + hora(d.em) + '</span></div>' : '') + '</div>'; // 1.36: sem o rodapé de legenda (pedido dela); só avisa quando os dados estão velhos
       } else h += '<div class="cx contas"><h2>Contas</h2><div class="leg">Esperando os dados do monitor (2.12.17 ou mais novo na principal).</div></div>';
-      const jb = ler('jogo_bonus', null) || {};
       h += '<div class="lv">' + ['tw', 'kk'].map((p) => {
-        const s = ler('saldos_' + p, {}) || {}, v = ler('vivos_' + p, {}) || {}, fim = Number(jb[p]) || 0;
+        const s = ler('saldos_' + p, {}) || {}, v = ler('vivos_' + p, {}) || {}, fim = fimDoBonus(p).fim || 0;
         const porPts = Object.keys(s).filter((c) => s[c] && s[c].pts > 0).sort((a, b) => s[b].pts - s[a].pts), tot = porPts.reduce((t, c) => t + s[c].pts, 0);
         // 1.36 (pedido dela): os canais que as abas estão assistindo agora vêm primeiro, marcados, mesmo com 0 ponto; depois os de mais pontos, até 7 linhas
         const vendo = []; for (const a of abasDe(p)) { const cn = a && a.canal && agora() - (a.t || 0) < 4 * MIN ? String(a.canal).toLowerCase() : ''; if (cn && vendo.indexOf(cn) < 0) vendo.push(cn); }
@@ -1806,7 +1816,7 @@
           if (!chegou) { logar(NOME[o.p] + ': a aba ' + aba.id + ' não chegou em ' + o.canal + '; resgate não feito'); return null; }
           await dorme(10000);
         }
-        const jb0 = ler('jogo_bonus', null), fim0 = jb0 ? Number(jb0[o.p]) || 0 : 0;
+        const fim0 = fimDoBonus(o.p).fim || 0;
         const t0 = agora();
         const nr = Math.random().toString(36).slice(2, 10);
         gravar('teste_resgate', { id: aba.id, t: t0, tipo: o.tipo, h: o.h, custo: o.custo, origem: o.origem, nr });
@@ -1830,7 +1840,7 @@
       } finally { resgatando = false; }
     }
     // 1.27: o jogo às vezes mostra as horas resgatadas depois de 5 min (Kick, 18/11 19:32: às 19:37 ainda não; às 20:07 já estava).
-    /* Confere a cada minuto, de 5 a 60 min depois do resgate, e anota no diário se o jogo mostrou as horas. */
+    /* Confere a cada minuto, de 5 a 60 min depois do resgate, pelas duas leituras do jogo (mensagem e contador da tela); só pausa o automático se em 60 min nenhuma das duas mostrar as horas. */
     // 1.28: canal ao vivo agora (pela lista de canais ao vivo que a central atualiza)
     function vivoAgora(p, c) { const v = ler('vivos_' + p, {}) || {}; return !!(v[c] && v[c].sid); }
     function conferirResgates() {
@@ -1839,12 +1849,13 @@
         if (!c || !c.t0) continue;
         const dt = agora() - c.t0;
         if (dt < 5 * MIN) continue;
-        const j = ler('jogo_bonus', null), fim1 = j ? Number(j[p]) || 0 : 0;
+        const L = fimDoBonus(p), fim1 = L.fim || 0;
         const recebeu = fim1 - c.base > c.h * H - 20 * MIN;
         if (!recebeu && dt < 60 * MIN) continue; // 1.32: o jogo já demorou mais de 20 min para mostrar a hora (23/11 12:27); espera 60
         gravar('conferir_' + p, null);
         logar(NOME[p] + ': no jogo, o XP ia até ' + (c.fim0 ? hora(c.fim0) : '?') + ' e agora vai até ' + (fim1 ? hora(fim1) : '?') +
-          (recebeu ? ' (o jogo recebeu ' + c.h + ' h' + (dt >= 6.5 * MIN ? ', visto ' + Math.round(dt / MIN) + ' min depois do resgate' : '') + ')' : ' (o jogo não mostrou as ' + c.h + ' h em 60 min)'));
+          (recebeu ? ' (o jogo recebeu ' + c.h + ' h' + (dt >= 6.5 * MIN ? ', visto ' + Math.round(dt / MIN) + ' min depois do resgate' : '') + ')' : ' (o jogo não mostrou as ' + c.h + ' h em 60 min)') + '. ' + leiturasTxt(L, agora(), hora));
+        if (!recebeu && c.origem === 'automático') { gravar('auto_bloq_' + p, { t: agora(), motivo: 'o jogo não mostrou as horas resgatadas em 60 min', base: c.base, h: c.h }); logar(NOME[p] + ': resgate automático desligado por 2 h (ou até a hora aparecer no jogo, ou um resgate certo pelo painel)'); }
         mostrar();
         ghRelatorio('conferência do resgate').catch(() => {});
       }
@@ -1855,12 +1866,25 @@
         const x = L.find((y) => y.estado === 'não entregue' && y.t > visto && agora() - y.t < 3 * H);
         if (!x) continue;
         gravar('entrega_vista_' + p, Math.max(...L.filter((y) => y.estado === 'não entregue').map((y) => y.t)));
-        logar(NOME[p] + ': a hora paga às ' + hora(x.t) + ' em ' + x.c + ' não apareceu no jogo em 60 min (' + resumoEntregas(L, agora(), hora) + ')');
+        logar(NOME[p] + ': a hora paga às ' + hora(x.t) + ' em ' + x.c + ' não apareceu no jogo em 60 min (' + resumoEntregas(L, agora(), hora) + '). ' + leiturasTxt(fimDoBonus(p), agora(), hora));
+        if (/^ligado/.test(autoXpEstadoGlobal(p))) { gravar('auto_bloq_' + p, { t: agora(), motivo: 'o jogo não mostrou as horas resgatadas em 60 min', base: Math.max(fimDoBonus(p).fim || 0, agora()), h: 1 }); logar(NOME[p] + ': resgate automático desligado por 2 h (ou até a hora aparecer no jogo, ou um resgate certo pelo painel)'); }
         mostrar();
       }
     }
-    /* 1.48 (8/12 15h43, ela: "o monitor de lives continua sem resgatar o bônus"): o XP da Kick acabou às 14h24 com 280 pontos em mecmeno e 210 em axt, e o resgate automático estava desligado desde as 14h02 porque a hora paga às 13h02 não apareceu no jogo em 60 min. Regra dela de 23/11: ficar sem o bônus com pontos para resgatar não pode acontecer; o resgate automático não para sozinho. Hora paga que o jogo não mostra fica anotada no diário e na conta de horas pagas e entregues, e não desliga mais nada. O que limita o gasto é o que já existia: um resgate a cada 20 min e 30 h por dia. A linha abaixo solta o bloqueio antigo que estiver guardado. */
-    for (const p of ['tw', 'kk']) { const b = ler('auto_bloq_' + p, null); if (b && /não mostrou as horas/.test(b.motivo || '')) { gravar('auto_bloq_' + p, null); logar(NOME[p] + ': resgate automático religado (1.48: hora paga que não aparece no jogo não desliga mais o resgate)'); } }
+    /* 1.32: o bloqueio por "o jogo não mostrou as horas" não é para sempre. Sai sozinho quando a hora aparece no jogo, ou depois de 2 h (aí tenta de novo uma vez). 1.49 (8/12 16h55): a 1.48 tirou esta pausa e em 44 min foram pagas 3 horas na Kick (15h57, 16h19, 16h41) sem nenhuma entrar; a pausa voltou, agora conferida pelas duas leituras do jogo. */
+    function reverBloqueios() {
+      for (const p of ['tw', 'kk']) {
+        const b = ler('auto_bloq_' + p, null);
+        if (!b || !/não mostrou as horas/.test(b.motivo || '')) continue;
+        const fim = fimDoBonus(p).fim || 0;
+        const chegou = b.base && b.h && fim - b.base > b.h * H - 20 * MIN, venceu = agora() - (b.t || 0) > 2 * H;
+        if (!chegou && !venceu) continue;
+        gravar('auto_bloq_' + p, null); gravar('auto_falhas_' + p, 0);
+        logar(NOME[p] + ': resgate automático religado (1.32: ' + (chegou ? 'a hora apareceu no jogo depois' : 'passaram 2 h do bloqueio; tento de novo') + ')');
+        mostrar();
+      }
+    }
+    setInterval(reverBloqueios, 60e3);
     setInterval(conferirResgates, 60e3);
     setInterval(conferirEntregas, 60e3);
     async function resgatarAgora(p, tipo, h) {
@@ -1886,8 +1910,6 @@
     async function autoXp() {
       if (!cfg().ativo || resgatando || trazendo) return;
       if (document.hasFocus() && agora() - ultMexida < 30e3) return;
-      const jogo = ler('jogo_bonus', null);
-      if (!jogo || agora() - jogo.t > 15 * MIN) return;
       for (const p of ['tw', 'kk']) {
         { // 1.28: desligado por 2 falhas tenta de novo sozinho depois de 20 min (falha de botão não gasta pontos)
           const b = ler('auto_bloq_' + p, null);
@@ -1896,7 +1918,9 @@
         const estAuto = autoXpEstado(p);
         const primeira = p === 'kk' && /^espera um resgate/.test(estAuto) && agora() - ler('kk_primeira', 0) > H; // 1.25: Kick tenta o primeiro sozinha (botão e menu já conhecidos)
         if (!/^ligado/.test(estAuto) && !primeira) continue;
-        const fim = Number(jogo[p]) || 0;
+        const leitura = fimDoBonus(p);
+        if (leitura.fim == null) continue;
+        const fim = leitura.fim;
         if (fim - agora() >= AUTO_XP_ABAIXO) continue;
         if (agora() - ler('auto_ult_' + p, 0) < 20 * MIN) continue;
         const dia = new Date().toDateString(), d = ler('auto_dia_' + p, { dia: '', h: 0 });
@@ -2043,7 +2067,7 @@
     linhas.push('Central: ' + (ce && t - ce.t < 2 * MIN ? 'aberta' : 'fechada (abra pelo menu do jogo: "Lives: abrir a central")') +
       '; aba do jogo: ' + (jv && t - jv.t < 3 * MIN ? 'aberta' : 'sem sinal') + '; lista de parceiros: ' + (cj0 && t - cj0.t < 2 * 24 * H ? 'do jogo (' + hora(cj0.t) + ')' : 'reserva fixa de 17/11'));
     linhas.push('Resgate automático de XP: Twitch ' + autoXpEstadoGlobal('tw') + '; Kick ' + autoXpEstadoGlobal('kk'));
-    for (const p of ['tw', 'kk']) { const r = resumoEntregas(entregasDoResgate(ler('resgates_' + p, []), ler('fins_' + p, []), t), t, hora); if (r) linhas.push('Horas de XP pagas e entregues, ' + NOME[p] + ': ' + r); }
+    for (const p of ['tw', 'kk']) { const r = resumoEntregas(entregasDoResgate(ler('resgates_' + p, []), ler('fins_' + p, []), t), t, hora); if (r) linhas.push('Horas de XP pagas e entregues, ' + NOME[p] + ': ' + r); linhas.push('Fim do XP no jogo, ' + NOME[p] + ': ' + leiturasTxt(fimDoBonus(p), t, hora)); }
     { const f = ler('log', []).filter((x) => t - x[0] < 24 * H && /falhou|não mostrou as|não apareceu no jogo|parou:|não respondeu/.test(String(x[1]))); linhas.push('O que falhou nas últimas 24 h (' + f.length + '; ler primeiro): ' + (f.length ? '' : 'nada')); f.slice(-30).forEach((x) => linhas.push(' ' + new Date(x[0]).toLocaleDateString('pt-BR').slice(0, 5) + ' ' + hora(x[0]) + ' ' + String(x[1]).slice(0, 220))); ler('ordens', []).filter((o) => o.estado === 'falhou' && t - (o.t || 0) < 24 * H).forEach((o) => linhas.push(' ordem que falhou: ' + textoOrdem(o))); }
     const ordensAbertas = ler('ordens', []).filter((o) => o.estado === 'pendente' || o.estado === 'andamento');
     if (curto && ordensAbertas.length) linhas.push('Ordens de resgate: ' + ordensAbertas.map(textoOrdem).join('; '));
@@ -2207,9 +2231,9 @@
   }
   function textoPlanoAgora() {
     atualizarCustos();
-    const jogo = ler('jogo_bonus', null), bonus = ler('bonus', {});
+    const bonus = ler('bonus', {});
     return ['tw', 'kk'].map((p) => textoPlano(p, ler('saldos_' + p, {}), ler('vivos_' + p, {}),
-      jogo && agora() - jogo.t < 15 * MIN && jogo[p] != null ? jogo[p] : (bonus[p] || 0), 12, false, agora(), ler('opcoes_' + p, {}))).join('\n\n');
+      fimDoBonus(p).fim != null ? fimDoBonus(p).fim : (bonus[p] || 0), 12, false, agora(), ler('opcoes_' + p, {}))).join('\n\n');
   }
 
   // ===== GITHUB (1.16) =====

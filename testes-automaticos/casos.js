@@ -291,15 +291,21 @@ caso('1/12 06h26, print dela: com o chat da Twitch recolhido a seta se chama só
   contem(fonte, "chat recolhido e sem botão de expandir; botões parecidos: ", 'quando não acha a seta, grava os botões parecidos para o relatório');
 });
 
-caso('8/12 14h02, Kick: a hora paga às 13h02 em axt não apareceu no jogo, o resgate automático se desligou por 2 h e o XP acabou às 14h24 com 280 pontos em mecmeno e 210 em axt. Regra dela de 23/11: o resgate automático não para sozinho deixando o bônus acabar. A hora não entregue fica no diário e na conta, e não desliga o resgate', () => {
-  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js')), dia = (h, m) => new Date(2026, 11, 8, h, m).getTime();
+caso('8/12 14h02, Kick: a hora paga às 13h02 em axt não apareceu no jogo e o resgate automático parou por 2 h. Às 15h50 tirei a pausa (lives 1.48). Editado em 8/12 16h55: sem a pausa foram pagas 3 horas (15h57, 16h19 e 16h41, 600 pontos) e nenhuma entrou: o XP por abate da principal ficou em 727 mil (com a Kick ligada é 836 mil). A pausa voltou. Decisão dela das 17h49 (Noronha): conferir pela mensagem do jogo e também pelo contador da tela do jogo', () => {
+  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js')), dia = (h, m) => new Date(2026, 11, 8, h, m).getTime(), hm = (t) => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   const lista = L.entregasDoResgate([{ t: dia(12, 26), h: 1, c: 'mecmeno' }, { t: dia(13, 2), h: 1, c: 'axt' }], [{ t: dia(11, 37), fim: dia(13, 24) }, { t: dia(13, 1), fim: dia(14, 24) }], dia(14, 5));
-  igual(lista.map((x) => x.estado).join(', '), 'entregue, não entregue', 'a conta continua marcando a hora das 13h02 como não entregue');
+  igual(lista.map((x) => x.estado).join(', '), 'entregue, não entregue', 'a hora das 13h02 não foi entregue');
+  const agora = dia(14, 5), msg = { t: agora - 60e3, em: dia(13, 50), kk: dia(14, 24) }, tela = { t: agora - 30e3, kk: dia(14, 24) };
+  igual(L.fimPelasDuasLeituras(msg, tela, 'kk', agora).fim, dia(14, 24), 'as duas leituras dizem 14h24');
+  igual(L.fimPelasDuasLeituras(msg, { t: agora - 30e3, kk: dia(15, 24) }, 'kk', agora).fim, dia(15, 24), 'se só o contador da tela mostrar a hora, ela conta como creditada');
+  igual(L.fimPelasDuasLeituras({ t: agora - 60e3, kk: dia(15, 24) }, tela, 'kk', agora).fim, dia(15, 24), 'se só a mensagem do jogo mostrar a hora, ela conta como creditada');
+  igual(L.fimPelasDuasLeituras(msg, { t: agora - 30e3, kk: null }, 'kk', agora).fim, dia(14, 24), 'sem o contador na tela vale a mensagem');
+  igual(L.fimPelasDuasLeituras({ t: agora - 20 * 60e3, kk: dia(14, 24) }, { t: agora - 16 * 60e3, kk: dia(14, 24) }, 'kk', agora).fim, null, 'leitura com mais de 15 min não vale: sem leitura não há resgate');
+  igual(L.leiturasTxt(L.fimPelasDuasLeituras(msg, { t: agora - 30e3, kk: 0 }, 'kk', agora), agora, hm), 'mensagem do jogo (recebida às 13:50): até 14:24; contador da tela do jogo: sem bônus', 'texto que vai para o diário e o relatório');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-lives.user.js'), 'utf8');
-  igual((fonte.match(/gravar\('auto_bloq_' \+ p, \{/g) || []).length, 1, 'lugares do script que desligam o resgate automático');
-  contem(fonte, "motivo: '2 resgates seguidos não deram certo'", 'o único motivo que desliga é o botão falhar duas vezes seguidas (não gasta pontos e volta sozinho em 20 min)');
-  if (/resgate automático desligado por 2 h/.test(fonte)) throw new Error('a trava de 2 h por hora não entregue ainda está no script');
-  contem(fonte, "não apareceu no jogo em 60 min", 'a hora não entregue continua indo para o diário');
+  contem(fonte, "motivo: 'o jogo não mostrou as horas resgatadas em 60 min'", 'hora paga que nenhuma das duas leituras mostra em 60 min pausa o resgate automático por 2 h');
+  contem(fonte, "gravar('tela_bonus'", 'o contador da tela do jogo é guardado a cada minuto');
+  igual((fonte.match(/Number\(j(ogo|b0?)?\[o?\.?p\]\)/g) || []).length, 0, 'lugares que ainda decidem só pela mensagem do jogo');
 });
 
 caso('1/12 09h55, Vortek77: o anúncio do Larvitar venceu e ele foi reanunciado a 284; a conta não pode avisar "vendeu por 299". Venda só com o histórico de vendas da conta (ideia dela, 11h16)', () => {
