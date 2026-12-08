@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.106.0
+// @version      2.107.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6002,10 +6002,10 @@
     if (pk.length) L.push('Para anunciar: "' + ap + ' anunciar #código" (eu calculo o preço) ou com o preço no fim.');
     return L.join('\n');
   }
-  function novoPlanoExtra(nick, pid, f, preco, pl) {
+  function novoPlanoExtra(nick, pid, f, preco, pl, naFila) {
     const agora = Date.now(), tir = est('extrasTirados', {}) || {};
     if (tir[pid]) { delete tir[pid]; salvar('extrasTirados', tir); }
-    planosExtras[pid] = { nick, pid, nome: f ? f.nome + ' Nv ' + f.level : '#' + pid, f: f || null, pl: pl || null, precisaPlano: !pl, criado: agora, inicio: agora, ultimaMudanca: agora, ultimoPreco: preco, pedido: { p: preco, em: agora, criar: true }, fixo: false, seguraAte: 0, avaliadoEm: pl ? agora : 0 };
+    planosExtras[pid] = { nick, pid, nome: f ? f.nome + ' Nv ' + f.level : '#' + pid, f: f || null, pl: pl || null, precisaPlano: !pl, criado: agora, inicio: agora, ultimaMudanca: agora, ultimoPreco: preco, pedido: { p: preco, em: naFila ? 0 : agora, criar: true }, fixo: false, seguraAte: 0, avaliadoEm: pl ? agora : 0 };
     salvarPlanosExtras();
   }
   function naoVendeuA(pid, preco) { const nv = est('naoVendeu', {}) || {}; const o = nv[pid]; if (!o || preco < o.p || Date.now() - o.t > 7 * 864e5) nv[pid] = { p: preco, t: Date.now() }; else o.t = Date.now(); const ks = Object.keys(nv); if (ks.length > 300) delete nv[ks[0]]; salvar('naoVendeu', nv); } // 2.11.45
@@ -6013,6 +6013,14 @@
     const quem = '📨 ' + nick + ': ';
     /* 2.41.0 (1/12; prints dela de 30/11 18h58 e 21h03): um comando de anunciar gerava até quatro mensagens (preço, "pedi o anúncio" com a escada inteira, e a confirmação). Agora a única mensagem é a confirmação da própria extra ("NICK anunciou X por P. Custo C, lucro ~L."). O pedido e a escada ficam só no relatório; se o anúncio não entrar, o pedido é repetido e depois vira aviso (2.36.0). */
     const anotarPedido = (texto) => { relatorio.push([Date.now(), nick, 'pedi o anúncio do ' + texto]); salvar('relatorio', relatorio); };
+    /* 8/12 20h15 (pedido dela: pôr na fila o Charizard Nv 1301 e o Hitmonchan da CoxinhaFria, parados na Coleção com a conta em 10 de 10): com a extra sem vaga, o "anunciar" dela não pede nada ao jogo (a extra respondia "não entrou; mande de novo quando abrir vaga"). O pokemon entra na fila da vaga com o preço do comando e sobe sozinho quando abrir vaga, na ordem de quemSobeNaVaga (maior custo primeiro). */
+    const pedirOuEnfileirar = (p, f, preco, pl, texto) => {
+      const cheia = anunciosLidos(d) && vagasDaExtra(d.an || []) <= 0;
+      if (!cheia) publicarComando(nick, { a: 'anunciar', pid: p.id, p: preco, d: dias });
+      novoPlanoExtra(nick, p.id, f, preco, pl, cheia);
+      anotarPedido(texto + (cheia ? '; conta cheia, entrou na fila da vaga' : ''));
+      if (cheia) enviar(quem + 'a conta está com ' + VITRINE_MAX + ' de ' + VITRINE_MAX + ' anúncios. O ' + p.nome + ' Nv ' + p.level + ' (#' + p.id + ') entrou na fila a ' + fmt(preco) + ' Gemas e sobe sozinho quando abrir vaga (primeiro o de maior custo).', true);
+    };
     const m = b.match(/^anunciar(?:\s+(#?\d+|[a-z][a-z .'-]*?))?(?:\s+(?:por\s+)?(\d+))?(?:\s+(\d+)\s*dias?)?\s*$/);
     if (!m) return enviar('Escreva assim: "' + ap + ' anunciar #código" (eu calculo o preço) ou "' + ap + ' anunciar #código 580".');
     const q = (m[1] || '').trim(), precoDado = m[2] ? Number(m[2]) : null, dias = Math.max(1, Math.min(30, m[3] ? Number(m[3]) : 3));
@@ -6035,7 +6043,7 @@
     if (anuncioDaExtra(d, p.id)) return enviar('O ' + p.nome + ' Nv ' + p.level + ' (#' + p.id + ') já está anunciado na ' + nick + '. Para mudar o preço: "' + ap + ' mudar #' + p.id + ' PREÇO".');
     if (!(p.shiny || p.potencia >= 5 || (p.level >= 50 && p.nota >= 3.5))) return enviar('O ' + p.nome + ' ainda não pode ser anunciado: o Mercado pede Nv 50+ e nota 3,5+ (shiny e P5 são exceção).');
     if (precoDado) {
-      return comAviso(p.id, p.nome + ' Nv ' + p.level + ' (#' + p.id + ')', () => { publicarComando(nick, { a: 'anunciar', pid: p.id, p: precoDado, d: dias }); novoPlanoExtra(nick, p.id, f, precoDado); anotarPedido(p.nome + ' Nv ' + p.level + ' (#' + p.id + ') por ' + fmt(precoDado) + ' Gemas, preço dela'); });
+      return comAviso(p.id, p.nome + ' Nv ' + p.level + ' (#' + p.id + ')', () => pedirOuEnfileirar(p, f, precoDado, null, p.nome + ' Nv ' + p.level + ' (#' + p.id + ') por ' + fmt(precoDado) + ' Gemas, preço dela'));
     }
     v3CaladoAte = Math.max(v3CaladoAte, Date.now() + 25e3);
     responderPreco(f, (r) => {
@@ -6049,9 +6057,7 @@
           r.base = (r.base ? r.base + '; ' : '') + 'já ficou anunciado a ' + nv.p + ' sem vender';
         } }
       if (!(comeco > 0)) return enviar('⚠️ Sem preço seguro para o ' + p.nome + ' da ' + nick + '. Se quiser anunciar: "' + ap + ' anunciar #' + p.id + ' PREÇO".');
-      publicarComando(nick, { a: 'anunciar', pid: p.id, p: comeco, d: dias });
-      novoPlanoExtra(nick, p.id, f, comeco, pl);
-      anotarPedido(p.nome + ' Nv ' + p.level + ' (#' + p.id + '): ' + (pl ? escadaPlano(comeco, pl) : 'começar a ' + fmt(comeco) + ' (' + (r.base || 'estimativa') + '); sem vendas parecidas para a escada, a descida fica com ela'));
+      pedirOuEnfileirar(p, f, comeco, pl, p.nome + ' Nv ' + p.level + ' (#' + p.id + '): ' + (pl ? escadaPlano(comeco, pl) : 'começar a ' + fmt(comeco) + ' (' + (r.base || 'estimativa') + '); sem vendas parecidas para a escada, a descida fica com ela'));
     });
   }
   function pidDaExtra(d, q) { // "#123", "123", nome de anúncio aberto ou de pokemon da extra

@@ -1344,6 +1344,31 @@ caso('8/12 12h40, Tyranitar Nv 1035 da CoxinhaFria: com as três repetições ga
   igual(!!(c.guardado.get('extrasTirados') || {})[TYRANITAR_P5.id], true, 'fica marcado como esperando o comando dela');
   igual((c.guardado.get('falhas24') || []).filter((f) => /Pedi o anúncio 4 vezes/.test(JSON.stringify(f))).length, 1, 'o aviso sai uma vez');
 });
+caso('8/12 20h15, pedido dela: pôr na fila o Charizard Nv 1301 e o Hitmonchan da CoxinhaFria, parados na Coleção com a conta em 10 de 10. O "anunciar" dela com a extra cheia não pede nada ao jogo: o pokemon entra na fila com o preço do comando e sobe quando abrir vaga, primeiro o de maior custo', () => {
+  const t = Date.now(), d3 = t - 72 * 3600e3, HITMONCHAN = { id: 295134871, nome: 'Taekwondo Hitmonchan', level: 100, nota: 4.042, potencia: 4, quality: 1.793, ivTotal: 108, shiny: false, tm: false };
+  const desc = (p, g) => p.nome + ' Nv ' + p.level + ' (Q 1,5, P' + p.potencia + ', IV 100, nota 3,701) por ' + g + ' Gemas';
+  const guardado = { tgChat: '1', formatos: FORMATO_EDITAR,
+    familiaSorteios: { 2700001: { levou: 'CoxinhaFria', t: d3, desc: desc(CHARIZARD_1301, 35) }, 2700002: { levou: 'CoxinhaFria', t: d3, desc: desc(HITMONCHAN, 10) } },
+    sorteios: [[d3, 2700001, 4, desc(CHARIZARD_1301, 35), 'levou a CoxinhaFria (família)', CHARIZARD_1301.id], [d3, 2700002, 4, desc(HITMONCHAN, 10), 'levou a CoxinhaFria (família)', HITMONCHAN.id]],
+    extrasTirados: { [HITMONCHAN.id]: t - 3600e3 }, v3ExtraAuto: { [CHARIZARD_1301.id]: t - 3600e3 } };
+  const c = carregar(path.join(RAIZ, 'pokeidle-monitor.user.js'), { tela: { '#tr-gemas': '10000', '#tr-gold': '10000000', '#tr-nick': 'biafontenelle' }, guardado, antes: (j) => { j.CustomEvent = class { constructor(tipo, o) { this.type = tipo; this.detail = o && o.detail; } }; j.document.dispatchEvent = () => true; } });
+  const dez = Array.from({ length: 10 }, (x, i) => ({ id: 900 + i, pid: 5000 + i, preco: 60, moeda: 'gold', f: { nome: 'Dragonite', level: 850 } }));
+  const texto = (em, an) => 'PokeIdle conta extra 1.78 | CoxinhaFria\nDADOS ' + JSON.stringify({ v: 1, nick: 'CoxinhaFria', em, versao: '1.78', meusEm: em - 5e3, pk: [CHARIZARD_1301, HITMONCHAN], an }) + '\n';
+  const pedidos = () => (c.guardado.get('quadroExtras') || { sinais: [] }).sinais.filter((s) => s.k === 'cmd' && s.a === 'anunciar');
+  const msgs = () => c.pedidos.filter((q) => /sendMessage/.test(String(q.url))).map((q) => JSON.parse(q.data).text).join(' || ');
+  c.T.lerDadosDaExtra('CoxinhaFria', texto(t, dez));
+  igual(c.T.quemSobeNaVaga('CoxinhaFria', c.guardado.get('extrasDados').CoxinhaFria, dez, t).espera.length, 0, 'antes do comando nenhum dos dois está na fila (um tirado do Mercado, o outro com pedido automático de menos de 24 h)');
+  c.T.tgComando('coxinha anunciar #273897374 81', {});
+  c.T.tgComando('coxinha anunciar #295134871 48', {});
+  igual(pedidos().length, 0, 'pedidos ao jogo com a conta em 10 de 10');
+  contem(msgs(), 'O Charizard Nv 1301 (#273897374) entrou na fila a 81 Gemas e sobe sozinho quando abrir vaga', 'resposta ao comando');
+  const depois = t + 4 * 60e3;
+  const d1 = c.T.lerDadosDaExtra('CoxinhaFria', texto(depois, dez));
+  igual(pedidos().length, 0, 'com a conta ainda cheia, nenhum pedido');
+  igual(c.T.quemSobeNaVaga('CoxinhaFria', d1, dez, depois).espera.map((f) => f.pid + ':' + f.custo).join(' '), '273897374:35 295134871:10', 'os dois na fila, o de maior custo na frente');
+  c.T.lerDadosDaExtra('CoxinhaFria', texto(depois + 60e3, dez.slice(0, 9)));
+  igual(pedidos().map((s) => s.pid + ' a ' + s.p + (s.auto ? ' auto' : '')).join(' | '), '273897374 a 81 auto', 'abriu uma vaga: sobe o Charizard, pelo preço do comando');
+});
 const extraCheia = (anuncios) => {
   const e = extra(2353); const { X } = e;
   X.S.nick = 'CoxinhaFria'; X.S.gold = 165000000; X.S.pk = new Map([[TYRANITAR_P5.id, TYRANITAR_P5]]);
