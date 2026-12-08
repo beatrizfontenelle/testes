@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.46
+// @version      1.47
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.46';
+  const VERSAO = '1.47';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -423,12 +423,37 @@
     const ruim = (x) => (falhou && falhou.c === x.c && t - falhou.t < 2 * 3600e3 ? 1 : 0);
     return cs.slice().sort((a, b) => (ruim(a) - ruim(b)) || (!!b.aba - !!a.aba) || (!!b.vivo - !!a.vivo) || b.pts - a.pts);
   }
+  /* 8/12 (pergunta dela: "o resgate da Kick também ficou sem funcionar"): de 7/12 00h a 8/12 10h30 foram 36 horas de XP pagas na Kick e o jogo mostrou 26. A conferência antiga guardava um resgate só por plataforma: dois resgates com 22 minutos de diferença viravam uma conferência, e bastava uma hora aparecer para o script dar as duas como entregues. Aqui cada hora paga é casada, na ordem, com cada hora que o fim do bônus subiu no jogo.
+     resgates: [{ t, h, c }]; fins: [{ t, fim }] (leituras do fim do bônus informado pelo jogo, só quando muda). Devolve um estado por resgate: entregue (com os minutos de espera), pendente (menos de 60 min) ou não entregue. */
+  function entregasDoResgate(resgates, fins, agoraT) {
+    const creditos = []; let ant = 0;
+    for (const f of (fins || []).slice().sort((a, b) => a.t - b.t)) {
+      if (!(f.fim > 0)) continue;
+      const n = Math.round((f.fim - Math.max(ant, f.t)) / H + 0.3);
+      if (f.fim > ant + 20 * MIN) { for (let i = 0; i < n; i++) creditos.push(f.t); ant = f.fim; }
+    }
+    const lista = [];
+    for (const r of (resgates || []).slice().sort((a, b) => a.t - b.t)) for (let i = 0; i < (r.h || 1); i++) lista.push({ t: r.t, c: r.c, estado: 'pendente', espera: 0 });
+    for (const tc of creditos) {
+      const x = lista.find((y) => y.estado === 'pendente' && y.t <= tc + MIN);
+      if (x) { x.estado = 'entregue'; x.espera = Math.max(0, Math.round((tc - x.t) / MIN)); }
+    }
+    for (const x of lista) if (x.estado === 'pendente' && agoraT - x.t >= 60 * MIN) x.estado = 'não entregue';
+    return lista;
+  }
+  function resumoEntregas(lista, agoraT, nomeHora) {
+    const L = lista.filter((x) => agoraT - x.t < 24 * H), q = (e) => L.filter((x) => x.estado === e);
+    if (!L.length) return '';
+    const fora = q('não entregue'), tarde = q('entregue').filter((x) => x.espera > 60);
+    return L.length + ' h pagas em 24 h; ' + q('entregue').length + ' apareceram no jogo' + (tarde.length ? ' (' + tarde.length + ' com mais de 60 min de atraso)' : '') + '; ' + q('pendente').length + ' esperando' +
+      (fora.length ? '; ' + fora.length + ' NÃO apareceram: ' + fora.map((x) => x.c + ' ' + nomeHora(x.t)).join(', ') : '');
+  }
   /* 1/12: na tela dela a seta que abre o chat recolhido se chama só "Expand"; "Expand Side Nav" (a lista de canais) não serve */
   function botaoQueAbreOChat(bs) {
     return bs.find((b) => /right-column__toggle-collapse-btn/.test(b.alvo) && !/collapse|recolher|ocultar/i.test(b.nome))
       || bs.find((b) => /^(expand|expandir|abrir|mostrar)( o)?( chat)?$/i.test(b.nome.trim())) || null;
   }
-  const PURAS = { botaoQueAbreOChat, ordenarCanaisDoResgate, lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
+  const PURAS = { entregasDoResgate, resumoEntregas, botaoQueAbreOChat, ordenarCanaisDoResgate, lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
   if (typeof window === 'undefined' || typeof GM_getValue === 'undefined') {
     if (typeof module !== 'undefined') module.exports = PURAS;
     return;
@@ -1422,6 +1447,7 @@
         }
       }
       gravar('custos', custos);
+      for (const p of ['tw', 'kk']) { const fs = ler('fins_' + p, []), fim = Number(jb[p]) || 0, u = fs[fs.length - 1]; if (fim > 0 && (!u || Math.abs(u.fim - fim) > MIN)) { fs.push({ t: agora(), fim }); while (fs.length > 200) fs.shift(); gravar('fins_' + p, fs); } }
       gravar('jogo_bonus', jb);
       gravar('t_jogo', agora());
       atualizarCustos();
@@ -1798,6 +1824,7 @@
           gravar('auto_ok_' + o.p, true); gravar('auto_bloq_' + o.p, null); gravar('auto_falhas_' + o.p, 0);
           // 1.27: a conferência fica guardada e é feita a cada minuto, de 5 a 20 min depois (antes era uma vez só, aos 5 min, e se perdia num F5)
           gravar('conferir_' + o.p, { t0, fim0, base: Math.max(fim0, t0), h: o.h, origem: o.origem });
+          { const rs = ler('resgates_' + o.p, []); rs.push({ t: t0, h: o.h, c: o.canal, origem: o.origem }); while (rs.length > 80) rs.shift(); gravar('resgates_' + o.p, rs); }
         }
         return r;
       } finally { resgatando = false; }
@@ -1823,6 +1850,17 @@
         ghRelatorio('conferência do resgate').catch(() => {});
       }
     }
+    function conferirEntregas() {
+      for (const p of ['tw', 'kk']) {
+        const L = entregasDoResgate(ler('resgates_' + p, []), ler('fins_' + p, []), agora()), visto = ler('entrega_vista_' + p, 0);
+        const x = L.find((y) => y.estado === 'não entregue' && y.t > visto && agora() - y.t < 3 * H);
+        if (!x) continue;
+        gravar('entrega_vista_' + p, Math.max(...L.filter((y) => y.estado === 'não entregue').map((y) => y.t)));
+        logar(NOME[p] + ': a hora paga às ' + hora(x.t) + ' em ' + x.c + ' não apareceu no jogo em 60 min (' + resumoEntregas(L, agora(), hora) + ')');
+        if (/^ligado/.test(autoXpEstadoGlobal(p))) { const j = ler('jogo_bonus', null); gravar('auto_bloq_' + p, { t: agora(), motivo: 'o jogo não mostrou as horas resgatadas em 60 min', base: Math.max(j ? Number(j[p]) || 0 : 0, agora()), h: 1 }); logar(NOME[p] + ': resgate automático desligado por 2 h (ou até a hora aparecer no jogo, ou um resgate certo pelo painel)'); }
+        mostrar();
+      }
+    }
     // 1.32: o bloqueio por "o jogo não mostrou as horas" não é mais para sempre. Sai sozinho quando a hora aparece no jogo, ou depois de 2 h (aí tenta de novo uma vez).
     function reverBloqueios() {
       for (const p of ['tw', 'kk']) {
@@ -1838,6 +1876,7 @@
     }
     setInterval(reverBloqueios, 60e3);
     setInterval(conferirResgates, 60e3);
+    setInterval(conferirEntregas, 60e3);
     async function resgatarAgora(p, tipo, h) {
       atualizarCustos();
       const cs = canaisQuePagam(p, tipo, h);
@@ -2018,6 +2057,8 @@
     linhas.push('Central: ' + (ce && t - ce.t < 2 * MIN ? 'aberta' : 'fechada (abra pelo menu do jogo: "Lives: abrir a central")') +
       '; aba do jogo: ' + (jv && t - jv.t < 3 * MIN ? 'aberta' : 'sem sinal') + '; lista de parceiros: ' + (cj0 && t - cj0.t < 2 * 24 * H ? 'do jogo (' + hora(cj0.t) + ')' : 'reserva fixa de 17/11'));
     linhas.push('Resgate automático de XP: Twitch ' + autoXpEstadoGlobal('tw') + '; Kick ' + autoXpEstadoGlobal('kk'));
+    for (const p of ['tw', 'kk']) { const r = resumoEntregas(entregasDoResgate(ler('resgates_' + p, []), ler('fins_' + p, []), t), t, hora); if (r) linhas.push('Horas de XP pagas e entregues, ' + NOME[p] + ': ' + r); }
+    { const f = ler('log', []).filter((x) => t - x[0] < 24 * H && /falhou|não mostrou as|não apareceu no jogo|parou:|não respondeu/.test(String(x[1]))); linhas.push('O que falhou nas últimas 24 h (' + f.length + '; ler primeiro): ' + (f.length ? '' : 'nada')); f.slice(-30).forEach((x) => linhas.push(' ' + new Date(x[0]).toLocaleDateString('pt-BR').slice(0, 5) + ' ' + hora(x[0]) + ' ' + String(x[1]).slice(0, 220))); ler('ordens', []).filter((o) => o.estado === 'falhou' && t - (o.t || 0) < 24 * H).forEach((o) => linhas.push(' ordem que falhou: ' + textoOrdem(o))); }
     const ordensAbertas = ler('ordens', []).filter((o) => o.estado === 'pendente' || o.estado === 'andamento');
     if (curto && ordensAbertas.length) linhas.push('Ordens de resgate: ' + ordensAbertas.map(textoOrdem).join('; '));
     if (!curto) { const gk = ler('gravacao_kk', []); if (gk.length) { linhas.push('Gravação da Kick (1.22; últimos ' + gk.length + '):'); gk.slice(-25).forEach((g) => { if (g.tipo === 'menu') { linhas.push(' ' + hora(g.t) + ' menu de pontos (' + (g.origem || '') + (g.canal ? ', ' + g.canal : '') + '):'); (g.novos || []).forEach((x) => linhas.push('   novo: ' + x)); (g.xps || []).forEach((x) => linhas.push('   XP: ' + String(x).slice(0, 900))); } else linhas.push(' ' + hora(g.t) + ' ' + JSON.stringify(Object.assign({}, g, { t: undefined })).slice(0, 700)); }); } }

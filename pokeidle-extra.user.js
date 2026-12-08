@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.77
+// @version      1.78
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.77';
+  const VERSAO = '1.78';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -1283,6 +1283,9 @@
       '',
       '## Sinais recebidos (' + M.sinais.length + '; quando | nº | tipo | anúncio | classe | atraso | folga até liberar | decisão | resultado | o quê)',
       ...M.sinais.map((x) => [dh(x[0]), x[1], x[2], x[3] || '-', x[4] || '-', seg(x[5]), x[6] === null ? '-' : seg(x[6]), x[7], x[8] || '-', x[9] || '-'].join(' | ')),
+      '',
+      '## O que falhou nas últimas 24 h (avisos de falha desta conta; ler primeiro)',
+      ...((M.log || []).filter((x) => agora() - x[0] < 24 * 3600e3 && /^aviso: (⚠️|❌)/.test(String(x[1]))).map((x) => dh(x[0]) + ' ' + String(x[1]).slice(7, 260)).concat([]).slice(-40)),
       '',
       '## O que esta conta pode pôr no Mercado',
       'itens: ' + (itens.length ? itens.join(', ') : 'nenhum'),

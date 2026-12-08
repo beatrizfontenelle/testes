@@ -1389,6 +1389,56 @@ caso('8/12 10h39, "hunt mudkip" recusada pelo jogo no meio do combate: o bot ped
   const m = j.mensagens(); contem(m, '✅ Caçando Mudkip Nv 500.', 'confirmação'); igual(/Não confirmei/.test(m), false, 'sem aviso de falha');
 });
 
+/* ---------- lives: cada hora paga é acompanhada até aparecer no jogo (8/12, Kick) ---------- */
+caso('8/12 10h48, pergunta dela ("o resgate da Kick também ficou sem funcionar"): 7 horas pagas na Kick entre 05h18 e 09h19 e o fim do bônus no jogo só subiu 3 vezes até 10h19. A conferência antiga, com um resgate guardado por plataforma, dava as horas encavaladas como entregues. Cada hora paga é casada, na ordem, com cada subida do fim do bônus', () => {
+  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js')), dia = (h, m) => new Date(2026, 11, 8, h, m).getTime(), hm = (t) => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const resgates = [[5, 18, 'axt'], [5, 40, 'ookina8'], [6, 2, 'axt'], [6, 24, 'ookina8'], [8, 34, 'mecmeno'], [8, 56, 'fnblol'], [9, 19, 'axt']].map((x) => ({ t: dia(x[0], x[1]), h: 1, c: x[2] }));
+  const fins = [{ t: dia(5, 12), fim: dia(6, 12) }, { t: dia(6, 2), fim: dia(7, 12) }, { t: dia(8, 28), fim: dia(9, 28) }, { t: dia(9, 11), fim: dia(10, 28) }];
+  const e = L.entregasDoResgate(resgates, fins, dia(10, 19));
+  igual(e.map((x) => x.estado === 'entregue' ? 'ok' + x.espera : x.estado).join(' | '), 'ok44 | ok168 | ok189 | não entregue | não entregue | não entregue | não entregue', 'estado de cada hora paga às 10h19');
+  igual(L.resumoEntregas(e, dia(10, 19), hm), '7 h pagas em 24 h; 3 apareceram no jogo (2 com mais de 60 min de atraso); 0 esperando; 4 NÃO apareceram: ookina8 06:24, mecmeno 08:34, fnblol 08:56, axt 09:19', 'linha do relatório');
+  igual(L.entregasDoResgate(resgates.slice(6), fins, dia(9, 50))[0].estado, 'pendente', 'com menos de 60 min a hora ainda está esperando');
+  const dia6 = L.entregasDoResgate([{ t: dia(6, 26), h: 1, c: 'ookina8' }, { t: dia(6, 48), h: 1, c: 'cogu' }], [{ t: dia(6, 34), fim: dia(8, 31) }, { t: dia(6, 54), fim: dia(9, 31) }], dia(9, 0));
+  igual(dia6.map((x) => x.estado + x.espera).join(' '), 'entregue8 entregue6', 'em 6/12 dois resgates com 22 min de diferença entraram os dois, em 8 e 6 min');
+  igual(L.entregasDoResgate([{ t: dia(4, 38), h: 10, c: 'faturetosl' }], [{ t: dia(4, 40), fim: dia(17, 37) }], dia(6, 0)).filter((x) => x.estado === 'entregue').length, 10, 'pacote de 10 h da Twitch: as 10 horas entregues de uma vez');
+});
+
+caso('8/12, seção "O que falhou nas últimas 24 h" do relatório da principal: todo aviso de falha (⚠️ ou ❌) que o bot manda fica guardado e é listado; mensagem comum não entra; depois de 24 h sai', () => {
+  const c = principal(5000, { tgChat: '1' });
+  c.T.enviar('⚠️ Mandei comprar o anúncio 2861316 e o jogo não respondeu em 3 minutos. Confira no jogo se comprou.');
+  c.T.enviar('💰 CapivaraZen vendeu Tyranitar Nv 1103 por 114 Gemas.');
+  c.T.enviar('❌ Não comprei o anúncio 1: esse anúncio já saiu.');
+  const f = c.T.falhasTexto(Date.now());
+  igual(f.length, 2, 'avisos de falha guardados'); contem(f[0], 'o jogo não respondeu em 3 minutos', 'texto do primeiro'); contem(f[1], 'Não comprei o anúncio 1', 'texto do segundo');
+  igual(c.T.falhasTexto(Date.now() + 25 * 3600e3)[0], 'nenhum aviso de falha nas últimas 24 h', 'um dia depois a lista está vazia');
+});
+
+caso('8/12 10h39, raiz do "não achei o Venusaur no time": o jogo manda no pkMud a ficha de todo pokemon que muda, com a vaga no time. A ficha mais nova que o último retrato completo entra por cima dele: com dois Venusaur na conta (um de nível maior na Coleção), "ativo venusaur" escolhe o que ela acabou de pôr no time; pokemon que não está no retrato (captura do Depot) não entra', () => {
+  const outro = { id: 555000111, speciesId: 3, nome: 'Venusaur', level: 1300, slot: null };
+  const j = jogoDaCaca([BLASTOISE, VENUSAUR_FORA, outro]);
+  const mud = (jogo, p) => jogo.c.T.entrada(JSON.stringify({ t: 'estado', estado: { servidorAgora: 1, pkMud: [p] } }));
+  const depot = { id: 999000999, speciesId: 247, nome: 'Pupitar', level: 380, slot: null, xp: 1, xpNivel: 0, xpProximo: 2 };
+  mud(j, Object.assign({}, VENUSAUR_FORA, { slot: 3, xp: 1, xpNivel: 0, xpProximo: 2 })); mud(j, depot);
+  j.c.T.tgComando('ativo venusaur', {});
+  j.passar(100); j.passar(7000);
+  igual(j.pedidos('team.active').map((o) => o.pokemonId).join(','), '230853281', 'o Venusaur do time é o escolhido, não o de nível maior que está na Coleção');
+  contem(j.mensagens(), 'Pondo o Venusaur Nv 1110 para lutar', 'mensagem do pedido');
+  const k = jogoDaCaca([BLASTOISE, VENUSAUR_FORA, outro]);
+  mud(k, depot); k.c.T.tgComando('ativo pupitar', {}); k.passar(100);
+  contem(k.mensagens(), 'Não achei "pupitar" na conta', 'pokemon que só passou pelo pkMud (captura do Depot) não entra no retrato');
+});
+
+caso('8/12, varredura dos comandos do Telegram: "anunciar #código PREÇO" com o jogo calado (como o jogo fez com a CoxinhaFria em 10 de 10) terminava em silêncio; agora avisa uma vez aos 20 s', () => {
+  const pupitar = { id: 303973481, speciesId: 247, nome: 'Pupitar', level: 57, slot: null, nota: 3.6, potencia: 1, quality: 1.7, ivTotal: 120, shiny: false };
+  const j = jogoDaCaca([BLASTOISE, pupitar]);
+  j.c.T.tgComando('anunciar #303973481 20', {});
+  j.passar(200); j.passar(5000);
+  igual(j.pedidos('market.criar').map((o) => o.pokemonId + ':' + o.preco).join(','), '303973481:20', 'o pedido de anúncio vai ao jogo');
+  igual(/não respondeu em 20 s/.test(j.mensagens()), false, 'antes dos 20 s não avisa');
+  j.passar(21000);
+  contem(j.mensagens(), 'Pedi o anúncio do Pupitar Nv 57 (#303973481) por 20 Gemas e o jogo não respondeu em 20 s', 'aviso de anúncio sem resposta');
+});
+
 const pendentes = [
   'Treecko Nv 20 da CapivaraZen (custou 50, anunciado a 99): o bot avalia em 269 o pior da espécie. Espera o estudo da régua de avaliação (estudo 19).',
   'Quase de graça em Coins (até 200 mil): só com revenda prevista de 20 Gemas ou mais. A regra está dentro de um tratador grande e ainda não tem entrada própria para teste.',
