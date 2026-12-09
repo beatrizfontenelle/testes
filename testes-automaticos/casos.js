@@ -1464,6 +1464,19 @@ caso('8/12 13h55, print dela: "biafontenelle / DedeyCast: 250 gemas nele", sem o
   k.passar(61e3);
   contem(k.mensagens(), '💬 biafontenelle\nDedeyCast:\n"250 gemas nele"', 'se o jogo não manda a lista, o aviso sai do mesmo jeito, sem inventar anúncio');
 });
+caso('9/12 08h16, print dela: o painel dizia "1 anúncio, 253" na principal com 3 abertos havia uma hora (Snorlax a 253 e dois Charizard anunciados às 07h12, a 193 e 185). A escada de preços roda no mesmo compasso de 5 minutos do painel e apaga a lista de anúncios antes de pedir outra; o painel via a lista vazia e ficava com a conta antiga. Agora a conta do painel é refeita quando o jogo manda a lista', () => {
+  const j = jogoDaCaca([{ id: 111216250, speciesId: 9, nome: 'Blastoise', level: 1796, slot: 0 }]);
+  const an = (id, pid, nome, level, preco) => ({ id, pokemonId: pid, tipo: 'pokemon', estado: 'aberto', preco, moeda: 'orb', qtd: 1, ficha: { nome, level } });
+  const snorlax = an(2990001, 87970085, 'Snorlax', 1258, 253), meus = (linhas) => { j.passar(3000); j.c.T.receber(JSON.stringify({ t: 'market', aba: 'meus', linhas })); };
+  const principal = () => { const c = j.c.T.v3Painel().contas[0]; return c.anuncios + ' anúncio(s), ' + c.valor; };
+  meus([snorlax]);
+  igual(principal(), '1 anúncio(s), 253', 'só o Snorlax aberto');
+  meus([snorlax, an(3035326, 400000001, 'Charizard', 2115, 193), an(3057878, 400000002, 'Charizard', 2131, 185)]);
+  j.c.T.tgComando('relatório', {});
+  igual(principal(), '3 anúncio(s), 631', 'com a lista apagada para pedir outra (a escada e o relatório fazem isso), o painel mostra a última lista que o jogo mandou');
+  meus([snorlax, an(3035326, 400000001, 'Charizard', 2115, 193), { id: 2990009, tipo: 'pokemon', estado: 'vendido', preco: 71, moeda: 'orb', ficha: { nome: 'Chimchar', level: 20 } }, { id: 2990010, tipo: 'pokemon', estado: 'aberto', preco: 150000000, moeda: 'gold', ficha: { nome: 'Lucario', level: 1020 } }]);
+  igual(principal(), '2 anúncio(s), 446', 'anúncio vendido sai da conta e anúncio em Coins não entra no valor em Gemas');
+});
 const BLASTOISE = { id: 111216250, speciesId: 9, nome: 'Blastoise', level: 1753, slot: 0 }, VENUSAUR_FORA = { id: 230853281, speciesId: 3, nome: 'Venusaur', level: 1110, slot: null };
 caso('8/12 10h39, prints dela: "ativo venusaur" e "hunt mudkip" no mesmo bloco, com o Venusaur já no time mas fora do último retrato completo da conta. Antes: "não achei no time" e a Mudkip pedida com o Blastoise. Agora o bloco vira um pedido só: o Venusaur é pedido ao jogo mesmo assim, e a hunt só é pedida depois de ele estar em campo', () => {
   const j = jogoDaCaca([BLASTOISE, VENUSAUR_FORA]);

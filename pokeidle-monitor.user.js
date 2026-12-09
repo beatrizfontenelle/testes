@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.107.0
+// @version      2.108.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -7239,11 +7239,7 @@
   function v3Painel() {
     const metas = Object.assign({ gemas: 10000, aoe: 0, bilhete: 0 }, est('v3Metas', {}) || {}), c = v3Cfg();
     const contas = [], eu = ler();
-    // 2.12.22: a lista "meus" fica vazia por instantes (o bot a zera antes de pedir de novo); vale a última leitura boa
-    if (estadoConta.meus && Array.isArray(estadoConta.meus.linhas)) { const ms = estadoConta.meus.linhas.filter((r) => r.moeda === 'orb');
-      const realP = (r) => { const pr = Number(r.preco) || 0, pl = r.pokemonId ? planos[r.pokemonId] : null, sa = pl && (pl.saida || pl.piso) > 0 ? Math.min(pr, pl.saida || pl.piso) : pr * 0.8; return (r.tipo === 'item' ? liquidoItem(pr) : liquido(sa)) * (r.qtd || 1); };
-      v3PainelMeus = { n: ms.length, valor: Math.round(ms.reduce((t, r) => t + (Number(r.preco) || 0) * (r.qtd || 1), 0)), real: Math.round(ms.reduce((t, r) => t + realP(r), 0)), em: Date.now() }; }
-    else if (!v3PainelMeus || Date.now() - v3PainelMeus.em > 10 * 60e3) { try { pedirAoJogo({ t: 'market.meus' }); } catch (e) {} }
+    if (!v3PainelMeus || Date.now() - v3PainelMeus.em > 10 * 60e3) { try { pedirAoJogo({ t: 'market.meus' }); } catch (e) {} }
     contas.push({ nick: eu.nick || 'principal', gemas: Math.round(eu.gemas || 0), anuncios: v3PainelMeus ? v3PainelMeus.n : null, valor: v3PainelMeus ? v3PainelMeus.valor : 0 });
     const D = extrasDados();
     for (const n of listaFamilia()) { const d = D[n]; if (!d) { contas.push({ nick: n, gemas: null, anuncios: 0, valor: 0 }); continue; }
@@ -7279,6 +7275,12 @@
   }
   let v3PainelHash = '', v3PainelEm = 0;
   var v3PainelMeus = null;
+  /* 9/12 08h16 (print dela): o painel dizia 1 anúncio na principal (253) com 3 abertos havia uma hora. A conta era feita dentro do painel, com a lista do momento, e a escada de preços (que roda no mesmo compasso de 5 minutos e apaga a lista antes de pedir outra) deixava a lista vazia bem na hora: o painel ficava com a última conta guardada e nunca a refazia. Agora a conta é refeita toda vez que o jogo manda a lista. */
+  function v3PainelContarMeus(linhas) {
+    const ms = linhas.filter((r) => r.moeda === 'orb');
+    const realP = (r) => { const pr = Number(r.preco) || 0, pl = r.pokemonId ? planos[r.pokemonId] : null, sa = pl && (pl.saida || pl.piso) > 0 ? Math.min(pr, pl.saida || pl.piso) : pr * 0.8; return (r.tipo === 'item' ? liquidoItem(pr) : liquido(sa)) * (r.qtd || 1); };
+    v3PainelMeus = { n: ms.length, valor: Math.round(ms.reduce((t, r) => t + (Number(r.preco) || 0) * (r.qtd || 1), 0)), real: Math.round(ms.reduce((t, r) => t + realP(r), 0)), em: Date.now() };
+  }
   function v3PainelSubir() {
     try {
       if (!ghChave() || !ler().nick) return;
@@ -8265,7 +8267,7 @@
       sequencia: n('sequencia'), total: n('totalClassificados'), elo: (tier.charAt(0).toUpperCase() + tier.slice(1) + ' ' + div).trim() };
     try { pvpTier(tier, estadoConta.pvp); } catch (e) {}
   }
-  function recebeuMeus(j) { estadoConta.meus = { quando: Date.now(), linhas: (j.linhas || []).filter((r) => r.estado === 'aberto') }; }
+  function recebeuMeus(j) { estadoConta.meus = { quando: Date.now(), linhas: (j.linhas || []).filter((r) => r.estado === 'aberto') }; try { v3PainelContarMeus(estadoConta.meus.linhas); } catch (e) { console.warn('[monitor] painel, meus anúncios', e); } }
 
   function relatorioConta() { lerConta((c) => enviar(relatorioTexto(c))); }
   function pedirRelatorio() { // pede ao jogo o PvP, os seus anúncios e as médias do Mercado; manda o relatório 4 s depois
@@ -8909,5 +8911,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
