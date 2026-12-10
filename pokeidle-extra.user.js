@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.80
+// @version      1.81
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.80';
+  const VERSAO = '1.81';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -662,7 +662,7 @@
     if (!inteiro(s.id) || s.id <= 0 || !(s.p > 0) || (s.m !== 'orb' && s.m !== 'gold') || folga === null) nao = 'sinal incompleto';
     else if (!SORTEIO_CLASSES[s.cls]) nao = 'fora da regra das extras';
     else if (M.sorteioDesligado || M.pausado) nao = 'sorteios desligados nesta conta';
-    else if (Array.isArray(s.fora) && s.fora.indexOf(String(S.nick || '').toLowerCase()) >= 0) nao = 'já tenho o máximo desta espécie em aberto nesta conta (teto por espécie; quem conta é a principal)'; /* 1.79 (10/12 10h15, decisão dela: no máximo 2 da mesma espécie em aberto por conta, fora a compra absurda) */
+    else if (Array.isArray(s.fora) && s.fora.indexOf(String(S.nick || '').toLowerCase()) >= 0) nao = Array.isArray(s.esc) && s.esc.indexOf(String(S.nick || '').toLowerCase()) >= 0 ? 'estou escoando o estoque: fora da compra comum até ter vaga de anúncio livre e nada esperando na Coleção (decisão dela em 10/12; quem conta é a principal)' : 'já tenho o máximo desta espécie em aberto nesta conta (teto por espécie; quem conta é a principal)'; /* 1.81 (10/12 14h27): a principal diz em "esc" quando o motivo é a conta escoando o estoque. 1.79 (10/12 10h15, decisão dela: no máximo 2 da mesma espécie em aberto por conta, fora a compra absurda) */
     else if (!S.pronto) nao = 'a conta ainda não carregou';
     else if (folga < -SORTEIO_JANELA_MS) nao = 'chegou tarde (' + fmt(-folga / 1000) + ' s depois de liberar)';
     else if (folga > 10 * 60e3) nao = 'hora de liberar estranha';

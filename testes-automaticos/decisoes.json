@@ -5,6 +5,8 @@
     "Compra de reforço do PvP": ["reforcoComprar"],
     "Compra feita por uma conta extra": ["compraDaExtra"],
     "Trava da revenda (estoque, freio e teto de 2 da mesma espécie por conta)": ["travaRevenda", "contasCheiasDaEspecie"],
+    "Quem fica fora de uma compra comum (teto da espécie e conta escoando o estoque)": ["foraDaCompraComum"],
+    "Conta escoando o estoque: quem entra na lista e quando sai (uma vez só, 10/12)": ["escoarLigar", "escoarConferir", "estoqueDaConta"],
     "Preço de um anúncio (preço único)": ["precoUnico"],
     "Mudança de preço de anúncio (escada)": ["ajustarPrecos", "mudarAuto", "mudarPreco"],
     "Descida do shiny comprado para revenda": ["descidaShiny"],

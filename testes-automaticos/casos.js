@@ -1685,4 +1685,59 @@ caso('10/12 10h15, decisão dela ("coloca um max de 2 por conta"; "compras absur
   if (String(E.X.M.sinais[E.X.M.sinais.length - 1][7]).indexOf('já tenho o máximo desta espécie') >= 0) throw new Error('a CapivaraZen não está na lista e foi barrada');
 });
 
+/* ---------- conta escoando o estoque (10/12 14h21 e 14h27, decisão dela) ---------- */
+caso('10/12 14h20: 10 compras e 4 vendas no dia, 37 anúncios e 15 comprados parados na Coleção (CapivaraZen 10 anúncios e 5 esperando, CoxinhaFria 10 e 8, Vortek77 10 e 2, principal 7 e 0). Decisão dela (14h21 e 14h27): a conta com estoque fica fora da compra comum até vender a fila e abrir uma vaga (9 anúncios e nada esperando); uma vez só, depois volta ao normal; compra absurda continua', () => {
+  const t = Date.now(), compra = t - 30 * 3600e3;
+  const bicho = (id) => ({ id, nome: 'Dragonite', level: 900, nota: 3.9, potencia: 3, quality: 1.3, ivTotal: 120, shiny: false, tm: false });
+  const an = (base, n) => Array.from({ length: n }, (x, i) => ({ id: base + i, pid: base + 500 + i, preco: 150, moeda: 'orb', f: { nome: 'Tyranitar', level: 1000 } }));
+  const conta = (base, anuncios, parados) => ({ em: t, meusEm: t, versao: '1.79', orbs: 5000, pk: Array.from({ length: parados }, (x, i) => bicho(base + 900 + i)), an: an(base, anuncios) });
+  const dados = { CapivaraZen: conta(10000, 10, 5), CoxinhaFria: conta(20000, 10, 8), Vortek77: conta(30000, 10, 2) }, comprasExtras = {};
+  for (const n of Object.keys(dados)) for (const p of dados[n].pk) comprasExtras[p.id] = { g: 40, t: compra, esp: 90, nick: n };
+  const c = principal(10418, { tgChat: '1', freioCompras: false, extrasDados: dados, comprasExtras }); /* o freio está desligado por ela desde 7/12 */
+  const T = c.T, meus = (n) => T.receber(JSON.stringify({ t: 'market', aba: 'meus', k: n, linhas: Array.from({ length: n }, (x, i) => ({ id: 700 + i, estado: 'aberto', tipo: 'pokemon', moeda: 'orb', preco: 200, pokemonId: 800 + i, ficha: { id: 800 + i, nome: 'Snorlax', level: 1200 } })) }));
+  igual(T.quemSobeNaVaga('CoxinhaFria', dados.CoxinhaFria, dados.CoxinhaFria.an, t).espera.length, 8, 'a CoxinhaFria tem 8 comprados esperando vaga');
+  igual(T.contasEscoando().length, 0, 'antes de a versão rodar a primeira vez, ninguém marcado');
+  igual(T.sinalExtras(anuncio(61, 'Gyarados', 1500, 40, false, { compravelEm: t + 60e3 }), 'regra fixa', false, { saida: 120 }), true, 'sem a regra, o aviso sai para as três');
+  igual((c.guardado.get('quadroExtras').sinais.slice(-1)[0].fora || []).length, 0, 'e ninguém fica de fora');
+  meus(7);
+  T.escoarConferir();
+  igual(T.contasEscoando().join(' '), 'capivarazen coxinhafria vortek77', 'primeira vez: as três extras marcadas; a principal (7 de 10, nada esperando) não entra');
+  contem(T.escoarTexto(), 'CoxinhaFria (10 de 10 anúncios, 8 esperando)', 'o texto diz o estoque de cada conta');
+  igual(T.travaRevenda(40, 60, 30, null, false, 'Gyarados'), '', 'a principal segue na compra comum');
+  T.sinalExtras(anuncio(62, 'Gyarados', 1500, 40, false, { compravelEm: t + 60e3 }), 'regra fixa', false, { saida: 120 });
+  let s = c.guardado.get('quadroExtras').sinais.slice(-1)[0];
+  igual((s.fora || []).join(' '), 'capivarazen coxinhafria vortek77', 'compra comum: as três extras fora do sorteio'); igual((s.esc || []).join(' '), 'capivarazen coxinhafria vortek77', 'e o motivo vai junto');
+  T.sinalExtras(anuncio(63, 'Gyarados', 1500, 40, false, { compravelEm: t + 60e3 }), 'regra fixa', false, { saida: 400, absurda: true });
+  s = c.guardado.get('quadroExtras').sinais.slice(-1)[0];
+  igual(s.fora, undefined, 'compra absurda: as extras entram mesmo escoando');
+  T.sinalExtras(anuncio(64, 'Gyarados', 1500, 900, true, { compravelEm: t + 60e3 }), 'shiny caro (automático)', true, { saida: 4000 });
+  igual(c.guardado.get('quadroExtras').sinais.slice(-1)[0].fora, undefined, 'shiny: regra própria, as extras entram');
+  /* a Vortek77 vende 3: 9 anúncios e nada esperando */
+  dados.Vortek77 = conta(30000, 9, 0); c.guardado.set('extrasDados', dados);
+  T.escoarConferir();
+  igual(T.contasEscoando().join(' '), 'capivarazen coxinhafria', 'a Vortek77 escoou e saiu da lista');
+  /* uma vez só: a Vortek77 enche de novo e não volta para a lista */
+  dados.Vortek77 = conta(30000, 10, 2); for (const p of dados.Vortek77.pk) comprasExtras[p.id] = { g: 40, t: compra, esp: 90, nick: 'Vortek77' };
+  c.guardado.set('extrasDados', dados); c.guardado.set('comprasExtras', comprasExtras);
+  T.escoarConferir();
+  igual(T.contasEscoando().join(' '), 'capivarazen coxinhafria', 'cheia de novo, a Vortek77 segue no normal (a regra é de uma vez só)');
+  /* a CapivaraZen abre uma vaga mas ainda tem fila: continua fora */
+  dados.CapivaraZen = conta(10000, 9, 4); c.guardado.set('extrasDados', dados);
+  T.escoarConferir();
+  igual(T.contasEscoando().join(' '), 'capivarazen coxinhafria', 'com vaga aberta e 4 esperando, a CapivaraZen continua fora');
+  T.tgComando('escoar desligar', {});
+  igual(T.contasEscoando().length, 0, '"escoar desligar" solta todas');
+  T.escoarConferir();
+  igual(T.contasEscoando().length, 0, 'e a marcação automática não se repete');
+  meus(10);
+  T.tgComando('escoar ligar', {});
+  igual(T.contasEscoando().join(' '), 'principal capivarazen coxinhafria vortek77', '"escoar ligar" marca de novo quem está sem vaga, a principal em 10 de 10 também');
+  contem(T.travaRevenda(40, 60, 30, null, false, 'Gyarados'), 'escoando o estoque', 'a principal marcada não entra em compra comum');
+  igual(T.travaRevenda(40, 400, 30, null, true, 'Gyarados'), '', 'compra absurda passa na principal');
+  /* a extra diz o motivo certo */
+  const E = extra(5000), s1 = Object.assign(sinal(21, 'gemas25', 'regra fixa', 45), { id: 2400011, nome: 'Gyarados Nv 1500', pes: 60, fora: ['capivarazen'], esc: ['capivarazen'] });
+  E.X.receberSinal(s1);
+  contem(E.X.M.sinais[E.X.M.sinais.length - 1][7], 'escoando o estoque', 'a CapivaraZen marcada não entra e diz por quê');
+});
+
 module.exports = { casos, pendentes };
