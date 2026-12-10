@@ -1655,4 +1655,28 @@ caso('10/12 09h51, reclamação dela: o lembrete do Pacote de Suprimentos estava
   q = T.avisoPremium(fim, fim + 2 * H, null, 239); contem(q.txt, 'venceu em', 'script instalado com o Premium já vencido (caso de 10/12): avisa na hora');
 });
 
+/* ---------- teto por espécie em cada conta (10/12 10h15 e 10h16, decisão dela) ---------- */
+caso('10/12 10h15, decisão dela ("coloca um max de 2 por conta"; "compras absurdas não devem entrar nesse teto"): de 8 a 10/12 o bot comprou 15 Charizard em dois dias e meio e só 1 vendeu. Com 2 da mesma espécie em aberto numa conta, essa conta não compra a terceira; shiny não conta; a extra que está na lista do aviso não entra no sorteio', () => {
+  const { T } = principal(10355);
+  const ab = (nome, via) => ({ nome, via, custo: 40, em: Date.now() });
+  /* o estoque real de Charizard de 10/12 10h10: 3 na principal, 5 na CapivaraZen, 5 na CoxinhaFria, 2 na Vortek77 */
+  const abertas = [ab('Charizard Nv 1796', 'regra'), ab('Charizard Nv 2115', 'regra'), ab('Charizard Nv 2131', 'regra'),
+    ab('Charizard Nv 1999', 'extra CapivaraZen'), ab('Charizard Nv 1777', 'extra CapivaraZen'), ab('Charizard Nv 1318', 'extra CapivaraZen'), ab('Charizard Nv 2000', 'extra CapivaraZen'), ab('Charizard Nv 1797', 'extra CapivaraZen'),
+    ab('Charizard Nv 1064', 'extra CoxinhaFria'), ab('Charizard Nv 1301', 'extra CoxinhaFria'), ab('Charizard Nv 1901', 'extra CoxinhaFria'), ab('Charizard Nv 2000', 'extra CoxinhaFria'), ab('Charizard Nv 1628', 'extra CoxinhaFria'),
+    ab('Charizard Nv 1287', 'extra Vortek77'), ab('Charizard Nv 1287', 'extra Vortek77'),
+    ab('Tyranitar Nv 2370', 'extra CapivaraZen'), ab('Brave Tyranitar Nv 150', 'extra CapivaraZen'), ab('Brave Tyranitar Nv 151', 'extra CapivaraZen'), ab('Snover shiny Nv 302', 'extra CapivaraZen'), ab('Snover shiny Nv 40', 'extra CapivaraZen')];
+  igual(T.contasCheiasDaEspecie(abertas, 'Charizard', 2).join(' '), 'capivarazen coxinhafria principal vortek77', 'Charizard: as quatro contas estão no teto');
+  igual(T.contasCheiasDaEspecie(abertas, 'Tyranitar', 2).join(' '), '', 'Tyranitar: 1 só na CapivaraZen, ninguém cheio (Brave Tyranitar é outra espécie)');
+  igual(T.contasCheiasDaEspecie(abertas, 'Brave Tyranitar', 2).join(' '), 'capivarazen', 'Brave Tyranitar: só a CapivaraZen cheia');
+  igual(T.contasCheiasDaEspecie(abertas, 'Snover', 2).join(' '), '', 'shiny em aberto não conta para o teto da revenda comum');
+  igual(T.contasCheiasDaEspecie(abertas, 'Charizard', 6).join(' '), '', 'com o teto mudado por ela para 6, ninguém cheio');
+  igual(T.travaRevendaEspecie(abertas, 'Charizard').length, 4, 'o teto que vale sem comando dela é 2');
+  const E = extra(5000), s1 = Object.assign(sinal(11, 'gemas25', 'regra fixa', 45), { id: 2400001, nome: 'Charizard Nv 1800', pes: 60, fora: ['capivarazen', 'coxinhafria'] });
+  E.X.receberSinal(s1);
+  contem(E.X.M.sinais[E.X.M.sinais.length - 1][7], 'já tenho o máximo desta espécie', 'a CapivaraZen está na lista das contas cheias: não entra');
+  const s2 = Object.assign(sinal(12, 'gemas25', 'regra fixa', 45), { id: 2400002, nome: 'Charizard Nv 1801', pes: 60, fora: ['coxinhafria'] });
+  E.X.receberSinal(s2);
+  if (String(E.X.M.sinais[E.X.M.sinais.length - 1][7]).indexOf('já tenho o máximo desta espécie') >= 0) throw new Error('a CapivaraZen não está na lista e foi barrada');
+});
+
 module.exports = { casos, pendentes };

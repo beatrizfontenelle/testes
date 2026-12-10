@@ -4,7 +4,7 @@
     "Compra em Gemas: função central de lance, com a trava única de gasto": ["agendarLance"],
     "Compra de reforço do PvP": ["reforcoComprar"],
     "Compra feita por uma conta extra": ["compraDaExtra"],
-    "Trava da revenda": ["travaRevenda"],
+    "Trava da revenda (estoque, freio e teto de 2 da mesma espécie por conta)": ["travaRevenda", "contasCheiasDaEspecie"],
     "Preço de um anúncio (preço único)": ["precoUnico"],
     "Mudança de preço de anúncio (escada)": ["ajustarPrecos", "mudarAuto", "mudarPreco"],
     "Descida do shiny comprado para revenda": ["descidaShiny"],
