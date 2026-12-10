@@ -1408,11 +1408,13 @@ caso('8/12 10h26, decisão dela: a extra não tem mais fila própria de anúncio
 });
 caso('8/12, rede da compra que espera vaga na extra (entra no lugar da fila apagada): calada nas primeiras 24 h e enquanto a conta está cheia; com mais de 24 h, vaga livre e o pokemon ainda na Coleção, avisa uma vez com o comando; se ele já saiu da Coleção, some sem aviso', () => {
   const gardevoir = { id: 136624482, nome: 'Gardevoir', level: 754, nota: 3.72, potencia: 3, quality: 1.8, ivTotal: 109, shiny: false };
-  const rodar = (anuncios, horas, naColecao) => { const e = extraCheia(anuncios); if (naColecao) e.X.S.pk.set(gardevoir.id, gardevoir); e.X.M.pendCompras = [{ t: Date.now() - horas * 3600e3, pid: gardevoir.id, nome: 'Gardevoir Nv 754', preco: 15, custoG: 15, txt: '15 Gemas', avisouFila: true }]; e.X.comprasSemAnuncio(); return e; };
+  const rodar = (anuncios, horas, naColecao, vagaHaMin) => { const e = extraCheia(anuncios); if (naColecao) e.X.S.pk.set(gardevoir.id, gardevoir); e.X.M.pendCompras = [{ t: Date.now() - horas * 3600e3, pid: gardevoir.id, nome: 'Gardevoir Nv 754', preco: 15, custoG: 15, txt: '15 Gemas', avisouFila: true }]; if (vagaHaMin) e.X.M.vagaDesde = Date.now() - vagaHaMin * 60e3; e.X.comprasSemAnuncio(); return e; };
   let e = rodar(9, 2, true); igual(e.avisos.length, 0, 'com 2 horas de espera: calada'); igual(e.X.M.pendCompras.length, 1, 'continua esperando');
   e = rodar(10, 30, true); igual(e.avisos.length, 0, 'com 30 horas e a conta cheia: calada'); igual(e.X.M.pendCompras.length, 1, 'continua esperando com a conta cheia');
-  e = rodar(9, 30, true); igual(e.avisos.length, 1, 'com 30 horas, vaga livre e ainda na Coleção: avisa'); contem(e.avisos[0].texto, 'coxinhafria anunciar #136624482 PREÇO', 'o aviso leva o comando'); igual(e.X.M.pendCompras.length, 0, 'e avisa uma vez só');
-  e = rodar(9, 30, false); igual(e.avisos.length, 0, 'já saiu da Coleção: sem aviso'); igual(e.X.M.pendCompras.length, 0, 'sai da lista');
+  /* editado em 10/12 10h45: o aviso saía no instante em que a vaga abria, antes de a fila da principal ocupá-la (print dela: Charizard Nv 1318 da CapivaraZen avisado quando o Snover vendeu, com o Tyranitar da fila subindo no mesmo minuto). Agora só com a vaga livre há 10 minutos. */
+  e = rodar(9, 30, true); igual(e.avisos.length, 0, 'com 30 horas e a vaga recém-aberta: calada, a fila ainda vai subir'); igual(e.X.M.pendCompras.length, 1, 'continua esperando');
+  e = rodar(9, 30, true, 11); igual(e.avisos.length, 1, 'com 30 horas, vaga livre há 11 minutos e ainda na Coleção: avisa'); contem(e.avisos[0].texto, 'coxinhafria anunciar #136624482 PREÇO', 'o aviso leva o comando'); igual(e.X.M.pendCompras.length, 0, 'e avisa uma vez só');
+  e = rodar(9, 30, false, 11); igual(e.avisos.length, 0, 'já saiu da Coleção: sem aviso'); igual(e.X.M.pendCompras.length, 0, 'sai da lista');
 });
 
 /* ---------- lives: o Secret Lure virou Shiny Boost (8/12, print dela) ---------- */

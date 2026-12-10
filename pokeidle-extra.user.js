@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.79
+// @version      1.80
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.79';
+  const VERSAO = '1.80';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -784,7 +784,9 @@
       if (agora() - x.t < 35 * 60e3 || (x.avisouFila && agora() - x.t < 24 * 3600e3)) { fica.push(x); continue; }
       if (x.avisouFila) {
         if (!paradoNaConta(x.pid)) continue;
-        if (semVagaDeAnuncio()) { fica.push(x); continue; }
+        if (semVagaDeAnuncio()) { M.vagaDesde = 0; fica.push(x); continue; }
+        if (!M.vagaDesde) M.vagaDesde = agora();
+        if (agora() - M.vagaDesde < 10 * 60e3) { fica.push(x); continue; } /* 1.80 (10/12 10h37, print dela): o Snover vendeu, a vaga abriu e em segundos a principal pôs o Tyranitar da fila nela; nesse intervalo saiu o aviso do Charizard Nv 1318, que era o quarto da fila. O aviso só sai com a vaga livre há 10 minutos, tempo de sobra para a fila subir. */
         avisar('⚠️ ' + S.nick + ': ' + x.nome + ' (#' + x.pid + ') foi comprado há mais de 24 h, há vaga de anúncio e ele continua na Coleção. Para anunciar: "' + ap + ' anunciar #' + x.pid + ' PREÇO".'); continue;
       }
       avisar('🎉 ' + S.nick + ' comprou ' + x.nome + ' por ' + (x.txt || fmt(x.preco) + ' Gemas') + sortTxt(x) + '. Ainda sem anúncio: a principal não achou preço seguro ou não leu a conta. Para anunciar: "' + ap + ' anunciar ' + x.nome.split(' Nv ')[0].toLowerCase() + '".');
