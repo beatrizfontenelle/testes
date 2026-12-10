@@ -1629,4 +1629,30 @@ caso('10/12 08h58 e 09h29, pedidos dela: o site dos guias é lido a cada 2 dias 
   igual(T.guiasHoraDeLer(hora(14)), true, 'computador desligado na madrugada: lê na primeira chance depois de 54 h');
 });
 
+/* ---------- lembretes da Loja (10/12 09h51, reclamação dela) ---------- */
+caso('10/12 09h51, reclamação dela: o lembrete do Pacote de Suprimentos estava mudo (o jogo manda a liberação em estado.loja.comprasCooldown e o script lia estado.comprasCooldown) e o Passe Premium venceu em 10/12 08h04 sem aviso. Agora: suprimentos lidos do lugar certo, repetindo uma vez por dia enquanto ela não comprar; Premium avisa um dia antes, ao vencer e nos 3 dias seguintes', () => {
+  const { T } = principal(1000), H = 3600e3;
+  igual(T.suprimentosAte({ loja: { comprasCooldown: { supplypack: 1797069362200 } } }), 1797069362200, 'estado real de 10/12: a liberação vem dentro de loja');
+  igual(T.suprimentosAte({ comprasCooldown: { supplypack: 1797069362200 } }), 0, 'o lugar antigo não existe mais no jogo');
+  const ate = 1797069362200;
+  let r = T.avisoSuprimentos(ate, ate - 30 * H, null); igual(r.txt, '', 'mais de um dia antes: nada');
+  r = T.avisoSuprimentos(ate, ate - 20 * H, r.a); contem(r.txt, 'Amanhã (', 'um dia antes');
+  r = T.avisoSuprimentos(ate, ate - 19 * H, r.a); igual(r.txt, '', 'não repete o aviso da véspera');
+  r = T.avisoSuprimentos(ate, ate - 0.5 * H, r.a); contem(r.txt, 'Daqui a 1 hora', 'uma hora antes');
+  r = T.avisoSuprimentos(ate, ate + 60e3, r.a); contem(r.txt, 'Liberou o Pacote de Suprimentos', 'na hora');
+  r = T.avisoSuprimentos(ate, ate + 5 * H, r.a); igual(r.txt, '', 'no mesmo dia não repete');
+  r = T.avisoSuprimentos(ate, ate + 25 * H, r.a); contem(r.txt, 'ainda não foi comprado', 'no dia seguinte, sem compra: lembra de novo');
+  r = T.avisoSuprimentos(ate + 7 * 24 * H, ate + 26 * H, r.a); igual(r.txt, '', 'ela comprou (o jogo mandou a liberação seguinte): silêncio até a véspera');
+  const fim = 1796900677596;
+  let q = T.avisoPremium(fim, fim - 30 * H, null, 239); igual(q.txt, '', 'Premium: mais de um dia antes, nada');
+  q = T.avisoPremium(fim, fim - 23 * H, q.a, 239); contem(q.txt, 'O Passe Premium vence em', 'Premium: um dia antes'); contem(q.txt, 'você tem 239', 'diz quantos diamantes ela tem');
+  q = T.avisoPremium(fim, fim - 2 * H, q.a, 239); igual(q.txt, '', 'Premium: não repete antes de vencer');
+  q = T.avisoPremium(fim, fim + 60e3, q.a, 239); contem(q.txt, 'O Passe Premium venceu em', 'Premium: ao vencer');
+  q = T.avisoPremium(fim, fim + 3 * H, q.a, 239); igual(q.txt, '', 'Premium: no mesmo dia não repete');
+  let n = 1; for (let d = 1; d <= 6; d++) { q = T.avisoPremium(fim, fim + d * 24 * H, q.a, 239); if (q.txt) n++; }
+  igual(n, 4, 'Premium vencido: o aviso da hora e mais três, um por dia, e para');
+  q = T.avisoPremium(fim + 30 * 24 * H, fim + 7 * 24 * H, q.a, 189); igual(q.txt, '', 'ela recomprou (fim novo): silêncio até a véspera do vencimento seguinte');
+  q = T.avisoPremium(fim, fim + 2 * H, null, 239); contem(q.txt, 'venceu em', 'script instalado com o Premium já vencido (caso de 10/12): avisa na hora');
+});
+
 module.exports = { casos, pendentes };

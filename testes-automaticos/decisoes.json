@@ -18,6 +18,7 @@
     "Painel das 4 contas": ["v3Painel"],
     "Rotina da madrugada (saúde do jogo, wiki, faixas do PvP)": ["v3NoiteComecar", "v3NoiteFase", "v3NoiteWiki"],
     "Censo dos shiny do servidor": ["censoComecar"],
+    "Lembretes da Loja: Pacote de Suprimentos e Passe Premium": ["lembrarDaLoja", "avisoSuprimentos", "avisoPremium"],
     "Site pokeidleguide.io a cada 2 dias: guias com as imagens, calculadoras só quando mudam, e Mercado": ["guiasLer", "guiasMudancas", "guiasMensagem", "espelhoLer"]
   },
   "pokeidle-lives.user.js": {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.112.0
+// @version      2.113.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -8192,18 +8192,38 @@
     const txt = [b.captura ? 'Capture ' + b.captura + ' h' : '', b.shiny ? 'Shiny Boost ' + b.shiny + ' h' : ''].filter(Boolean).join(' + ');
     enviar('🎟️ Amanhã é o dia ' + px.degrau + ' do Passe (' + txt + '). Não vou resgatar à meia-noite. Quando estiver no PC: troque a bola do Auto para Beast Ball e resgate o Passe (no jogo, ou mande "passe" aqui). Capture e Shiny Boost da Twitch entram sozinhos na hora do resgate. Se até as 21:00 você não tiver resgatado, eu resgato para não perder a sequência.');
   }
-  // 2.11.51 (pedido dela em 20/11): o Pacote de Suprimentos (1.000 Beast Balls por 5 diamantes) libera 1× por semana; o jogo manda a hora em
-  // estado.comprasCooldown.supplypack. Avisa um dia antes, 1 hora antes e na hora (ou assim que puder, se o Lenovo estava desligado).
-  function lembrarSuprimentos() {
-    const e = contaCache && contaCache.e, ate = Number(e && e.comprasCooldown && e.comprasCooldown.supplypack) || 0, t = Date.now();
-    if (!ate) return;
-    let a = est('supplyAvisos', null); if (!a || a.ate !== ate) { a = { ate }; salvar('supplyAvisos', a); }
-    const hora = horaMin(ate), dia = new Date(ate).toLocaleDateString('pt-BR').slice(0, 5);
-    if (t >= ate) { if (!a.h0 && t < ate + 12 * 3600e3) { a.h0 = a.h1 = a.d1 = true; salvar('supplyAvisos', a); enviar('🛒 Liberou o Pacote de Suprimentos na Loja: 1.000 Beast Balls por 5 diamantes.'); } return; }
-    if (t >= ate - 3600e3) { if (!a.h1) { a.h1 = a.d1 = true; salvar('supplyAvisos', a); enviar('🛒 Daqui a 1 hora (' + hora + ') libera o Pacote de Suprimentos: 1.000 Beast Balls por 5 diamantes.', true); } return; }
-    if (t >= ate - 24 * 3600e3 && !a.d1) { a.d1 = true; salvar('supplyAvisos', a); enviar('🛒 Amanhã (' + dia + ') às ' + hora + ' libera o Pacote de Suprimentos: 1.000 Beast Balls por 5 diamantes.', true); }
+  /* ---------- Lembretes da Loja: Pacote de Suprimentos e Passe Premium ----------
+     Pacote de Suprimentos (pedido dela em 20/11, 2.11.51): 1.000 Beast Balls por 5 diamantes, 1 vez por semana. Avisa um dia antes, 1 hora antes e na hora.
+     10/12 09h51, reclamação dela ("eu não quero ficar esquecendo disso"): o lembrete estava mudo. O jogo manda a hora da liberação em estado.loja.comprasCooldown.supplypack e o script lia estado.comprasCooldown, que não existe. Conserto: lê do lugar certo e, enquanto o pacote estiver liberado e ela não comprar, repete uma vez por dia.
+     Passe Premium (mesma reclamação: "você não me avisou"; venceu em 10/12 às 08h04 sem aviso nenhum): 50 diamantes, 30 dias corridos da compra; o jogo manda o fim em estado.passe.vipAte. Avisa um dia antes, na hora em que vence e mais uma vez por dia nos 3 dias seguintes enquanto ela não recomprar. Comprar o bot não compra: diamante é com ela. */
+  const suprimentosAte = (e) => Number(e && e.loja && e.loja.comprasCooldown && e.loja.comprasCooldown.supplypack) || 0;
+  const diaEHora = (t) => new Date(t).toLocaleDateString('pt-BR').slice(0, 5) + ' às ' + horaMin(t);
+  function avisoSuprimentos(ate, t, antes) {
+    const a = antes && antes.ate === ate ? Object.assign({}, antes) : { ate }, oferta = '1.000 Beast Balls por 5 diamantes.';
+    if (t >= ate) {
+      if (a.ult && t - a.ult < 24 * 3600e3) return { txt: '', a };
+      const primeira = !a.ult; a.ult = t; a.h1 = a.d1 = true;
+      return { txt: primeira ? '🛒 Liberou o Pacote de Suprimentos na Loja: ' + oferta : '🛒 O Pacote de Suprimentos está liberado na Loja desde ' + diaEHora(ate) + ' e ainda não foi comprado: ' + oferta, a, som: true };
+    }
+    if (t >= ate - 3600e3) { if (a.h1) return { txt: '', a }; a.h1 = a.d1 = true; return { txt: '🛒 Daqui a 1 hora (' + horaMin(ate) + ') libera o Pacote de Suprimentos: ' + oferta, a }; }
+    if (t >= ate - 24 * 3600e3 && !a.d1) { a.d1 = true; return { txt: '🛒 Amanhã (' + diaEHora(ate) + ') libera o Pacote de Suprimentos: ' + oferta, a }; }
+    return { txt: '', a };
   }
-  setInterval(() => { try { lembrarSuprimentos(); } catch (e) { console.warn('[monitor] suprimentos', e); } }, 60e3);
+  function avisoPremium(ate, t, antes, diamantes) {
+    const a = antes && antes.ate === ate ? Object.assign({}, antes) : { ate, n: 0 }, custo = ' Custa 50 diamantes na Loja' + (diamantes >= 0 ? ' (você tem ' + diamantes + ')' : '') + '.';
+    if (t < ate - 24 * 3600e3) return { txt: '', a };
+    if (t < ate) { if (a.d1) return { txt: '', a }; a.d1 = true; return { txt: '🎟️ O Passe Premium vence em ' + diaEHora(ate) + '. Recompre antes disso para o resgate da meia-noite seguinte vir com a parte Premium.' + custo, a }; }
+    if (a.n >= 4 || (a.ult && t - a.ult < 20 * 3600e3)) return { txt: '', a };
+    a.n++; a.ult = t; a.d1 = true;
+    return { txt: '🎟️ O Passe Premium venceu em ' + diaEHora(ate) + '. Enquanto você não recomprar, o resgate da meia-noite traz só a parte grátis, e o Premium do dia que passar não volta.' + custo, a, som: true };
+  }
+  function lembrarDaLoja() {
+    const e = contaCache && contaCache.e, t = Date.now();
+    const um = (chave, r) => { if (r.txt || JSON.stringify(r.a) !== JSON.stringify(est(chave, null))) salvar(chave, r.a); if (r.txt) enviar(r.txt, !r.som); };
+    { const ate = suprimentosAte(e); if (ate) um('supplyAvisos', avisoSuprimentos(ate, t, est('supplyAvisos', null))); }
+    { const ate = Number(PB.passe && PB.passe.vipAte) || 0; if (ate && t - PB.t < 6 * 3600e3) um('premiumAvisos', avisoPremium(ate, t, est('premiumAvisos', null), e && e.diamonds !== undefined ? Number(e.diamonds) : -1)); }
+  }
+  setInterval(() => { try { lembrarDaLoja(); } catch (e) { console.warn('[monitor] lembretes da Loja', e); } }, 60e3);
   function lembrarBeast() { // 2.11.29: ela troca para Beast antes de resgatar; o bot lembra de voltar para Ultra quando Capture e Lure acabarem
     const t = Date.now(), fim = Math.max(Number(PB.boosts.captura) || 0, Number(PB.boosts.shiny) || 0), l = est('lembreteBeast', null);
     if (fim > t + 10 * 60e3) { if (!l || l.fim !== fim) salvar('lembreteBeast', { fim, t }); return; }
@@ -9057,5 +9077,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

@@ -16,7 +16,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Descida do shiny comprado para revenda | `descidaShiny` (5401) |
 | monitor | Anúncio automático das compras das extras e quem sobe na vaga | `v3AnunciarComprasExtras` (6322), `quemSobeNaVaga` (6176) |
 | monitor | Troca de caça e de pokemon ativo | `comandoHunt` (5698), `acharHunt` (5657), `trocarCaca` (5677), `trocarLutadorEHunt` (5689) |
-| monitor | Valor de uma hunt para o conselheiro | `valorHunt` (8624), `effHunt` (8641) |
+| monitor | Valor de uma hunt para o conselheiro | `valorHunt` (8644), `effHunt` (8661) |
 | monitor | Mensagem no Telegram (toda mensagem sai por aqui) | `enviar` (442) |
 | monitor | Pergunta com botões de sim e não | `propor` (5053) |
 | monitor | Comandos que ela manda pelo Telegram | `tgComando` (1486) |
@@ -24,10 +24,11 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Painel das 4 contas | `v3Painel` (7385) |
 | monitor | Rotina da madrugada (saúde do jogo, wiki, faixas do PvP) | `v3NoiteComecar` (7128), `v3NoiteFase` (7137), `v3NoiteWiki` (7169) |
 | monitor | Censo dos shiny do servidor | `censoComecar` (7090) |
+| monitor | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | `lembrarDaLoja` (8220), `avisoSuprimentos` (8201), `avisoPremium` (8212) |
 | monitor | Site pokeidleguide.io a cada 2 dias: guias com as imagens, calculadoras só quando mudam, e Mercado | `guiasLer` (7286), `guiasMudancas` (7266), `guiasMensagem` (7280), `espelhoLer` (7352) |
 | lives | Resgate automático de XP (Twitch e Kick) | `autoXp` (1910) |
 
-## pokeidle-monitor.user.js (versão 2.112.0, 9062 linhas, 56 seções)
+## pokeidle-monitor.user.js (versão 2.113.0, 9082 linhas, 57 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -82,11 +83,12 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 7664 a 7699 | 2.11.53: Torneios da Comunidade (streamers abrem torneios; em 20/11 o Dersin abriu dois) | idDoDetalhe, guardarTorneio, textoTorneios |
 | 7700 a 7814 | gravação de pedidos ao jogo (para o Claude aprender formatos novos) | mascarar, anuncioCitado, formaDe, rotina, saida, entrada |
 | 7815 a 7970 | 2.14.0 (26/11, pedido dela: "você não consegue fazer os testes só? em grande quantidade"): laboratório de Treinamento | labBaixar, labProxima, labTick, labResultado, labTexto, leilaoPedir, leilaoGuardar, recebeuLeilao, recebeuLeilaoLote, leilaoTick, leilaoNome, leilaoAberto, comandoLeilao, leilaoRelatorio, receber, receberSaida, provavelCompra |
-| 7971 a 8258 | 2.11.28: Passe, boosts e Outland (pedido dela em 18/11) | diaBR, inicioDiaBR, ativo, chaveBoost, horaMin, lerEstadoPasse, lerPasseTexto, diagAuto, lerWelcomeInteiro, passeResgatado, twitchJunto, proximoDoPasse, diaDeCaptura, autoCompleto, cuidarDoPasse, trocarBolas, v3BolaLigar, v3BolaVigia, cuidarDaBeast, pedirLivesObj, lembreteVespera, lembrarSuprimentos, lembrarBeast, ehOutland, melhorTierOutland, cuidarDaOutland |
-| 8259 a 8304 | reposição automática no NPC | compraNaLoja, repor |
-| 8305 a 8475 | situação da conta: contadores de farm e relatório (menu "Mandar relatório da conta") | novoFarm, anotarPkMud, porCimaDoRetrato, lerEstadoConta, anotarCaptura, contarBatalha, lerCampo, lerPvp, recebeuMeus, relatorioConta, pedirRelatorio, relatorioTexto, avisoEstoque |
-| 8476 a 8562 | 2.11.44: Prey (atualização de 20/11) | chaveDiaPrey, preyCartela, preyBonusDe, preyBonusTexto, preyResumo, preyLog, preyLer, preyEscolher, preyDaConta, preyCuidar |
-| 8563 a 9062 | 2.11.43: conselheiro de hunt (pedido dela em 20/11, com teste automático sem perguntar) | salvarCons, logCons, diaEvento, diaAgora, fimDoDiaCons, diaChaveData, escudoAgora, fatorEstagio, valorShiny, espDaHunt, valorHunt, efetivo, effHunt, medCons, chaveCons, conselheiroEv, medir, bolaRef, chanceDe, pctBr, vezesBr, nomeOp, trocarPara, noLugar, outraCoisaMexe, voltarBase, pararPorMao, avaliarTeste, candidatasCons, jaTestado, cicloConselheiro, cuidarConselheiro, textoConselheiro, comandoConselheiro, checarHuntsNovas, olharSaldo, checar, ligar |
+| 7971 a 8194 | 2.11.28: Passe, boosts e Outland (pedido dela em 18/11) | diaBR, inicioDiaBR, ativo, chaveBoost, horaMin, lerEstadoPasse, lerPasseTexto, diagAuto, lerWelcomeInteiro, passeResgatado, twitchJunto, proximoDoPasse, diaDeCaptura, autoCompleto, cuidarDoPasse, trocarBolas, v3BolaLigar, v3BolaVigia, cuidarDaBeast, pedirLivesObj, lembreteVespera |
+| 8195 a 8278 | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | suprimentosAte, diaEHora, avisoSuprimentos, avisoPremium, lembrarDaLoja, lembrarBeast, ehOutland, melhorTierOutland, cuidarDaOutland |
+| 8279 a 8324 | reposição automática no NPC | compraNaLoja, repor |
+| 8325 a 8495 | situação da conta: contadores de farm e relatório (menu "Mandar relatório da conta") | novoFarm, anotarPkMud, porCimaDoRetrato, lerEstadoConta, anotarCaptura, contarBatalha, lerCampo, lerPvp, recebeuMeus, relatorioConta, pedirRelatorio, relatorioTexto, avisoEstoque |
+| 8496 a 8582 | 2.11.44: Prey (atualização de 20/11) | chaveDiaPrey, preyCartela, preyBonusDe, preyBonusTexto, preyResumo, preyLog, preyLer, preyEscolher, preyDaConta, preyCuidar |
+| 8583 a 9082 | 2.11.43: conselheiro de hunt (pedido dela em 20/11, com teste automático sem perguntar) | salvarCons, logCons, diaEvento, diaAgora, fimDoDiaCons, diaChaveData, escudoAgora, fatorEstagio, valorShiny, espDaHunt, valorHunt, efetivo, effHunt, medCons, chaveCons, conselheiroEv, medir, bolaRef, chanceDe, pctBr, vezesBr, nomeOp, trocarPara, noLugar, outraCoisaMexe, voltarBase, pararPorMao, avaliarTeste, candidatasCons, jaTestado, cicloConselheiro, cuidarConselheiro, textoConselheiro, comandoConselheiro, checarHuntsNovas, olharSaldo, checar, ligar |
 
 ## pokeidle-lives.user.js (versão 1.49, 2332 linhas, 14 seções)
 
