@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.110.0
+// @version      2.111.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -7241,10 +7241,10 @@
      "eu preciso que essa consulta seja contínua, uma vez por dia, de madrugada: entrar, ver se teve guia novo, se teve alguma atualização de guia dos antigos."
      O que faz, sem abrir janela e sem tocar no jogo: baixa a lista dos guias, compara a versão e a data de cada um com a última leitura, grava o texto inteiro de cada guia novo ou alterado no repositório privado (guias/SLUG.md, com o índice em guias/INDICE.md e o registro em guias/MUDANCAS.md) e manda UMA mensagem só quando houver guia novo, alterado ou retirado. Na primeira leitura grava tudo e não manda nada.
      As imagens de cada guia (a capa e as de dentro do texto) vão para guias/imagens/SLUG/, para o Claude abrir cada uma em tamanho real e escrever o que está nelas; guia cuja imagem falhou volta à fila no dia seguinte.
-     Junto vai o espelho do /hunt do site (site-hunt/espelho.json): os arquivos da calculadora e os dados que ela usa, guardados como texto para o Claude rodar a mesma conta fora do navegador dela. Nada do site é executado aqui.
+     Junto vai o espelho do site inteiro (site/espelho.json; pedido dela de 10/12 09h16: "todas as abas, tudo, absolutamente tudo"): o código de todas as abas (a partir do /app.js: /hunt, Calculadora de XP, Vale a pena?, Precificar, Mercado, Pokédex, Ideias, PvP Mensal, WishList, Tier List), os dados do jogo que as calculadoras usam e as respostas do site para o Mercado, as Ideias, a Tier List da staff e a Pokédex, guardados como texto para o Claude ler e rodar as mesmas contas fora do navegador dela. Nada do site é executado aqui.
      Quando: entre 3h e 6h, uma vez por dia. Se o computador passou a madrugada desligado, lê na primeira chance depois de 30 h sem leitura. */
-  const GUIAS_SITE = 'https://pokeidleguide.io', GUIAS_MAX = 400, ESPELHO_MAX = 220;
-  const ESPELHO_INICIO = ['/js/hunt/worker.js', '/js/xp/ficha.js', '/data/jogo/hunts.json', '/data/jogo/constantes.json', '/data/jogo/versao.json', '/data/jogo/ritmo-do-jogo.json', '/data/jogo/mapas-trocados.json', '/js/precificar/tabela-shiny.js', '/api/wishlist'];
+  const GUIAS_SITE = 'https://pokeidleguide.io', GUIAS_MAX = 400, ESPELHO_MAX = 320;
+  const ESPELHO_INICIO = ['/app.js', '/js/hunt/worker.js', '/js/comprar/worker.js', '/js/xp/ficha.js', '/api/mercado/resumo', '/api/mercado/estado', '/api/calibracao/resumo', '/api/ideias', '/api/tier-staff', '/data/pokedex_portal.json', '/data/tier-catalogo.json', '/data/pvp-mensal/2026-11.json', '/data/jogo/hunts.json', '/data/jogo/constantes.json', '/data/jogo/versao.json', '/data/jogo/ritmo-do-jogo.json', '/data/jogo/mapas-trocados.json', '/js/precificar/tabela-shiny.js', '/api/wishlist'];
   let guiasRodando = null;
   function guiasPegar(caminho, fim) {
     GM_xmlhttpRequest({ method: 'GET', url: GUIAS_SITE + caminho, timeout: 60000,
@@ -7338,7 +7338,7 @@
   function espelhoLigacoes(caminho, texto) {
     const out = [];
     if (!/\.m?js$/.test(caminho)) return out;
-    for (const m of texto.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) { try { out.push(new URL(m[1], GUIAS_SITE + caminho).pathname); } catch (e) {} }
+    for (const m of texto.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) { try { const u = new URL(m[1], GUIAS_SITE + caminho).pathname; if (!/^\/vendor\//.test(u)) out.push(u); } catch (e) {} }
     if (/\/jogo\/modulos\.js$/.test(caminho)) for (const m of texto.matchAll(/['"]((?:[\w-]+\/)*[\w.-]+\.(?:mjs|json))['"]/g)) out.push('/data/jogo/' + (m[1].includes('/') ? m[1] : 'raiz/' + m[1]));
     return out;
   }
@@ -7346,9 +7346,9 @@
     const arquivos = {}, fila = ESPELHO_INICIO.slice(), pedidos = new Set(fila), faltas = [];
     const fim = () => {
       const nomes = Object.keys(arquivos).sort(), corpo = JSON.stringify(Object.fromEntries(nomes.map((k) => [k, arquivos[k]]))), h = v3Hash(corpo);
-      if (nomes.length < 10) return v3NoiteLog('espelho do /hunt do site: só ' + nomes.length + ' arquivos vieram, não gravei' + (faltas.length ? ' (faltaram ' + faltas.slice(0, 5).join(', ') + ')' : ''));
-      if (est('espelhoHash', '') === h) return v3NoiteLog('espelho do /hunt do site: igual ao de ontem (' + nomes.length + ' arquivos)');
-      ghSubir('site-hunt/espelho.json', corpo, 'espelho do /hunt do site ' + quando(Date.now()), (ok, mot) => { if (ok) salvar('espelhoHash', h); v3NoiteLog('espelho do /hunt do site: ' + (ok ? 'MUDOU, gravado (' + nomes.length + ' arquivos, ' + corpo.length + ' caracteres' + (faltas.length ? '; não vieram: ' + faltas.slice(0, 8).join(', ') : '') + ')' : 'falhou: ' + mot)); });
+      if (nomes.length < 10) return v3NoiteLog('espelho do site: só ' + nomes.length + ' arquivos vieram, não gravei' + (faltas.length ? ' (faltaram ' + faltas.slice(0, 5).join(', ') + ')' : ''));
+      if (est('espelhoHash', '') === h) return v3NoiteLog('espelho do site: igual ao de ontem (' + nomes.length + ' arquivos)');
+      ghSubir('site/espelho.json', corpo, 'espelho do site ' + quando(Date.now()), (ok, mot) => { if (ok) salvar('espelhoHash', h); v3NoiteLog('espelho do site: ' + (ok ? 'MUDOU, gravado (' + nomes.length + ' arquivos, ' + corpo.length + ' caracteres' + (faltas.length ? '; não vieram: ' + faltas.slice(0, 8).join(', ') : '') + ')' : 'falhou: ' + mot)); });
     };
     const proximo = () => {
       const c = fila.shift(); if (!c) return fim();

@@ -24,10 +24,10 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Painel das 4 contas | `v3Painel` (7366) |
 | monitor | Rotina da madrugada (saúde do jogo, wiki, faixas do PvP) | `v3NoiteComecar` (7128), `v3NoiteFase` (7137), `v3NoiteWiki` (7169) |
 | monitor | Censo dos shiny do servidor | `censoComecar` (7090) |
-| monitor | Guias do pokeidleguide.io lidos todo dia e espelho do /hunt do site | `guiasLer` (7282), `guiasMudancas` (7263), `guiasMensagem` (7277), `espelhoLer` (7345) |
+| monitor | Guias do pokeidleguide.io lidos todo dia, com as imagens, e espelho do site inteiro | `guiasLer` (7282), `guiasMudancas` (7263), `guiasMensagem` (7277), `espelhoLer` (7345) |
 | lives | Resgate automático de XP (Twitch e Kick) | `autoXp` (1910) |
 
-## pokeidle-monitor.user.js (versão 2.110.0, 9043 linhas, 56 seções)
+## pokeidle-monitor.user.js (versão 2.111.0, 9043 linhas, 56 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|

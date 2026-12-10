@@ -18,7 +18,7 @@
     "Painel das 4 contas": ["v3Painel"],
     "Rotina da madrugada (saúde do jogo, wiki, faixas do PvP)": ["v3NoiteComecar", "v3NoiteFase", "v3NoiteWiki"],
     "Censo dos shiny do servidor": ["censoComecar"],
-    "Guias do pokeidleguide.io lidos todo dia e espelho do /hunt do site": ["guiasLer", "guiasMudancas", "guiasMensagem", "espelhoLer"]
+    "Guias do pokeidleguide.io lidos todo dia, com as imagens, e espelho do site inteiro": ["guiasLer", "guiasMudancas", "guiasMensagem", "espelhoLer"]
   },
   "pokeidle-lives.user.js": {
     "Resgate automático de XP (Twitch e Kick)": ["autoXp"]
