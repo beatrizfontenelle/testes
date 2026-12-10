@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.108.0
+// @version      2.109.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -16,6 +16,7 @@
 // @connect      hc-ping.com
 // @connect      api.anthropic.com
 // @connect      pokeapi.co
+// @connect      pokeidleguide.io
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -7235,6 +7236,115 @@
     if (v3n && Date.now() - v3n.inicio > 60 * 60e3) { v3NoiteLog('travou na fase ' + v3n.fase + ': desisti'); v3n = null; }
     const d = new Date(); if (!v3n && d.getHours() === V3N_HORA && est('v3NoiteDia', '') !== diaLocal(Date.now()) && est('v3Noite', true) !== false) v3NoiteComecar(false);
   } catch (e) {} }, 5 * 60e3);
+  /* ---------- 10/12 08h58, pedido dela: o site dos guias (pokeidleguide.io) lido todo dia de madrugada, sozinho ----------
+     "eu preciso que essa consulta seja contínua, uma vez por dia, de madrugada: entrar, ver se teve guia novo, se teve alguma atualização de guia dos antigos."
+     O que faz, sem abrir janela e sem tocar no jogo: baixa a lista dos guias, compara a versão e a data de cada um com a última leitura, grava o texto inteiro de cada guia novo ou alterado no repositório privado (guias/SLUG.md, com o índice em guias/INDICE.md e o registro em guias/MUDANCAS.md) e manda UMA mensagem só quando houver guia novo, alterado ou retirado. Na primeira leitura grava tudo e não manda nada.
+     Junto vai o espelho do /hunt do site (site-hunt/espelho.json): os arquivos da calculadora e os dados que ela usa, guardados como texto para o Claude rodar a mesma conta fora do navegador dela. Nada do site é executado aqui.
+     Quando: entre 3h e 6h, uma vez por dia. Se o computador passou a madrugada desligado, lê na primeira chance depois de 30 h sem leitura. */
+  const GUIAS_SITE = 'https://pokeidleguide.io', GUIAS_MAX = 400, ESPELHO_MAX = 220;
+  const ESPELHO_INICIO = ['/js/hunt/worker.js', '/js/xp/ficha.js', '/data/jogo/hunts.json', '/data/jogo/constantes.json', '/data/jogo/versao.json', '/data/jogo/ritmo-do-jogo.json', '/data/jogo/mapas-trocados.json', '/js/precificar/tabela-shiny.js', '/api/wishlist'];
+  let guiasRodando = null;
+  function guiasPegar(caminho, fim) {
+    GM_xmlhttpRequest({ method: 'GET', url: GUIAS_SITE + caminho, timeout: 60000,
+      onload: (r) => (r.status === 200 ? fim(String(r.responseText || ''), '') : fim(null, 'o site respondeu ' + r.status)),
+      onerror: () => fim(null, 'falha de rede com o site'), ontimeout: () => fim(null, 'o site demorou demais') });
+  }
+  const guiaMarca = (g) => (Number(g.versao) || 0) + '|' + String(g.atualizadoEm || '');
+  /* Compara a lista do site com a última leitura. vistos: { slug: [marca, título] }. */
+  function guiasMudancas(lista, vistos) {
+    const baixar = [], naLista = new Set();
+    for (const g of lista) { if (!g || !g.slug) continue; naLista.add(g.slug); const a = vistos[g.slug]; if (!a) baixar.push({ g, tipo: 'novo' }); else if (a[0] !== guiaMarca(g)) baixar.push({ g, tipo: 'alterado' }); }
+    return { baixar, sairam: Object.keys(vistos).filter((s) => !naLista.has(s)) };
+  }
+  function guiaArquivo(g) {
+    const corpo = String(g.corpo || '').trim(), nome = (x) => String((x && x.nome) || '?');
+    return ['# ' + String(g.titulo || g.slug), '',
+      'slug: ' + g.slug + ' | categoria: ' + String(g.categoria || '?') + ' | tags: ' + (Array.isArray(g.tags) ? g.tags.join(', ') : '') + ' | autor: ' + nome(g.autor) + ' | última edição por: ' + nome(g.atualizadoPor) + ' | versão ' + (Number(g.versao) || 0) + ' | criado em ' + String(g.criadoEm || '?') + ' | atualizado em ' + String(g.atualizadoEm || '?') + ' | baixado pelo bot em ' + quando(Date.now()),
+      g.capaUrl ? 'capa: ' + GUIAS_SITE + g.capaUrl : '', g.resumo ? 'resumo: ' + String(g.resumo) : '', '',
+      corpo || 'SÓ IMAGEM: este guia não tem texto, o conteúdo está na imagem da capa. O bot não lê imagem: o Claude precisa abrir o site pela aba do Chrome para ler.', ''].filter((x) => x !== '').join('\n') + '\n';
+  }
+  /* Uma função para a mensagem deste tipo (regra 7). Devolve '' quando não há o que dizer. */
+  function guiasMensagem(novos, alterados, sairam) {
+    if (!novos.length && !alterados.length && !sairam.length) return '';
+    const lista = (v) => v.slice(0, 8).map((x) => '"' + x + '"').join(', ') + (v.length > 8 ? ' e mais ' + (v.length - 8) : '');
+    return '📚 Guias do site (pokeidleguide.io), leitura de hoje: ' + [novos.length ? novos.length + ' novo(s): ' + lista(novos) : '', alterados.length ? alterados.length + ' alterado(s): ' + lista(alterados) : '', sairam.length ? sairam.length + ' retirado(s): ' + lista(sairam) : ''].filter(Boolean).join('. ') + '. O texto inteiro já está no GitHub (pasta guias). Peça ao Claude "leia os guias que mudaram" para ele dizer o que muda para você.';
+  }
+  function guiasLer(origem) {
+    if (guiasRodando) return;
+    if (!ghChave()) { v3NoiteLog('guias do site: este perfil não tem a chave do GitHub, nada feito'); return; }
+    const vistos = est('guiasVistos', {}) || {}, primeira = !Object.keys(vistos).length;
+    const R = guiasRodando = { inicio: Date.now(), lista: [], fila: [], novos: [], alterados: [], sairam: [], falhas: 0 };
+    salvar('guiasTentouEm', R.inicio);
+    const fechar = (motivo) => {
+      guiasRodando = null;
+      const min = Math.round((Date.now() - R.inicio) / 60e3), n = R.novos.length + R.alterados.length;
+      v3NoiteLog('guias do site (' + origem + '): ' + (motivo ? 'PAREI: ' + motivo : R.lista.length + ' guias no site; ' + (primeira ? 'primeira leitura, ' + n + ' gravados' : R.novos.length + ' novo(s), ' + R.alterados.length + ' alterado(s), ' + R.sairam.length + ' retirado(s)') + (R.falhas ? '; ' + R.falhas + ' falha(s), tento de novo na próxima' : '') + '; ' + min + ' min'));
+      if (motivo) return;
+      salvar('guiasLidoEm', Date.now());
+      const msg = primeira ? '' : guiasMensagem(R.novos, R.alterados, R.sairam);
+      if (msg) { relatorio.push([Date.now(), 'guias do site', msg]); salvar('relatorio', relatorio); enviar(msg, true); }
+      espelhoLer();
+    };
+    const indice = () => {
+      if (!R.novos.length && !R.alterados.length && !R.sairam.length) return fechar('');
+      const L = est('guiasMudancasLog', []) || [];
+      if (!primeira) { for (const [tipo, v] of [['novo', R.novos], ['alterado', R.alterados], ['retirado', R.sairam]]) for (const x of v) L.push(quando(Date.now()) + ' | ' + tipo + ' | ' + x); while (L.length > 300) L.shift(); salvar('guiasMudancasLog', L); }
+      const txt = '# Guias do pokeidleguide.io: índice da última leitura do bot (' + quando(Date.now()) + '). ' + R.lista.length + ' guias. O texto de cada um está em guias/SLUG.md.\n\n| slug | título | categoria | versão | atualizado em |\n|---|---|---|---|---|\n' + R.lista.map((g) => '| ' + [g.slug, String(g.titulo || '').replace(/\|/g, '/'), g.categoria || '', Number(g.versao) || 0, String(g.atualizadoEm || '').slice(0, 16)].join(' | ') + ' |').join('\n') + '\n';
+      ghSubir('guias/INDICE.md', txt, 'guias do site, índice ' + quando(Date.now()), () => ghSubir('guias/MUDANCAS.md', '# Guias do pokeidleguide.io: o que mudou desde a primeira leitura do bot (uma linha por mudança; a mais nova embaixo)\n\n' + (L.join('\n') || '(nada ainda)') + '\n', 'guias do site, mudanças ' + quando(Date.now()), () => fechar('')));
+    };
+    const proximo = () => {
+      const x = R.fila.shift(); if (!x) return indice();
+      guiasPegar('/api/guias/' + encodeURIComponent(x.g.slug), (txt) => {
+        let g = null; try { g = JSON.parse(txt).guia; } catch (e) {}
+        if (!g || g.slug !== x.g.slug) { R.falhas++; return proximo(); }
+        ghSubir('guias/' + g.slug + '.md', guiaArquivo(g), 'guia ' + x.tipo + ': ' + g.slug + ' (versão ' + (Number(g.versao) || 0) + ')', (ok) => {
+          if (ok) { vistos[g.slug] = [guiaMarca(x.g), String(g.titulo || g.slug)]; salvar('guiasVistos', vistos); (x.tipo === 'novo' ? R.novos : R.alterados).push(String(g.titulo || g.slug)); } else R.falhas++;
+          proximo();
+        });
+      });
+    };
+    const pagina = (p) => guiasPegar('/api/guias?pagina=' + p, (txt, motivo) => {
+      let j = null; try { j = JSON.parse(txt); } catch (e) {}
+      if (!j || !Array.isArray(j.guias)) return fechar(motivo || 'a lista dos guias veio num formato que não conheço');
+      for (const g of j.guias) R.lista.push(g);
+      if (p < (Number(j.paginas) || 1) && j.guias.length && R.lista.length < GUIAS_MAX) return pagina(p + 1);
+      if (!R.lista.length) return fechar('a lista dos guias veio vazia');
+      const m = guiasMudancas(R.lista, vistos);
+      R.fila = m.baixar;
+      for (const s of m.sairam) { R.sairam.push(String(vistos[s][1] || s)); delete vistos[s]; }
+      if (m.sairam.length) salvar('guiasVistos', vistos);
+      proximo();
+    });
+    pagina(1);
+  }
+  /* Os endereços que um arquivo do site aponta: os import relativos e, no modulos.js, a lista dos módulos e catálogos do jogo que o site guarda em /data/jogo. */
+  function espelhoLigacoes(caminho, texto) {
+    const out = [];
+    if (!/\.m?js$/.test(caminho)) return out;
+    for (const m of texto.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) { try { out.push(new URL(m[1], GUIAS_SITE + caminho).pathname); } catch (e) {} }
+    if (/\/jogo\/modulos\.js$/.test(caminho)) for (const m of texto.matchAll(/['"]((?:[\w-]+\/)*[\w.-]+\.(?:mjs|json))['"]/g)) out.push('/data/jogo/' + (m[1].includes('/') ? m[1] : 'raiz/' + m[1]));
+    return out;
+  }
+  function espelhoLer() {
+    const arquivos = {}, fila = ESPELHO_INICIO.slice(), pedidos = new Set(fila), faltas = [];
+    const fim = () => {
+      const nomes = Object.keys(arquivos).sort(), corpo = JSON.stringify(Object.fromEntries(nomes.map((k) => [k, arquivos[k]]))), h = v3Hash(corpo);
+      if (nomes.length < 10) return v3NoiteLog('espelho do /hunt do site: só ' + nomes.length + ' arquivos vieram, não gravei' + (faltas.length ? ' (faltaram ' + faltas.slice(0, 5).join(', ') + ')' : ''));
+      if (est('espelhoHash', '') === h) return v3NoiteLog('espelho do /hunt do site: igual ao de ontem (' + nomes.length + ' arquivos)');
+      ghSubir('site-hunt/espelho.json', corpo, 'espelho do /hunt do site ' + quando(Date.now()), (ok, mot) => { if (ok) salvar('espelhoHash', h); v3NoiteLog('espelho do /hunt do site: ' + (ok ? 'MUDOU, gravado (' + nomes.length + ' arquivos, ' + corpo.length + ' caracteres' + (faltas.length ? '; não vieram: ' + faltas.slice(0, 8).join(', ') : '') + ')' : 'falhou: ' + mot)); });
+    };
+    const proximo = () => {
+      const c = fila.shift(); if (!c) return fim();
+      guiasPegar(c, (txt) => {
+        if (txt === null) faltas.push(c);
+        else { arquivos[c] = txt; for (const l of espelhoLigacoes(c, txt)) if (!pedidos.has(l) && pedidos.size < ESPELHO_MAX) { pedidos.add(l); fila.push(l); } }
+        proximo();
+      });
+    };
+    proximo();
+  }
+  const guiasHoraDeLer = (t) => { const h = new Date(t).getHours(), ult = est('guiasLidoEm', 0); return t - est('guiasTentouEm', 0) > 2 * 3600e3 && ((h >= 3 && h < 6 && diaLocal(ult) !== diaLocal(t)) || t - ult > 30 * 3600e3); };
+  setInterval(() => { try { if (guiasHoraDeLer(Date.now())) guiasLer('rotina diária'); } catch (e) { console.warn('[monitor] guias do site', e); } }, 10 * 60e3);
   // ---------- 2.12.17 (V3): dados do painel da central das lives ----------
   function v3Painel() {
     const metas = Object.assign({ gemas: 10000, aoe: 0, bilhete: 0 }, est('v3Metas', {}) || {}), c = v3Cfg();
@@ -8911,5 +9021,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

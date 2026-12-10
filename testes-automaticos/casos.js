@@ -1564,4 +1564,44 @@ const pendentes = [
   'Conferência completa de um anúncio (conferirCompra) com as respostas do jogo simuladas: hoje os testes cobrem a função central de lance e os degraus, não o caminho inteiro.',
 ];
 
+/* ---------- guias do site lidos todo dia (10/12 08h58, pedido dela) ---------- */
+caso('10/12 08h58, pedido dela: o site dos guias é lido todo dia; a primeira leitura grava tudo calada, e depois só guia novo, alterado ou retirado vira mensagem (uma só)', () => {
+  const c = principal(1000, { ghChave: 'github_pat_' + 'x'.repeat(40) }), T = c.T;
+  const guia = (slug, versao, corpo) => ({ slug, titulo: 'Guia ' + slug, categoria: 'caca', tags: ['Caça'], autor: { id: '1', nome: 'Autora' }, atualizadoPor: { id: '2', nome: 'Editor' }, versao, criadoEm: '2026-11-18T10:00:00.000Z', atualizadoEm: '2026-11-' + (10 + versao) + 'T10:00:00.000Z', capaUrl: '/api/imagens/guias/x.png', resumo: '', corpo });
+  let site = [guia('aula-01', 6, ''), guia('rotas', 2, 'texto das rotas'), guia('mercado', 1, 'texto do mercado')];
+  /* responde, na ordem, tudo o que o bot pedir ao site e ao GitHub, até ele parar de pedir */
+  const girar = () => { let i = 0; for (let voltas = 0; voltas < 500; voltas++) { const p = c.pedidos.slice(i).find((x) => /pokeidleguide\.io|contents\/(guias|site-hunt)\//.test(x.url) && !x.feito); if (!p) break; p.feito = true;
+    if (/api\/guias\?pagina=1$/.test(p.url)) p.onload({ status: 200, responseText: JSON.stringify({ guias: site.map((g) => Object.assign({}, g, { corpo: undefined })), total: site.length, pagina: 1, paginas: 1 }) });
+    else if (/api\/guias\//.test(p.url)) { const g = site.find((x) => p.url.endsWith('/' + x.slug)); p.onload(g ? { status: 200, responseText: JSON.stringify({ guia: g }) } : { status: 404, responseText: '' }); }
+    else if (/pokeidleguide\.io/.test(p.url)) p.onload({ status: 404, responseText: '' });
+    else p.onload({ status: 201, responseText: JSON.stringify({ content: { sha: 'abc' } }) }); } };
+  const gravados = () => c.pedidos.filter((p) => p.method === 'PUT' && /contents\/guias\//.test(p.url)).map((p) => decodeURIComponent(p.url.split('/contents/')[1]));
+  const mensagens = () => c.pedidos.filter((p) => /sendMessage/.test(p.url)).map((p) => JSON.parse(p.data).text).filter((t) => /^📚/.test(t));
+  T.guiasLer('teste'); girar();
+  igual(gravados().filter((x) => /^guias\/(aula-01|rotas|mercado)\.md$/.test(x)).length, 3, 'primeira leitura: os 3 guias gravados');
+  igual(mensagens().length, 0, 'primeira leitura não manda mensagem');
+  const aula = c.pedidos.find((p) => p.method === 'PUT' && /guias\/aula-01\.md/.test(p.url));
+  contem(Buffer.from(JSON.parse(aula.data).content, 'base64').toString('utf8'), 'SÓ IMAGEM', 'guia sem texto fica marcado como só imagem, para o Claude ler pela aba');
+  const antes = gravados().length;
+  T.guiasLer('teste'); girar();
+  igual(gravados().length, antes, 'nada mudou no site: nada gravado');
+  igual(mensagens().length, 0, 'nada mudou no site: nenhuma mensagem');
+  site = [guia('aula-01', 6, ''), guia('rotas', 3, 'texto novo das rotas, com o Ao2 do inicial'), guia('ao2', 1, 'guia novo')];
+  T.guiasLer('teste'); girar();
+  const m = mensagens();
+  igual(m.length, 1, 'mudou: uma mensagem só');
+  contem(m[0], '1 novo(s): "Guia ao2"', 'guia novo na mensagem');
+  contem(m[0], '1 alterado(s): "Guia rotas"', 'guia alterado na mensagem');
+  contem(m[0], '1 retirado(s): "Guia mercado"', 'guia retirado na mensagem');
+  igual(JSON.stringify(T.guiasMudancas([{ slug: 'a', versao: 2, atualizadoEm: 'x' }, { slug: 'b', versao: 1, atualizadoEm: 'y' }], { a: ['1|x', 'A'], c: ['1|z', 'C'] }).baixar.map((x) => x.g.slug + ':' + x.tipo)), '["a:alterado","b:novo"]', 'comparação pela versão e pela data');
+  igual(T.espelhoLigacoes('/js/hunt/worker.js', "import { a } from '../jogo/catalogo.js';\nconst x = await import('./pokemon-da-ficha.js');").join(' '), '/js/jogo/catalogo.js /js/hunt/pokemon-da-ficha.js', 'o espelho segue os import relativos');
+  igual(T.espelhoLigacoes('/js/jogo/modulos.js', "export const M = { a: 'shared/prey.mjs', b: 'hunt-analyser.mjs' }; const C = { cr: { caminho: 'assets/creatures.json' } };").join(' '), '/data/jogo/shared/prey.mjs /data/jogo/raiz/hunt-analyser.mjs /data/jogo/assets/creatures.json', 'o espelho pega os módulos e catálogos do jogo listados pelo site');
+  const hora = (h) => new Date(2026, 11, 11, h, 30).getTime();
+  c.guardado.set('guiasTentouEm', hora(4) - 20 * 3600e3); c.guardado.set('guiasLidoEm', hora(4) - 20 * 3600e3);
+  igual(T.guiasHoraDeLer(hora(4)), true, 'às 4h30, sem leitura no dia: lê');
+  igual(T.guiasHoraDeLer(hora(14) - 24 * 3600e3 + 3600e3), false, 'de tarde, com leitura de menos de 30 h: não lê');
+  c.guardado.set('guiasLidoEm', hora(14) - 31 * 3600e3); c.guardado.set('guiasTentouEm', hora(14) - 31 * 3600e3);
+  igual(T.guiasHoraDeLer(hora(14)), true, 'computador desligado na madrugada: lê na primeira chance depois de 30 h');
+});
+
 module.exports = { casos, pendentes };
