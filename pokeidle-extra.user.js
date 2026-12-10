@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.81
+// @version      1.82
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.81';
+  const VERSAO = '1.82';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -739,6 +739,13 @@
   // e manda a mensagem única "comprou e já anunciou". Sem esses dois dados, ou se o jogo recusar, fica o caminho antigo (a principal anuncia na leitura seguinte).
   /* 1.39 (24/11, pedido dela): "sorteio 4/18" = 4 contas da família entre 18 participantes */
   const sortTxt = (x) => (x && x.part ? ' (sorteio ' + Math.max(1, Number(x.fam) || 1) + '/' + x.part + ')' : '');
+  /* 10/12 15h50, CapivaraZen: vendeu o Tyranitar Nv 2370 e, 30 s depois, o Charizard Nv 1797 que esperava vaga desde a véspera (comprado em 9/12 23h38) subiu com a mensagem "comprou e já anunciou". Ela leu como compra nova logo depois da venda. Uma função para a mensagem do anúncio de uma compra: quem já tinha sido avisado como "espera vaga" sai como subida da fila, com o dia da compra. */
+  const quandoComprou = (t) => { const d = new Date(t), dois = (n) => String(n).padStart(2, '0'); return d.toDateString() === new Date(agora()).toDateString() ? 'hoje às ' + dois(d.getHours()) + ':' + dois(d.getMinutes()) : 'em ' + dois(d.getDate()) + '/' + dois(d.getMonth() + 1); };
+  function textoCompraAnunciada(nick, nomePk, pid, pc, preco) {
+    const rc = liquidoPk(preco), cg = typeof pc.custoG === 'number' ? pc.custoG : pc.preco, pago = pc.txt || fmt(pc.preco) + ' Gemas', res = '(' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ')';
+    if (pc.avisouFila) return '📦 ' + nick + ': abriu vaga e o ' + nomePk + ' (#' + pid + '), comprado ' + quandoComprou(pc.t) + ' por ' + pago + ', subiu da fila para anúncio a ' + fmt(preco) + ' Gemas ' + res + '. Não é compra nova.';
+    return '🎉 ' + nick + ' comprou ' + nomePk + ' (#' + pid + ') por ' + pago + sortTxt(pc) + ' e já anunciou por ' + fmt(preco) + ' Gemas ' + res + '.';
+  }
   /* o Mercado aceita 10 pokemon anunciados por conta */
   const VAGAS_MERCADO = 10, semVagaDeAnuncio = () => (S.meus || []).filter((l) => pidDe(l)).length >= VAGAS_MERCADO;
   const paradoNaConta = (pid) => !!(pid && S.pk && S.pk.has(pid) && !(S.meus || []).some((l) => pidDe(l) === pid));
@@ -766,9 +773,9 @@
           const l = ls && ls.find((x) => pidDe(x) === pid);
           if (!l) { if (n < 3) anunciarNaHora(info, nomeC, pc, linha, n + 1); else esperaVaga(); return; }
           M.pendCompras = M.pendCompras.filter((y) => y !== pc); salvar();
-          const rc = liquidoPk(l.preco), p = S.pk && S.pk.get(pid), nomeTxt = nomeCompra(p, nomeC, shinyDoSinal(linha));
+          const p = S.pk && S.pk.get(pid), nomeTxt = nomeCompra(p, nomeC, shinyDoSinal(linha));
           linha[7] = 'anunciado na hora a ' + l.preco; salvar();
-          if (!pc.avisouFila) { const cg = typeof pc.custoG === 'number' ? pc.custoG : pc.preco; avisar('🎉 ' + S.nick + ' comprou ' + nomeTxt + ' (#' + pid + ') por ' + (pc.txt || fmt(pc.preco) + ' Gemas') + sortTxt(pc) + ' e já anunciou por ' + fmt(l.preco) + ' Gemas (' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ').'); }
+          if (!pc.avisouFila) avisar(textoCompraAnunciada(S.nick, nomeTxt, pid, pc, l.preco));
           setTimeout(subirRelatorio, 1500);
         } catch (e2) { /* nada */ } }), 3500);
       } catch (e1) { /* nada */ } }, espera);
@@ -982,8 +989,8 @@
     setTimeout(() => pedirMeus((ls) => {
       const l = ls && ls.find((x) => pidDe(x) === pid);
       if (l) { const pc = pendDe(fichaTxt(p));
-        if (pc) { M.pendCompras = M.pendCompras.filter((y) => y !== pc); salvar(); const rc = liquidoPk(l.preco);
-          const cg = typeof pc.custoG === 'number' ? pc.custoG : pc.preco; fim('anunciado a ' + l.preco, '🎉 ' + nome + ' comprou ' + nomeCompra(p) + ' (#' + pid + ') por ' + (pc.txt || fmt(pc.preco) + ' Gemas') + sortTxt(pc) + ' e já anunciou por ' + fmt(l.preco) + ' Gemas (' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ').'); }
+        if (pc) { M.pendCompras = M.pendCompras.filter((y) => y !== pc); salvar();
+          fim('anunciado a ' + l.preco, textoCompraAnunciada(nome, nomeCompra(p), pid, pc, l.preco)); }
         else { const voltou = M.venceuEm && agora() - (M.venceuEm[pid] || 0) < 24 * 3600e3; if (voltou) { delete M.venceuEm[pid]; salvar(); } /* 1/12, pedido dela: anúncio que venceu e voltou diz "reanunciou" */
           fim('anunciado a ' + l.preco, (voltou ? '🔁 ' + nome + ' reanunciou ' : '✅ ' + nome + ' anunciou ') + fichaTxt(p) + ' (#' + pid + ') por ' + fmt(l.preco) + (voltou ? ' Gemas: o anúncio anterior venceu.' : ' Gemas.') + origemExtra(pid, l.preco) + (s.nota ? ' ' + String(s.nota).slice(0, 700) : '')); }
         setTimeout(subirRelatorio, 1500); }
@@ -1369,5 +1376,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();

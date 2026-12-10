@@ -1740,4 +1740,16 @@ caso('10/12 14h20: 10 compras e 4 vendas no dia, 37 anúncios e 15 comprados par
   contem(E.X.M.sinais[E.X.M.sinais.length - 1][7], 'escoando o estoque', 'a CapivaraZen marcada não entra e diz por quê');
 });
 
+/* ---------- compra que sobe da fila não é compra nova (10/12 15h50) ---------- */
+caso('10/12 15h50, CapivaraZen: vendeu o Tyranitar Nv 2370 (245 Gemas) e, 30 s depois, o Charizard Nv 1797 comprado em 9/12 23h38 por 45 subiu da fila com a mensagem "comprou Charizard Nv 1797 por 45 Gemas (sorteio 4/4) e já anunciou por 140". Ela leu como compra nova logo depois da venda (16h06). Quem já foi avisado como "espera vaga" sai como subida da fila, com o dia da compra; compra anunciada na hora continua "comprou e já anunciou"', () => {
+  const { X } = extra(5594), ontem = Date.now() - 16 * 3600e3 - 12 * 60e3, d = new Date(ontem), dois = (n) => String(n).padStart(2, '0');
+  const naFila = X.textoCompraAnunciada('CapivaraZen', 'Charizard Nv 1797', 185334097, { t: ontem, pid: 185334097, nome: 'Charizard Nv 1797', preco: 45, custoG: 45, txt: '45 Gemas', part: 4, fam: 4, avisouFila: true }, 140);
+  contem(naFila, 'abriu vaga e o Charizard Nv 1797 (#185334097), comprado ', 'diz que subiu da fila');
+  contem(naFila, d.toDateString() === new Date().toDateString() ? 'hoje às ' : 'em ' + dois(d.getDate()) + '/' + dois(d.getMonth() + 1), 'diz quando foi comprado');
+  contem(naFila, 'Não é compra nova', 'diz que não é compra nova');
+  if (/ comprou /.test(naFila) || /já anunciou/.test(naFila)) throw new Error('subida da fila saiu com o texto de compra nova: ' + naFila);
+  const naHora = X.textoCompraAnunciada('CapivaraZen', 'Tyranitar Nv 2370', 24184042, { t: Date.now(), pid: 24184042, nome: 'Tyranitar Nv 2370', preco: 120, custoG: 120, txt: '120 Gemas', part: 4, fam: 4 }, 274);
+  contem(naHora, 'CapivaraZen comprou Tyranitar Nv 2370 (#24184042) por 120 Gemas (sorteio 4/4) e já anunciou por 274 Gemas', 'compra anunciada na hora: mensagem de sempre (a mesma de 10/12 10h41)');
+});
+
 module.exports = { casos, pendentes };
