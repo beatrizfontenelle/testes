@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.114.0
+// @version      2.115.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6440,6 +6440,7 @@
         if (!versaoMaior(pub, rodando)) return;
         const t = est('versaoTentativas', null), n = t && t.v === pub ? t.n : 0;
         if (Date.now() - (Number(est('recarregouEm', 0)) || 0) < 60 * 60e3) return;
+        if (guiasRodando) return; /* 10/12 10h20: a recarga para a versão nova cortou a primeira leitura do site depois de 3 dos 55 guias. Com a leitura em andamento (menos de meia hora), a recarga espera a conferência seguinte. */
         if (n >= 12) { if (!(t && t.avisou)) { salvar('versaoTentativas', { v: pub, n, avisou: true }); enviar('⚠️ A versão ' + pub + ' do monitor está publicada, mas o Tampermonkey da principal não instalou depois de 12 recargas. Atualize na mão quando puder.'); } return; }
         salvar('versaoTentativas', { v: pub, n: n + 1 }); salvar('recarregouEm', Date.now());
         relatorio.push([Date.now(), 'monitor', 'versão ' + pub + ' publicada e a ' + rodando + ' rodando: recarrego a página (tentativa ' + (n + 1) + ' de 12)']); salvar('relatorio', relatorio);
@@ -7393,7 +7394,7 @@
     };
     proximo();
   }
-  const guiasHoraDeLer = (t) => { const h = new Date(t).getHours(), ult = est('guiasLidoEm', 0); return t - est('guiasTentouEm', 0) > 2 * 3600e3 && ((h >= 3 && h < 6 && t - ult > 40 * 3600e3) || t - ult > 54 * 3600e3); };
+  const guiasHoraDeLer = (t) => { const h = new Date(t).getHours(), ult = est('guiasLidoEm', 0); const tentou = est('guiasTentouEm', 0); /* leitura que começou e não terminou (página recarregada no meio, caso de 10/12 10h20): tenta de novo em 15 min e continua de onde parou; fora isso, uma tentativa a cada 2 h */ return t - tentou > (tentou > ult ? 15 * 60e3 : 2 * 3600e3) && ((h >= 3 && h < 6 && t - ult > 40 * 3600e3) || t - ult > 54 * 3600e3); };
   setInterval(() => { try { if (guiasHoraDeLer(Date.now())) guiasLer('rotina de 2 em 2 dias'); } catch (e) { console.warn('[monitor] site dos guias', e); } }, 10 * 60e3);
   // ---------- 2.12.17 (V3): dados do painel da central das lives ----------
   function v3Painel() {

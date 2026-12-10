@@ -1627,6 +1627,10 @@ caso('10/12 08h58 e 09h29, pedidos dela: o site dos guias é lido a cada 2 dias 
   igual(T.guiasHoraDeLer(hora(4)), false, 'às 4h30, com leitura de ontem: não lê (a cada 2 dias)');
   c.guardado.set('guiasLidoEm', hora(14) - 55 * 3600e3); c.guardado.set('guiasTentouEm', hora(14) - 55 * 3600e3);
   igual(T.guiasHoraDeLer(hora(14)), true, 'computador desligado na madrugada: lê na primeira chance depois de 54 h');
+  c.guardado.set('guiasLidoEm', 0); c.guardado.set('guiasTentouEm', hora(14) - 20 * 60e3);
+  igual(T.guiasHoraDeLer(hora(14)), true, '10/12 10h20: a primeira leitura foi cortada por uma recarga da página depois de 3 guias; leitura que não terminou tenta de novo em 15 min, não em 2 h');
+  c.guardado.set('guiasTentouEm', hora(14) - 10 * 60e3);
+  igual(T.guiasHoraDeLer(hora(14)), false, 'antes dos 15 min ainda espera');
 });
 
 /* ---------- lembretes da Loja (10/12 09h51, reclamação dela) ---------- */
