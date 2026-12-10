@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.111.0
+// @version      2.112.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -7237,14 +7237,17 @@
     if (v3n && Date.now() - v3n.inicio > 60 * 60e3) { v3NoiteLog('travou na fase ' + v3n.fase + ': desisti'); v3n = null; }
     const d = new Date(); if (!v3n && d.getHours() === V3N_HORA && est('v3NoiteDia', '') !== diaLocal(Date.now()) && est('v3Noite', true) !== false) v3NoiteComecar(false);
   } catch (e) {} }, 5 * 60e3);
-  /* ---------- 10/12 08h58, pedido dela: o site dos guias (pokeidleguide.io) lido todo dia de madrugada, sozinho ----------
+  /* ---------- 10/12 08h58, pedido dela: o site dos guias (pokeidleguide.io) lido sozinho, de madrugada ----------
      "eu preciso que essa consulta seja contínua, uma vez por dia, de madrugada: entrar, ver se teve guia novo, se teve alguma atualização de guia dos antigos."
      O que faz, sem abrir janela e sem tocar no jogo: baixa a lista dos guias, compara a versão e a data de cada um com a última leitura, grava o texto inteiro de cada guia novo ou alterado no repositório privado (guias/SLUG.md, com o índice em guias/INDICE.md e o registro em guias/MUDANCAS.md) e manda UMA mensagem só quando houver guia novo, alterado ou retirado. Na primeira leitura grava tudo e não manda nada.
      As imagens de cada guia (a capa e as de dentro do texto) vão para guias/imagens/SLUG/, para o Claude abrir cada uma em tamanho real e escrever o que está nelas; guia cuja imagem falhou volta à fila no dia seguinte.
-     Junto vai o espelho do site inteiro (site/espelho.json; pedido dela de 10/12 09h16: "todas as abas, tudo, absolutamente tudo"): o código de todas as abas (a partir do /app.js: /hunt, Calculadora de XP, Vale a pena?, Precificar, Mercado, Pokédex, Ideias, PvP Mensal, WishList, Tier List), os dados do jogo que as calculadoras usam e as respostas do site para o Mercado, as Ideias, a Tier List da staff e a Pokédex, guardados como texto para o Claude ler e rodar as mesmas contas fora do navegador dela. Nada do site é executado aqui.
-     Quando: entre 3h e 6h, uma vez por dia. Se o computador passou a madrugada desligado, lê na primeira chance depois de 30 h sem leitura. */
+     Decisão dela de 10/12 09h29 (muda o "todo dia" e o "site inteiro" de mais cedo): checar a cada 2 dias; do site importam as calculadoras (/hunt, Calculadora de XP, Vale a pena?, Precificar), o Mercado (tendências, o que o Top 50 compra) e os guias; "é mais comparar se tá igual ou não, e se tiver, não tem nada para fazer".
+     Calculadoras: o bot baixa o código delas e os dados do jogo que elas usam, compara arquivo por arquivo com a última leitura e só grava (site/espelho.json) quando algum mudou, dizendo quais. Código que mudou entra na mensagem, porque a calculadora de caça do script precisa ser conferida de novo. Mercado: o resumo do site vai para site/mercado.json a cada leitura. Ficam de fora PvP Mensal, Pokédex, Ideias, WishList e Tier List. Nada do site é executado aqui.
+     Quando: entre 3h e 6h, a cada 2 dias. Se o computador passou a madrugada desligado, lê na primeira chance depois de 54 h sem leitura. */
   const GUIAS_SITE = 'https://pokeidleguide.io', GUIAS_MAX = 400, ESPELHO_MAX = 320;
-  const ESPELHO_INICIO = ['/app.js', '/js/hunt/worker.js', '/js/comprar/worker.js', '/js/xp/ficha.js', '/api/mercado/resumo', '/api/mercado/estado', '/api/calibracao/resumo', '/api/ideias', '/api/tier-staff', '/data/pokedex_portal.json', '/data/tier-catalogo.json', '/data/pvp-mensal/2026-11.json', '/data/jogo/hunts.json', '/data/jogo/constantes.json', '/data/jogo/versao.json', '/data/jogo/ritmo-do-jogo.json', '/data/jogo/mapas-trocados.json', '/js/precificar/tabela-shiny.js', '/api/wishlist'];
+  const ESPELHO_CODIGO = ['/js/hunt/index.js', '/js/hunt/worker.js', '/js/xp/index.js', '/js/comprar/index.js', '/js/comprar/worker.js', '/js/precificar/index.js', '/js/mercado/index.js', '/data/jogo/hunts.json', '/data/jogo/constantes.json', '/data/jogo/versao.json', '/data/jogo/ritmo-do-jogo.json', '/data/jogo/mapas-trocados.json'];
+  const ESPELHO_MERCADO = ['/api/mercado/resumo', '/api/mercado/estado', '/api/calibracao/resumo', '/api/wishlist'];
+  const ESPELHO_FORA = /^\/(vendor|assets)\/|^\/js\/(tier|ideias|wishlist|pvp-mensal|guias|home|pokedex)\//;
   let guiasRodando = null;
   function guiasPegar(caminho, fim) {
     GM_xmlhttpRequest({ method: 'GET', url: GUIAS_SITE + caminho, timeout: 60000,
@@ -7274,10 +7277,11 @@
       corpo || 'SÓ IMAGEM: este guia não tem texto, o conteúdo está na imagem da capa. O bot não lê imagem: o Claude precisa abrir a imagem guardada (linha "imagens deste guia") e escrever o que está nela.', ''].filter((x) => x !== '').join('\n') + '\n';
   }
   /* Uma função para a mensagem deste tipo (regra 7). Devolve '' quando não há o que dizer. */
-  function guiasMensagem(novos, alterados, sairam) {
-    if (!novos.length && !alterados.length && !sairam.length) return '';
+  function guiasMensagem(novos, alterados, sairam, codigo) {
+    if (!novos.length && !alterados.length && !sairam.length && !codigo.length) return '';
     const lista = (v) => v.slice(0, 8).map((x) => '"' + x + '"').join(', ') + (v.length > 8 ? ' e mais ' + (v.length - 8) : '');
-    return '📚 Guias do site (pokeidleguide.io), leitura de hoje: ' + [novos.length ? novos.length + ' novo(s): ' + lista(novos) : '', alterados.length ? alterados.length + ' alterado(s): ' + lista(alterados) : '', sairam.length ? sairam.length + ' retirado(s): ' + lista(sairam) : ''].filter(Boolean).join('. ') + '. O texto inteiro já está no GitHub (pasta guias). Peça ao Claude "leia os guias que mudaram" para ele dizer o que muda para você.';
+    const guias = [novos.length ? novos.length + ' novo(s): ' + lista(novos) : '', alterados.length ? alterados.length + ' alterado(s): ' + lista(alterados) : '', sairam.length ? sairam.length + ' retirado(s): ' + lista(sairam) : ''].filter(Boolean).join('. ');
+    return '📚 Site dos guias (pokeidleguide.io): ' + [guias ? 'guias, ' + guias + '. O texto inteiro já está no GitHub (pasta guias)' : '', codigo.length ? 'o código das calculadoras mudou em ' + codigo.length + ' arquivo(s) (' + codigo.slice(0, 5).map((x) => x.split('/').slice(-2).join('/')).join(', ') + ')' : ''].filter(Boolean).join('; ') + '. Peça ao Claude "veja o que mudou no site" para ele dizer o que muda para você.';
   }
   function guiasLer(origem) {
     if (guiasRodando) return;
@@ -7291,9 +7295,10 @@
       v3NoiteLog('guias do site (' + origem + '): ' + (motivo ? 'PAREI: ' + motivo : R.lista.length + ' guias no site; ' + (primeira ? 'primeira leitura, ' + n + ' gravados' : R.novos.length + ' novo(s), ' + R.alterados.length + ' alterado(s), ' + R.sairam.length + ' retirado(s)') + '; ' + R.imagens + ' imagem(ns) guardada(s)' + (R.falhas ? '; ' + R.falhas + ' falha(s), tento de novo na próxima' : '') + '; ' + min + ' min'));
       if (motivo) return;
       salvar('guiasLidoEm', Date.now());
-      const msg = primeira ? '' : guiasMensagem(R.novos, R.alterados, R.sairam);
-      if (msg) { relatorio.push([Date.now(), 'guias do site', msg]); salvar('relatorio', relatorio); enviar(msg, true); }
-      espelhoLer();
+      espelhoLer((codigo) => {
+        const msg = guiasMensagem(primeira ? [] : R.novos, primeira ? [] : R.alterados, primeira ? [] : R.sairam, codigo);
+        if (msg) { relatorio.push([Date.now(), 'site dos guias', msg]); salvar('relatorio', relatorio); enviar(msg, true); }
+      });
     };
     const indice = () => {
       if (!R.novos.length && !R.alterados.length && !R.sairam.length) return fechar('');
@@ -7338,20 +7343,34 @@
   function espelhoLigacoes(caminho, texto) {
     const out = [];
     if (!/\.m?js$/.test(caminho)) return out;
-    for (const m of texto.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) { try { const u = new URL(m[1], GUIAS_SITE + caminho).pathname; if (!/^\/vendor\//.test(u)) out.push(u); } catch (e) {} }
+    for (const m of texto.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) { try { const u = new URL(m[1], GUIAS_SITE + caminho).pathname; if (!ESPELHO_FORA.test(u)) out.push(u); } catch (e) {} }
     if (/\/jogo\/modulos\.js$/.test(caminho)) for (const m of texto.matchAll(/['"]((?:[\w-]+\/)*[\w.-]+\.(?:mjs|json))['"]/g)) out.push('/data/jogo/' + (m[1].includes('/') ? m[1] : 'raiz/' + m[1]));
     return out;
   }
-  function espelhoLer() {
-    const arquivos = {}, fila = ESPELHO_INICIO.slice(), pedidos = new Set(fila), faltas = [];
-    const fim = () => {
-      const nomes = Object.keys(arquivos).sort(), corpo = JSON.stringify(Object.fromEntries(nomes.map((k) => [k, arquivos[k]]))), h = v3Hash(corpo);
-      if (nomes.length < 10) return v3NoiteLog('espelho do site: só ' + nomes.length + ' arquivos vieram, não gravei' + (faltas.length ? ' (faltaram ' + faltas.slice(0, 5).join(', ') + ')' : ''));
-      if (est('espelhoHash', '') === h) return v3NoiteLog('espelho do site: igual ao de ontem (' + nomes.length + ' arquivos)');
-      ghSubir('site/espelho.json', corpo, 'espelho do site ' + quando(Date.now()), (ok, mot) => { if (ok) salvar('espelhoHash', h); v3NoiteLog('espelho do site: ' + (ok ? 'MUDOU, gravado (' + nomes.length + ' arquivos, ' + corpo.length + ' caracteres' + (faltas.length ? '; não vieram: ' + faltas.slice(0, 8).join(', ') : '') + ')' : 'falhou: ' + mot)); });
+  /* Marca de um texto olhando todas as letras (duas somas independentes): a troca de um único número num arquivo de mesmo tamanho tem de aparecer. O v3Hash olha uma letra a cada sete e serve só para a wiki. */
+  const marcaInteira = (t) => { let h1 = 5381, h2 = 52711; for (let i = 0; i < t.length; i++) { const ch = t.charCodeAt(i); h1 = ((h1 << 5) + h1 + ch) | 0; h2 = (Math.imul(h2, 33) ^ ch) | 0; } return t.length + ':' + h1 + ':' + h2; };
+  function espelhoLer(fim) {
+    const arquivos = {}, fila = ESPELHO_CODIGO.slice(), pedidos = new Set(fila), faltas = [];
+    const mercado = (i, M) => {
+      if (i < ESPELHO_MERCADO.length) return guiasPegar(ESPELHO_MERCADO[i], (txt) => { if (txt !== null) M[ESPELHO_MERCADO[i]] = txt; mercado(i + 1, M); });
+      if (!Object.keys(M).length) return v3NoiteLog('Mercado do site: nada veio');
+      ghSubir('site/mercado.json', JSON.stringify(M), 'Mercado do site ' + quando(Date.now()), (ok, mot) => v3NoiteLog('Mercado do site: ' + (ok ? 'gravado (' + Object.keys(M).join(', ') + ')' : 'falhou: ' + mot)));
+    };
+    const fechar = (codigo) => { fim(codigo); mercado(0, {}); };
+    const pronto = () => {
+      const nomes = Object.keys(arquivos).sort(), antes = est('espelhoPartes', {}) || {}, agora = Object.fromEntries(nomes.map((k) => [k, marcaInteira(arquivos[k])])), primeira = !Object.keys(antes).length;
+      const perdidos = faltas.filter((k) => k in antes);
+      if (nomes.length < 10 || perdidos.length) { v3NoiteLog('calculadoras do site: ' + (perdidos.length ? perdidos.length + ' arquivo(s) não vieram (' + perdidos.slice(0, 5).join(', ') + ')' : 'só ' + nomes.length + ' arquivos vieram') + '; não comparei, tento na próxima'); return fechar([]); }
+      const mudou = nomes.filter((k) => antes[k] !== agora[k]).concat(Object.keys(antes).filter((k) => !(k in agora)));
+      if (!mudou.length) { v3NoiteLog('calculadoras do site: iguais à última leitura (' + nomes.length + ' arquivos), nada a fazer'); return fechar([]); }
+      ghSubir('site/espelho.json', JSON.stringify(Object.fromEntries(nomes.map((k) => [k, arquivos[k]]))), 'calculadoras do site ' + quando(Date.now()), (ok, mot) => {
+        if (ok) salvar('espelhoPartes', agora);
+        v3NoiteLog('calculadoras do site: ' + (ok ? (primeira ? 'primeira cópia' : 'MUDARAM ' + mudou.length + ' (' + mudou.slice(0, 12).join(', ') + ')') + ', gravado (' + nomes.length + ' arquivos' + (faltas.length ? '; não existem no site: ' + faltas.slice(0, 8).join(', ') : '') + ')' : 'falhou: ' + mot));
+        fechar(ok && !primeira ? mudou.filter((k) => /^\/js\//.test(k)) : []);
+      });
     };
     const proximo = () => {
-      const c = fila.shift(); if (!c) return fim();
+      const c = fila.shift(); if (!c) return pronto();
       guiasPegar(c, (txt) => {
         if (txt === null) faltas.push(c);
         else { arquivos[c] = txt; for (const l of espelhoLigacoes(c, txt)) if (!pedidos.has(l) && pedidos.size < ESPELHO_MAX) { pedidos.add(l); fila.push(l); } }
@@ -7360,8 +7379,8 @@
     };
     proximo();
   }
-  const guiasHoraDeLer = (t) => { const h = new Date(t).getHours(), ult = est('guiasLidoEm', 0); return t - est('guiasTentouEm', 0) > 2 * 3600e3 && ((h >= 3 && h < 6 && diaLocal(ult) !== diaLocal(t)) || t - ult > 30 * 3600e3); };
-  setInterval(() => { try { if (guiasHoraDeLer(Date.now())) guiasLer('rotina diária'); } catch (e) { console.warn('[monitor] guias do site', e); } }, 10 * 60e3);
+  const guiasHoraDeLer = (t) => { const h = new Date(t).getHours(), ult = est('guiasLidoEm', 0); return t - est('guiasTentouEm', 0) > 2 * 3600e3 && ((h >= 3 && h < 6 && t - ult > 40 * 3600e3) || t - ult > 54 * 3600e3); };
+  setInterval(() => { try { if (guiasHoraDeLer(Date.now())) guiasLer('rotina de 2 em 2 dias'); } catch (e) { console.warn('[monitor] site dos guias', e); } }, 10 * 60e3);
   // ---------- 2.12.17 (V3): dados do painel da central das lives ----------
   function v3Painel() {
     const metas = Object.assign({ gemas: 10000, aoe: 0, bilhete: 0 }, est('v3Metas', {}) || {}), c = v3Cfg();

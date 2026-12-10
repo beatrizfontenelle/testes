@@ -1565,15 +1565,18 @@ const pendentes = [
 ];
 
 /* ---------- guias do site lidos todo dia (10/12 08h58, pedido dela) ---------- */
-caso('10/12 08h58, pedido dela: o site dos guias é lido todo dia; a primeira leitura grava tudo calada, e depois só guia novo, alterado ou retirado vira mensagem (uma só)', () => {
+caso('10/12 08h58 e 09h29, pedidos dela: o site dos guias é lido a cada 2 dias (era todo dia até as 09h29); a primeira leitura grava tudo calada; depois só guia novo, alterado ou retirado, ou código de calculadora que mudou, vira mensagem (uma só); código igual não é gravado de novo', () => {
   const c = principal(1000, { ghChave: 'github_pat_' + 'x'.repeat(40) }), T = c.T;
   const guia = (slug, versao, corpo) => ({ slug, titulo: 'Guia ' + slug, categoria: 'caca', tags: ['Caça'], autor: { id: '1', nome: 'Autora' }, atualizadoPor: { id: '2', nome: 'Editor' }, versao, criadoEm: '2026-11-18T10:00:00.000Z', atualizadoEm: '2026-11-' + (10 + versao) + 'T10:00:00.000Z', capaUrl: '/api/imagens/guias/x.png', resumo: '', corpo });
+  let codigoDoSite = null;
   let site = [guia('aula-01', 6, ''), guia('rotas', 2, 'texto das rotas ![mapa](/api/imagens/guias/2026/mapa.png) fim'), guia('mercado', 1, 'texto do mercado')];
   /* responde, na ordem, tudo o que o bot pedir ao site e ao GitHub, até ele parar de pedir */
-  const girar = () => { let i = 0; for (let voltas = 0; voltas < 500; voltas++) { const p = c.pedidos.slice(i).find((x) => /pokeidleguide\.io|contents\/(guias|site)\//.test(x.url) && !x.feito); if (!p) break; p.feito = true;
+  const girar = () => { let i = 0; for (let voltas = 0; voltas < 500; voltas++) { const p = c.pedidos.slice(i).find((x) => /pokeidleguide\.io|contents\/(guias|site)\/|sendMessage/.test(x.url) && !x.feito); if (!p) break; p.feito = true;
+    if (/sendMessage/.test(p.url)) { p.onload({ status: 200, responseText: '{"ok":true,"result":{"message_id":1}}' }); continue; }
     if (/api\/guias\?pagina=1$/.test(p.url)) p.onload({ status: 200, responseText: JSON.stringify({ guias: site.map((g) => Object.assign({}, g, { corpo: undefined })), total: site.length, pagina: 1, paginas: 1 }) });
     else if (/api\/guias\//.test(p.url)) { const g = site.find((x) => p.url.endsWith('/' + x.slug)); p.onload(g ? { status: 200, responseText: JSON.stringify({ guia: g }) } : { status: 404, responseText: '' }); }
     else if (/api\/imagens\//.test(p.url)) p.onload({ status: 200, response: new Uint8Array([137, 80, 78, 71, 1, 2, 3]).buffer });
+    else if (codigoDoSite && /pokeidleguide\.io\/(js|data)\//.test(p.url)) p.onload({ status: 200, responseText: codigoDoSite(p.url) });
     else if (/pokeidleguide\.io/.test(p.url)) p.onload({ status: 404, responseText: '' });
     else p.onload({ status: 201, responseText: JSON.stringify({ content: { sha: 'abc' } }) }); } };
   const gravados = () => c.pedidos.filter((p) => p.method === 'PUT' && /contents\/guias\//.test(p.url)).map((p) => decodeURIComponent(p.url.split('/contents/')[1]));
@@ -1600,14 +1603,30 @@ caso('10/12 08h58, pedido dela: o site dos guias é lido todo dia; a primeira le
   igual(JSON.stringify(T.guiasMudancas([{ slug: 'a', versao: 2, atualizadoEm: 'x' }, { slug: 'b', versao: 1, atualizadoEm: 'y' }], { a: ['1|x', 'A'], c: ['1|z', 'C'] }, {}).baixar.map((x) => x.g.slug + ':' + x.tipo)), '["a:alterado","b:novo"]', 'comparação pela versão e pela data');
   igual(JSON.stringify(T.guiasMudancas([{ slug: 'a', versao: 1, atualizadoEm: 'x' }, { slug: 'b', versao: 1, atualizadoEm: 'y' }], { a: ['1|x', 'A'], b: ['1|y', 'B'] }, { a: '1|x' }).baixar.map((x) => x.g.slug + ':' + x.tipo)), '["b:imagens"]', 'guia sem mudança cujas imagens ainda não foram guardadas volta à fila só pelas imagens');
   igual(T.espelhoLigacoes('/js/hunt/worker.js', "import { a } from '../jogo/catalogo.js';\nconst x = await import('./pokemon-da-ficha.js');").join(' '), '/js/jogo/catalogo.js /js/hunt/pokemon-da-ficha.js', 'o espelho segue os import relativos');
-  igual(T.espelhoLigacoes('/app.js', "import { marked } from './vendor/marked.esm.js'; import('./js/tier/index.js');").join(' '), '/js/tier/index.js', 'o espelho entra em todas as abas a partir do app.js e deixa de fora as bibliotecas de terceiros');
+  igual(T.espelhoLigacoes('/js/hunt/index.js', "import { marked } from '../../vendor/marked.esm.js'; import('../tier/index.js'); import { analisar } from '../jogo/motor.js';").join(' '), '/js/jogo/motor.js', 'o espelho fica nas calculadoras: bibliotecas de terceiros e as abas que ela dispensou em 10/12 09h29 (Tier List, Ideias, PvP Mensal, Pokédex, WishList) ficam de fora');
   igual(T.espelhoLigacoes('/js/jogo/modulos.js', "export const M = { a: 'shared/prey.mjs', b: 'hunt-analyser.mjs' }; const C = { cr: { caminho: 'assets/creatures.json' } };").join(' '), '/data/jogo/shared/prey.mjs /data/jogo/raiz/hunt-analyser.mjs /data/jogo/assets/creatures.json', 'o espelho pega os módulos e catálogos do jogo listados pelo site');
+  const copias = () => c.pedidos.filter((p) => p.method === 'PUT' && /contents\/site\/espelho\.json/.test(p.url)).length;
+  let motor = 'versão 1';
+  codigoDoSite = (u) => (/jogo\/motor\.js$/.test(u) ? motor : /hunt\/index\.js$/.test(u) ? "import { analisar } from '../jogo/motor.js';" : 'conteúdo de ' + u.split('pokeidleguide.io')[1]);
+  T.guiasLer('teste'); girar();
+  igual(copias(), 1, 'primeira leitura das calculadoras: uma cópia gravada');
+  const avisos = () => T.relatorio.filter((x) => x[1] === 'site dos guias').map((x) => String(x[2]));
+  igual(avisos().length, 1, 'primeira cópia das calculadoras não gera aviso (o único até aqui é o dos guias)');
+  T.guiasLer('teste'); girar();
+  igual(copias(), 1, 'código igual: nada gravado de novo');
+  igual(avisos().length, 1, 'código igual: nenhum aviso');
+  motor = 'versão 2';
+  T.guiasLer('teste'); girar();
+  igual(copias(), 2, 'um arquivo mudou: cópia nova gravada');
+  igual(avisos().length, 2, 'código que mudou: um aviso');
+  contem(avisos()[1], 'o código das calculadoras mudou em 1 arquivo(s) (jogo/motor.js)', 'código que mudou entra na mensagem, com o nome do arquivo');
   const hora = (h) => new Date(2026, 11, 11, h, 30).getTime();
-  c.guardado.set('guiasTentouEm', hora(4) - 20 * 3600e3); c.guardado.set('guiasLidoEm', hora(4) - 20 * 3600e3);
-  igual(T.guiasHoraDeLer(hora(4)), true, 'às 4h30, sem leitura no dia: lê');
-  igual(T.guiasHoraDeLer(hora(14) - 24 * 3600e3 + 3600e3), false, 'de tarde, com leitura de menos de 30 h: não lê');
-  c.guardado.set('guiasLidoEm', hora(14) - 31 * 3600e3); c.guardado.set('guiasTentouEm', hora(14) - 31 * 3600e3);
-  igual(T.guiasHoraDeLer(hora(14)), true, 'computador desligado na madrugada: lê na primeira chance depois de 30 h');
+  c.guardado.set('guiasTentouEm', hora(4) - 47 * 3600e3); c.guardado.set('guiasLidoEm', hora(4) - 47 * 3600e3);
+  igual(T.guiasHoraDeLer(hora(4)), true, 'às 4h30, com a última leitura há 2 dias: lê');
+  c.guardado.set('guiasLidoEm', hora(4) - 23 * 3600e3);
+  igual(T.guiasHoraDeLer(hora(4)), false, 'às 4h30, com leitura de ontem: não lê (a cada 2 dias)');
+  c.guardado.set('guiasLidoEm', hora(14) - 55 * 3600e3); c.guardado.set('guiasTentouEm', hora(14) - 55 * 3600e3);
+  igual(T.guiasHoraDeLer(hora(14)), true, 'computador desligado na madrugada: lê na primeira chance depois de 54 h');
 });
 
 module.exports = { casos, pendentes };
