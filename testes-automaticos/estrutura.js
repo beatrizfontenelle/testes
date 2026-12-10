@@ -64,4 +64,10 @@ caso('comentários: nenhum comentário novo de linha única com // (o motivo de 
   for (const f of SCRIPTS) { const pub = publicado(f); if (pub === null) continue; const a = linhas(pub), b = linhas(ler(f)); if (b > a) throw new Error(f + ': ' + (b - a) + ' comentário(s) novo(s) com //'); }
 });
 
+caso('mapa do código: MAPA-DO-CODIGO.md está em dia e cada decisão de decisoes.json tem a sua função uma única vez (se falhar: node testes-automaticos/mapa.js)', () => {
+  const mapa = require('./mapa.js'), f = mapa.faltas();
+  if (f.length) throw new Error(f.join('; '));
+  if (!fs.existsSync(mapa.ARQUIVO) || fs.readFileSync(mapa.ARQUIVO, 'utf8') !== mapa.gerar()) throw new Error('o mapa está velho: rode "node testes-automaticos/mapa.js" e inclua o MAPA-DO-CODIGO.md no commit');
+});
+
 module.exports = { casos };

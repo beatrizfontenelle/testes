@@ -1,0 +1,26 @@
+{
+  "_": "Onde mora cada decisão (regra 1 do CLAUDE.md: uma decisão, uma função). O mapa do código acha a linha de cada função; o teste de estrutura falha se alguma sumir ou existir duas vezes. Ao criar ou trocar a função de uma decisão, mudar aqui no mesmo commit.",
+  "pokeidle-monitor.user.js": {
+    "Compra em Gemas: função central de lance, com a trava única de gasto": ["agendarLance"],
+    "Compra de reforço do PvP": ["reforcoComprar"],
+    "Compra feita por uma conta extra": ["compraDaExtra"],
+    "Trava da revenda": ["travaRevenda"],
+    "Preço de um anúncio (preço único)": ["precoUnico"],
+    "Mudança de preço de anúncio (escada)": ["ajustarPrecos", "mudarAuto", "mudarPreco"],
+    "Descida do shiny comprado para revenda": ["descidaShiny"],
+    "Anúncio automático das compras das extras e quem sobe na vaga": ["v3AnunciarComprasExtras", "quemSobeNaVaga"],
+    "Troca de caça e de pokemon ativo": ["comandoHunt", "acharHunt", "trocarCaca", "trocarLutadorEHunt"],
+    "Valor de uma hunt para o conselheiro": ["valorHunt", "effHunt"],
+    "Mensagem no Telegram (toda mensagem sai por aqui)": ["enviar"],
+    "Pergunta com botões de sim e não": ["propor"],
+    "Comandos que ela manda pelo Telegram": ["tgComando"],
+    "Relatório para o GitHub": ["ghRelatorio", "baixarArquivoCom", "ghSubir"],
+    "Painel das 4 contas": ["v3Painel"],
+    "Rotina da madrugada (saúde do jogo, wiki, faixas do PvP)": ["v3NoiteComecar", "v3NoiteFase", "v3NoiteWiki"],
+    "Censo dos shiny do servidor": ["censoComecar"],
+    "Guias do pokeidleguide.io lidos todo dia e espelho do /hunt do site": ["guiasLer", "guiasMudancas", "guiasMensagem", "espelhoLer"]
+  },
+  "pokeidle-lives.user.js": {
+    "Resgate automático de XP (Twitch e Kick)": ["autoXp"]
+  }
+}
