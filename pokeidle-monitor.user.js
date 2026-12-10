@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.109.0
+// @version      2.110.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -2487,11 +2487,12 @@
   // A chave de escrita fica só no Tampermonkey deste perfil (menu "Colar a chave do GitHub"); nunca vem no arquivo do script.
   const GH_REPO = 'beatrizfontenelle/relatorios', GH_RAMO = 'main', GH_AUTO_MS = 15 * 60e3;
   const ghChave = () => { try { return String(GM_getValue('ghChave', '') || ''); } catch (e) { return ''; } };
-  function ghB64(texto) { // texto (UTF-8) em base64, aos pedaços: o arquivo da principal tem alguns MB
-    const u = new TextEncoder().encode(texto), N = 0x2000 * 3; let out = '';
+  function b64DeBytes(u) { /* bytes em base64, aos pedaços: o arquivo da principal tem alguns MB */
+    const N = 0x2000 * 3; let out = '';
     for (let i = 0; i < u.length; i += N) out += btoa(String.fromCharCode.apply(null, u.subarray(i, i + N)));
     return out;
   }
+  const ghB64 = (texto) => b64DeBytes(new TextEncoder().encode(texto));
   const ghUrl = (caminho) => 'https://api.github.com/repos/' + GH_REPO + '/contents/' + String(caminho).split('/').map(encodeURIComponent).join('/');
   function ghShaDe(caminho, cab, cb) { // a lista da pasta traz o sha de cada arquivo, mesmo dos grandes
     const i = caminho.lastIndexOf('/'), pasta = i > 0 ? caminho.slice(0, i) : '', nome = caminho.slice(i + 1);
@@ -2597,10 +2598,10 @@
     return ['lido em ' + quando(tr.em) + (er && er.em > tr.em ? ' (a leitura de ' + quando(er.em) + ' falhou: ' + er.msg + ')' : ''), topo.slice(0, 4500), 'Últimas partidas: ' + (ps.length ? ps.join(' ; ') : '(não achei a lista)')];
   }
   // grava (cria ou substitui) um arquivo no repositório. fim(ok, motivo)
-  function ghSubir(caminho, texto, msg, fim) {
+  function ghSubir(caminho, texto, msg, fim, jaEmBase64) {
     fim = fim || (() => {});
     const chave = ghChave(); if (!chave) return fim(false, 'sem a chave do GitHub');
-    let conteudo; try { conteudo = ghB64(texto); } catch (e) { return fim(false, 'não consegui preparar o arquivo'); }
+    let conteudo; try { conteudo = jaEmBase64 ? texto : ghB64(texto); } catch (e) { return fim(false, 'não consegui preparar o arquivo'); }
     const cab = { Authorization: 'Bearer ' + chave, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
     const shas = (() => { try { return GM_getValue('ghShas', {}) || {}; } catch (e) { return {}; } })();
     const tentar = (sha, vez) => GM_xmlhttpRequest({ method: 'PUT', url: ghUrl(caminho), headers: cab, timeout: 240000,
@@ -7239,6 +7240,7 @@
   /* ---------- 10/12 08h58, pedido dela: o site dos guias (pokeidleguide.io) lido todo dia de madrugada, sozinho ----------
      "eu preciso que essa consulta seja contínua, uma vez por dia, de madrugada: entrar, ver se teve guia novo, se teve alguma atualização de guia dos antigos."
      O que faz, sem abrir janela e sem tocar no jogo: baixa a lista dos guias, compara a versão e a data de cada um com a última leitura, grava o texto inteiro de cada guia novo ou alterado no repositório privado (guias/SLUG.md, com o índice em guias/INDICE.md e o registro em guias/MUDANCAS.md) e manda UMA mensagem só quando houver guia novo, alterado ou retirado. Na primeira leitura grava tudo e não manda nada.
+     As imagens de cada guia (a capa e as de dentro do texto) vão para guias/imagens/SLUG/, para o Claude abrir cada uma em tamanho real e escrever o que está nelas; guia cuja imagem falhou volta à fila no dia seguinte.
      Junto vai o espelho do /hunt do site (site-hunt/espelho.json): os arquivos da calculadora e os dados que ela usa, guardados como texto para o Claude rodar a mesma conta fora do navegador dela. Nada do site é executado aqui.
      Quando: entre 3h e 6h, uma vez por dia. Se o computador passou a madrugada desligado, lê na primeira chance depois de 30 h sem leitura. */
   const GUIAS_SITE = 'https://pokeidleguide.io', GUIAS_MAX = 400, ESPELHO_MAX = 220;
@@ -7249,19 +7251,27 @@
       onload: (r) => (r.status === 200 ? fim(String(r.responseText || ''), '') : fim(null, 'o site respondeu ' + r.status)),
       onerror: () => fim(null, 'falha de rede com o site'), ontimeout: () => fim(null, 'o site demorou demais') });
   }
+  function guiasPegarBytes(caminho, fim) {
+    GM_xmlhttpRequest({ method: 'GET', url: GUIAS_SITE + caminho, timeout: 120000, responseType: 'arraybuffer',
+      onload: (r) => { let b = null; try { if (r.status === 200 && r.response) { const u = new Uint8Array(r.response); if (u.length && u.length < 30e6) b = b64DeBytes(u); } } catch (e) {} fim(b); },
+      onerror: () => fim(null), ontimeout: () => fim(null) });
+  }
   const guiaMarca = (g) => (Number(g.versao) || 0) + '|' + String(g.atualizadoEm || '');
-  /* Compara a lista do site com a última leitura. vistos: { slug: [marca, título] }. */
-  function guiasMudancas(lista, vistos) {
+  const guiaImagens = (g) => [...new Set([g.capaUrl].concat(String(g.corpo || '').match(/\/api\/imagens\/[^\s)"'<>\]]+/g) || []).filter(Boolean))];
+  const guiaImagemNome = (slug, i, endereco) => 'guias/imagens/' + slug + '/' + String(i + 1).padStart(2, '0') + '-' + String(endereco).split('/').pop().replace(/[^\w.-]/g, '').slice(-40);
+  /* Compara a lista do site com a última leitura. vistos: { slug: [marca, título] }; feitas: { slug: marca } dos guias com as imagens já guardadas. */
+  function guiasMudancas(lista, vistos, feitas) {
     const baixar = [], naLista = new Set();
-    for (const g of lista) { if (!g || !g.slug) continue; naLista.add(g.slug); const a = vistos[g.slug]; if (!a) baixar.push({ g, tipo: 'novo' }); else if (a[0] !== guiaMarca(g)) baixar.push({ g, tipo: 'alterado' }); }
+    for (const g of lista) { if (!g || !g.slug) continue; naLista.add(g.slug); const a = vistos[g.slug], m = guiaMarca(g); if (!a) baixar.push({ g, tipo: 'novo' }); else if (a[0] !== m) baixar.push({ g, tipo: 'alterado' }); else if (feitas[g.slug] !== m) baixar.push({ g, tipo: 'imagens' }); }
     return { baixar, sairam: Object.keys(vistos).filter((s) => !naLista.has(s)) };
   }
   function guiaArquivo(g) {
     const corpo = String(g.corpo || '').trim(), nome = (x) => String((x && x.nome) || '?');
     return ['# ' + String(g.titulo || g.slug), '',
       'slug: ' + g.slug + ' | categoria: ' + String(g.categoria || '?') + ' | tags: ' + (Array.isArray(g.tags) ? g.tags.join(', ') : '') + ' | autor: ' + nome(g.autor) + ' | última edição por: ' + nome(g.atualizadoPor) + ' | versão ' + (Number(g.versao) || 0) + ' | criado em ' + String(g.criadoEm || '?') + ' | atualizado em ' + String(g.atualizadoEm || '?') + ' | baixado pelo bot em ' + quando(Date.now()),
-      g.capaUrl ? 'capa: ' + GUIAS_SITE + g.capaUrl : '', g.resumo ? 'resumo: ' + String(g.resumo) : '', '',
-      corpo || 'SÓ IMAGEM: este guia não tem texto, o conteúdo está na imagem da capa. O bot não lê imagem: o Claude precisa abrir o site pela aba do Chrome para ler.', ''].filter((x) => x !== '').join('\n') + '\n';
+      g.capaUrl ? 'capa: ' + GUIAS_SITE + g.capaUrl : '', g.resumo ? 'resumo: ' + String(g.resumo) : '',
+      guiaImagens(g).length ? 'imagens deste guia (' + guiaImagens(g).length + '; a primeira é a capa): ' + guiaImagens(g).map((u, i) => guiaImagemNome(g.slug, i, u)).join(', ') : '', '',
+      corpo || 'SÓ IMAGEM: este guia não tem texto, o conteúdo está na imagem da capa. O bot não lê imagem: o Claude precisa abrir a imagem guardada (linha "imagens deste guia") e escrever o que está nela.', ''].filter((x) => x !== '').join('\n') + '\n';
   }
   /* Uma função para a mensagem deste tipo (regra 7). Devolve '' quando não há o que dizer. */
   function guiasMensagem(novos, alterados, sairam) {
@@ -7272,13 +7282,13 @@
   function guiasLer(origem) {
     if (guiasRodando) return;
     if (!ghChave()) { v3NoiteLog('guias do site: este perfil não tem a chave do GitHub, nada feito'); return; }
-    const vistos = est('guiasVistos', {}) || {}, primeira = !Object.keys(vistos).length;
-    const R = guiasRodando = { inicio: Date.now(), lista: [], fila: [], novos: [], alterados: [], sairam: [], falhas: 0 };
+    const vistos = est('guiasVistos', {}) || {}, feitas = est('guiasImgFeitas', {}) || {}, primeira = !Object.keys(vistos).length;
+    const R = guiasRodando = { inicio: Date.now(), lista: [], fila: [], novos: [], alterados: [], sairam: [], falhas: 0, imagens: 0 };
     salvar('guiasTentouEm', R.inicio);
     const fechar = (motivo) => {
       guiasRodando = null;
       const min = Math.round((Date.now() - R.inicio) / 60e3), n = R.novos.length + R.alterados.length;
-      v3NoiteLog('guias do site (' + origem + '): ' + (motivo ? 'PAREI: ' + motivo : R.lista.length + ' guias no site; ' + (primeira ? 'primeira leitura, ' + n + ' gravados' : R.novos.length + ' novo(s), ' + R.alterados.length + ' alterado(s), ' + R.sairam.length + ' retirado(s)') + (R.falhas ? '; ' + R.falhas + ' falha(s), tento de novo na próxima' : '') + '; ' + min + ' min'));
+      v3NoiteLog('guias do site (' + origem + '): ' + (motivo ? 'PAREI: ' + motivo : R.lista.length + ' guias no site; ' + (primeira ? 'primeira leitura, ' + n + ' gravados' : R.novos.length + ' novo(s), ' + R.alterados.length + ' alterado(s), ' + R.sairam.length + ' retirado(s)') + '; ' + R.imagens + ' imagem(ns) guardada(s)' + (R.falhas ? '; ' + R.falhas + ' falha(s), tento de novo na próxima' : '') + '; ' + min + ' min'));
       if (motivo) return;
       salvar('guiasLidoEm', Date.now());
       const msg = primeira ? '' : guiasMensagem(R.novos, R.alterados, R.sairam);
@@ -7297,9 +7307,16 @@
       guiasPegar('/api/guias/' + encodeURIComponent(x.g.slug), (txt) => {
         let g = null; try { g = JSON.parse(txt).guia; } catch (e) {}
         if (!g || g.slug !== x.g.slug) { R.falhas++; return proximo(); }
+        const figuras = guiaImagens(g);
+        const figura = (i) => {
+          if (i >= figuras.length) { feitas[g.slug] = guiaMarca(x.g); salvar('guiasImgFeitas', feitas); return proximo(); }
+          guiasPegarBytes(figuras[i], (b64) => { if (!b64) { R.falhas++; return proximo(); } ghSubir(guiaImagemNome(g.slug, i, figuras[i]), b64, 'imagem ' + (i + 1) + ' do guia ' + g.slug, (ok) => { if (!ok) { R.falhas++; return proximo(); } R.imagens++; figura(i + 1); }, true); });
+        };
+        if (x.tipo === 'imagens') return figura(0);
         ghSubir('guias/' + g.slug + '.md', guiaArquivo(g), 'guia ' + x.tipo + ': ' + g.slug + ' (versão ' + (Number(g.versao) || 0) + ')', (ok) => {
-          if (ok) { vistos[g.slug] = [guiaMarca(x.g), String(g.titulo || g.slug)]; salvar('guiasVistos', vistos); (x.tipo === 'novo' ? R.novos : R.alterados).push(String(g.titulo || g.slug)); } else R.falhas++;
-          proximo();
+          if (!ok) { R.falhas++; return proximo(); }
+          vistos[g.slug] = [guiaMarca(x.g), String(g.titulo || g.slug)]; salvar('guiasVistos', vistos); (x.tipo === 'novo' ? R.novos : R.alterados).push(String(g.titulo || g.slug));
+          figura(0);
         });
       });
     };
@@ -7309,7 +7326,7 @@
       for (const g of j.guias) R.lista.push(g);
       if (p < (Number(j.paginas) || 1) && j.guias.length && R.lista.length < GUIAS_MAX) return pagina(p + 1);
       if (!R.lista.length) return fechar('a lista dos guias veio vazia');
-      const m = guiasMudancas(R.lista, vistos);
+      const m = guiasMudancas(R.lista, vistos, feitas);
       R.fila = m.baixar;
       for (const s of m.sairam) { R.sairam.push(String(vistos[s][1] || s)); delete vistos[s]; }
       if (m.sairam.length) salvar('guiasVistos', vistos);

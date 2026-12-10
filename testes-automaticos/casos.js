@@ -1568,11 +1568,12 @@ const pendentes = [
 caso('10/12 08h58, pedido dela: o site dos guias é lido todo dia; a primeira leitura grava tudo calada, e depois só guia novo, alterado ou retirado vira mensagem (uma só)', () => {
   const c = principal(1000, { ghChave: 'github_pat_' + 'x'.repeat(40) }), T = c.T;
   const guia = (slug, versao, corpo) => ({ slug, titulo: 'Guia ' + slug, categoria: 'caca', tags: ['Caça'], autor: { id: '1', nome: 'Autora' }, atualizadoPor: { id: '2', nome: 'Editor' }, versao, criadoEm: '2026-11-18T10:00:00.000Z', atualizadoEm: '2026-11-' + (10 + versao) + 'T10:00:00.000Z', capaUrl: '/api/imagens/guias/x.png', resumo: '', corpo });
-  let site = [guia('aula-01', 6, ''), guia('rotas', 2, 'texto das rotas'), guia('mercado', 1, 'texto do mercado')];
+  let site = [guia('aula-01', 6, ''), guia('rotas', 2, 'texto das rotas ![mapa](/api/imagens/guias/2026/mapa.png) fim'), guia('mercado', 1, 'texto do mercado')];
   /* responde, na ordem, tudo o que o bot pedir ao site e ao GitHub, até ele parar de pedir */
   const girar = () => { let i = 0; for (let voltas = 0; voltas < 500; voltas++) { const p = c.pedidos.slice(i).find((x) => /pokeidleguide\.io|contents\/(guias|site-hunt)\//.test(x.url) && !x.feito); if (!p) break; p.feito = true;
     if (/api\/guias\?pagina=1$/.test(p.url)) p.onload({ status: 200, responseText: JSON.stringify({ guias: site.map((g) => Object.assign({}, g, { corpo: undefined })), total: site.length, pagina: 1, paginas: 1 }) });
     else if (/api\/guias\//.test(p.url)) { const g = site.find((x) => p.url.endsWith('/' + x.slug)); p.onload(g ? { status: 200, responseText: JSON.stringify({ guia: g }) } : { status: 404, responseText: '' }); }
+    else if (/api\/imagens\//.test(p.url)) p.onload({ status: 200, response: new Uint8Array([137, 80, 78, 71, 1, 2, 3]).buffer });
     else if (/pokeidleguide\.io/.test(p.url)) p.onload({ status: 404, responseText: '' });
     else p.onload({ status: 201, responseText: JSON.stringify({ content: { sha: 'abc' } }) }); } };
   const gravados = () => c.pedidos.filter((p) => p.method === 'PUT' && /contents\/guias\//.test(p.url)).map((p) => decodeURIComponent(p.url.split('/contents/')[1]));
@@ -1582,6 +1583,9 @@ caso('10/12 08h58, pedido dela: o site dos guias é lido todo dia; a primeira le
   igual(mensagens().length, 0, 'primeira leitura não manda mensagem');
   const aula = c.pedidos.find((p) => p.method === 'PUT' && /guias\/aula-01\.md/.test(p.url));
   contem(Buffer.from(JSON.parse(aula.data).content, 'base64').toString('utf8'), 'SÓ IMAGEM', 'guia sem texto fica marcado como só imagem, para o Claude ler pela aba');
+  igual(gravados().filter((x) => /^guias\/imagens\//.test(x)).join(' '), 'guias/imagens/aula-01/01-x.png guias/imagens/rotas/01-x.png guias/imagens/rotas/02-mapa.png guias/imagens/mercado/01-x.png', 'a capa e as imagens de dentro do texto vão para guias/imagens/SLUG, na ordem');
+  igual(Buffer.from(JSON.parse(c.pedidos.find((p) => p.method === 'PUT' && /imagens\/rotas\/02-mapa\.png/.test(p.url)).data).content, 'base64').length, 7, 'a imagem sobe com os bytes que vieram do site');
+  contem(Buffer.from(JSON.parse(c.pedidos.find((p) => p.method === 'PUT' && /guias\/rotas\.md/.test(p.url)).data).content, 'base64').toString('utf8'), 'imagens deste guia (2; a primeira é a capa): guias/imagens/rotas/01-x.png, guias/imagens/rotas/02-mapa.png', 'o arquivo do guia diz onde estão as imagens dele');
   const antes = gravados().length;
   T.guiasLer('teste'); girar();
   igual(gravados().length, antes, 'nada mudou no site: nada gravado');
@@ -1593,7 +1597,8 @@ caso('10/12 08h58, pedido dela: o site dos guias é lido todo dia; a primeira le
   contem(m[0], '1 novo(s): "Guia ao2"', 'guia novo na mensagem');
   contem(m[0], '1 alterado(s): "Guia rotas"', 'guia alterado na mensagem');
   contem(m[0], '1 retirado(s): "Guia mercado"', 'guia retirado na mensagem');
-  igual(JSON.stringify(T.guiasMudancas([{ slug: 'a', versao: 2, atualizadoEm: 'x' }, { slug: 'b', versao: 1, atualizadoEm: 'y' }], { a: ['1|x', 'A'], c: ['1|z', 'C'] }).baixar.map((x) => x.g.slug + ':' + x.tipo)), '["a:alterado","b:novo"]', 'comparação pela versão e pela data');
+  igual(JSON.stringify(T.guiasMudancas([{ slug: 'a', versao: 2, atualizadoEm: 'x' }, { slug: 'b', versao: 1, atualizadoEm: 'y' }], { a: ['1|x', 'A'], c: ['1|z', 'C'] }, {}).baixar.map((x) => x.g.slug + ':' + x.tipo)), '["a:alterado","b:novo"]', 'comparação pela versão e pela data');
+  igual(JSON.stringify(T.guiasMudancas([{ slug: 'a', versao: 1, atualizadoEm: 'x' }, { slug: 'b', versao: 1, atualizadoEm: 'y' }], { a: ['1|x', 'A'], b: ['1|y', 'B'] }, { a: '1|x' }).baixar.map((x) => x.g.slug + ':' + x.tipo)), '["b:imagens"]', 'guia sem mudança cujas imagens ainda não foram guardadas volta à fila só pelas imagens');
   igual(T.espelhoLigacoes('/js/hunt/worker.js', "import { a } from '../jogo/catalogo.js';\nconst x = await import('./pokemon-da-ficha.js');").join(' '), '/js/jogo/catalogo.js /js/hunt/pokemon-da-ficha.js', 'o espelho segue os import relativos');
   igual(T.espelhoLigacoes('/js/jogo/modulos.js', "export const M = { a: 'shared/prey.mjs', b: 'hunt-analyser.mjs' }; const C = { cr: { caminho: 'assets/creatures.json' } };").join(' '), '/data/jogo/shared/prey.mjs /data/jogo/raiz/hunt-analyser.mjs /data/jogo/assets/creatures.json', 'o espelho pega os módulos e catálogos do jogo listados pelo site');
   const hora = (h) => new Date(2026, 11, 11, h, 30).getTime();
