@@ -1752,4 +1752,28 @@ caso('10/12 15h50, CapivaraZen: vendeu o Tyranitar Nv 2370 (245 Gemas) e, 30 s d
   contem(naHora, 'CapivaraZen comprou Tyranitar Nv 2370 (#24184042) por 120 Gemas (sorteio 4/4) e já anunciou por 274 Gemas', 'compra anunciada na hora: mensagem de sempre (a mesma de 10/12 10h41)');
 });
 
+/* ---------- freio em erro grosseiro (11/12 06h06, decisão dela) ---------- */
+caso('11/12 06h06: as 4 contas com 10 de 10 anúncios, 1 venda na madrugada, e a principal comprou 4 de 22h a 0h16 (Blastoise Nv 1005 a 40, Abomasnow Nv 2543 a 50, Venusaur Nv 1627 a 150, Chimchar Nv 66 a 100, todos com 1 ou 2 no sorteio). Decisão dela: "preciso ver esses anúncios sendo vendidos antes de comprar qualquer outra coisa, a menos que seja erro grosseiro, algo muito, muito, muito descontado". "freio erro": comum em Gemas só até 10% do pessimista sem a taxa; em Coins só o quase de graça; shiny só até 10% da menor estimativa', () => {
+  const c = principal(10063, { tgChat: '1', freioCompras: false }), T = c.T;
+  igual(T.travaRevenda(100, 169, 30, null, false, 'Chimchar', 213, false), '', 'sem freio, o Chimchar Nv 66 a 100 (pessimista 213) passava, como passou às 0h16');
+  T.tgComando('freio erro', {});
+  igual(c.guardado.get('freioCompras'), 'erro', 'o comando liga o modo de erro grosseiro');
+  contem(T.freioTexto(), 'ERRO GROSSEIRO', 'a resposta diz o modo'); contem(T.freioTexto(), '10%', 'e o corte');
+  contem(T.travaRevenda(100, 169, 30, null, false, 'Chimchar', 213, false), 'erro grosseiro', 'o Chimchar a 100 (compra comum) não entra');
+  contem(T.travaRevenda(40, 39, 30, null, false, 'Blastoise', 70, false), 'erro grosseiro', 'o Blastoise a 40 pelo modelo geral não entra');
+  contem(T.travaRevenda(45, 220, 30, null, true, 'Gyarados', 150, false), 'erro grosseiro', 'compra absurda comum (45 Gemas, pessimista 150) também não entra: 45 passa de 10% de 130');
+  igual(T.travaRevenda(12, 400, 30, null, true, 'Gyarados', 300, false), '', 'erro de anúncio: 12 Gemas no que rende 261 no pessimista entra');
+  contem(T.travaRevenda(11, 120, 30, null, true, 'Chandelure', 137, true), 'Coins', 'o Chandelure Nv 1787 a 55 milhões de Coins (10/12 14h57) não entra: em Coins só o quase de graça');
+  igual(T.travaRevenda(0.04, 100, 30, null, true, 'Camerupt', null, true), '', 'pokemon a 200 mil Coins (quase de graça) entra');
+  igual(T.shinyForte(true, 1800, 5500, 5620, 3900), false, 'shiny: o Blastoise shiny Nv 872 a 1.800 (33% da menor estimativa, 10/12 20h02) não entra');
+  igual(T.shinyForte(true, 380, 5500, 5620, 3900), true, 'shiny a 380 (até 10% da menor estimativa) entra');
+  T.tgComando('freio erro 25', {});
+  igual(T.travaRevenda(30, 200, 30, null, true, 'Gyarados', 150, false), '', 'com "freio erro 25", 30 Gemas no que rende 130 entra');
+  T.tgComando('freio ligar', {});
+  igual(T.travaRevenda(45, 220, 30, null, true, 'Gyarados', 150, false), '', '"freio ligar" volta ao freio de antes: a absurda passa');
+  contem(T.travaRevenda(100, 169, 30, null, false, 'Chimchar', 213, false), 'freio de compras ligado', 'e a comum não');
+  T.tgComando('freio desligar', {});
+  igual(T.travaRevenda(100, 169, 30, null, false, 'Chimchar', 213, false), '', '"freio desligar" solta');
+});
+
 module.exports = { casos, pendentes };

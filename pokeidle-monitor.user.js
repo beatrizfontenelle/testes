@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.116.0
+// @version      2.117.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1498,9 +1498,10 @@
     if (/^\/?(vigia|vigias|vigiando|vigia do pvp|vigia pvp)$/.test(b)) return comandoVigiar('vigiar');
     if (comandoGiro(b)) return;
     if (comandoDescidaShiny(b)) return;
-    { const mf = String(b || '').match(/^\/?freio(?: (ligar|tudo|shiny|desligar))?$/);
-      if (mf) { if (mf[1]) salvar('freioCompras', mf[1] === 'desligar' ? false : mf[1] === 'shiny' ? 'shiny' : true);
-        return enviar(freioModo() === 'tudo' ? '🛑 Freio de compras LIGADO em tudo: revenda comum só a absurda e o quase de graça; shiny só até 25% da estimativa. Item em erro de preço, vigias e ordens seguem. Só nos shiny: "freio shiny". Soltar: "freio desligar".' : freioModo() === 'shiny' ? '🛑 Freio ligado só nos SHINY: compro shiny só até 25% da estimativa; a revenda comum segue normal. Em tudo: "freio ligar". Soltar: "freio desligar".' : '🟢 Freio de compras desligado: as regras normais de compra voltaram.', true); } }
+    { const mf = String(b || '').match(/^\/?freio(?: (ligar|tudo|shiny|desligar|erro)(?: (\d{1,2}))?)?$/);
+      if (mf) { if (mf[1]) salvar('freioCompras', mf[1] === 'desligar' ? false : mf[1] === 'shiny' ? 'shiny' : mf[1] === 'erro' ? 'erro' : true);
+        if (mf[1] === 'erro' && mf[2] && Number(mf[2]) >= 1 && Number(mf[2]) <= 50) salvar('freioErroPct', Number(mf[2]));
+        return enviar(freioTexto(), true); } }
     { const me = String(b || '').match(/^\/?estoque teto(?: (\d{2}))?$/); // 2.12.51
       if (me) { if (me[1]) salvar('estoqueTetoPct', Number(me[1]) / 100); const e = folgaEstoque(); return enviar('📦 Teto do estoque de revenda da principal: ' + Math.round(estoqueTetoPct() * 100) + '% do total (livres + parado). Hoje: ' + fmt(Math.round(e.parado)) + ' paradas de ' + fmt(Math.round(e.teto)) + ' permitidas; cabem mais ' + fmt(Math.max(0, Math.round(e.folga))) + '. Mudar: "estoque teto 50".', true); } }
     if (/^\/?bola ligar$/.test(b)) { salvar('v3BolaDeixar', false); return enviar(v3BolaLigar('pedido seu') ? '🎯 Pedi ao jogo: "Lançar sem Parar" ligado na principal (e "Lançar até Capturar" desligado).' : '🎯 Não tenho a configuração do Auto desta sessão para religar daqui. Ligue "Lançar sem Parar" no painel de Automações.', true); }
@@ -1790,9 +1791,26 @@
   }
   // Devolve o motivo para não comprar (texto) ou '' se a compra de revenda passa em estoque e vagas
   /* 5/12 19h22, decisão dela: "quero ver várias vendas sendo realizadas antes de comprar mais (os absurdos, comuns ou shinies, devem continuar)". Com o freio ligado, a revenda comum só compra a classe absurda e o quase de graça, na principal e nas extras, e a trilha de shiny só compra até 25% da estimativa. Fica ligado até ela mandar "freio desligar". */
-  const freioModo = () => { const v = est('freioCompras', true); return v === false ? '' : v === 'shiny' ? 'shiny' : 'tudo'; }; /* 'tudo' (comuns e shiny), 'shiny' (só a trilha de shiny) ou '' (solto) */
-  const freioLigado = () => freioModo() === 'tudo', freioShiny = () => freioModo() !== '';
-  const FREIO_TXT = 'freio de compras ligado por ela (só compra absurda até "freio desligar")';
+  const freioModo = () => { const v = est('freioCompras', true); return v === false ? '' : v === 'shiny' ? 'shiny' : v === 'erro' ? 'erro' : 'tudo'; }; /* 'tudo' (comuns e shiny), 'erro' (só erro grosseiro, comuns e shiny), 'shiny' (só a trilha de shiny) ou '' (solto) */
+  const freioShiny = () => freioModo() !== '';
+  /* 11/12 06h06, decisão dela com as 4 contas em 10 de 10 anúncios e 1 venda na madrugada ("preciso ver esses anúncios sendo vendidos antes de comprar qualquer outra coisa, a menos que seja erro grosseiro, algo muito, muito, muito descontado; não quero me arriscar de comprar mais nada"): modo "erro" do freio. Revenda comum, em Gemas ou em Coins, só entra quando é compra absurda E custa até freioErroPct do que a venda pessimista rende sem a taxa, ou sai quase de graça. Paga em Coins, só o quase de graça. O padrão de 10% é o número dela para erro de anúncio de shiny (1/12); "freio erro N" muda. Medido de 5 a 10/12 em 106 sorteios avaliados: a 10%, 7 sorteios e nenhum ganho; a 25%, 26 sorteios e 6 ganhos (custo total 102); pela classe absurda sozinha ("freio ligar"), 68 sorteios e 28 ganhos. */
+  const freioErroPct = () => { const n = Number(est('freioErroPct', 10)); return (n >= 1 && n <= 50 ? n : 10) / 100; };
+  /* Único lugar em que o freio decide uma compra de revenda (principal em travaRevenda, extras em sinalSoExtras): devolve o motivo, ou '' quando deixa passar. */
+  function freioBarra(custo, absurda, pes, emCoins) {
+    const m = freioModo();
+    if (custo < 1 || (m !== 'tudo' && m !== 'erro')) return '';
+    if (m === 'erro' && emCoins) return 'freio de compras em erro grosseiro: paga em Coins só entra o quase de graça (menos de ' + fmt(COINS_POR_GEMA) + ' Coins)'; /* 55 milhões de Coins contam como 11 Gemas: pela conta em Gemas toda revenda em Coins pareceria erro (Chandelure Nv 1787 de 10/12 14h57) */
+    if (!absurda) return m === 'erro' ? 'freio de compras em erro grosseiro (só entra custando até ' + Math.round(100 * freioErroPct()) + '% do pessimista, até "freio desligar")' : 'freio de compras ligado por ela (só compra absurda até "freio desligar")';
+    if (m === 'erro' && !(pes > 0 && custo <= freioErroPct() * liquido(pes))) return 'freio de compras em erro grosseiro: custa ' + dec(custo) + ' e o pessimista rende ' + dec(liquido(pes || 0)) + ' (só entra até ' + Math.round(100 * freioErroPct()) + '% disso)';
+    return '';
+  }
+  function freioTexto() {
+    const m = freioModo(), pct = Math.round(100 * freioErroPct()) + '%';
+    if (m === 'erro') return '🛑 Freio em ERRO GROSSEIRO nas 4 contas: revenda comum em Gemas só entra custando até ' + pct + ' do que a venda pessimista rende; em Coins, só o quase de graça; shiny só até ' + Math.round(100 * SIM_ERRO_FRACAO) + '% da menor estimativa. Item, vigias e ordens seguem. Mudar o corte: "freio erro 25". Soltar: "freio desligar".';
+    if (m === 'tudo') return '🛑 Freio de compras LIGADO em tudo: revenda comum só a absurda e o quase de graça; shiny só até 25% da estimativa. Item em erro de preço, vigias e ordens seguem. Só erro grosseiro: "freio erro". Só nos shiny: "freio shiny". Soltar: "freio desligar".';
+    if (m === 'shiny') return '🛑 Freio ligado só nos SHINY: compro shiny só até 25% da estimativa; a revenda comum segue normal. Em tudo: "freio ligar". Soltar: "freio desligar".';
+    return '🟢 Freio de compras desligado: as regras normais de compra voltaram.';
+  }
   /* 10/12 10h15, decisão dela ("coloca um max de 2 por conta"; 10h16: "óbvio que compras absurdas não devem entrar nesse teto"): revenda comum compra no máximo 2 da mesma espécie abertos ao mesmo tempo em cada conta. Motivo, medido em 10/12: de 8 a 10/12 o bot comprou 47 (19 por dia, contra 12 por dia na semana anterior), 15 deles Charizard, com o Charizard de nível 1.000+ caindo de 166 para 95 Gemas no servidor em duas semanas; o estoque foi de 21 para 45 anúncios com as vendas paradas em 11 por dia. O teto de estoque em Gemas nunca encosta em compra de 40.
      Conta "aberto" o que a medição das compras conta (comprado pelo bot e ainda não vendido), sem os shiny, que têm regra própria. A principal é barrada aqui; para as extras o aviso de lance leva a lista das contas cheias e a extra que está na lista não entra. Ela ajusta com "teto espécie N". */
   const tetoEspecie = () => { const n = Number((est('v3Cfg', {}) || {}).tetoEspecie); return n >= 1 ? Math.floor(n) : 2; };
@@ -1845,10 +1863,10 @@
   setTimeout(escoarConferir, 8e3); setInterval(escoarConferir, 60e3);
   /* Quem fica fora de uma compra comum desta espécie: as contas no teto da espécie e as que estão escoando o estoque. Único lugar dessa lista, para a principal (travaRevenda) e para o aviso às extras (sinalExtras). */
   const foraDaCompraComum = (especie) => ({ cheias: contasCheiasDaEspecie(medirCompras().abertas, especie, tetoEspecie()), escoando: contasEscoando() });
-  function travaRevenda(custo, lucro, min, fora, absurda, especie) {
-    if (absurda) return ''; // 2.9.1: compra absurda fura o teto de estoque
+  function travaRevenda(custo, lucro, min, fora, absurda, especie, pes, emCoins) {
     if (custo < 1) return ''; // 2.11.9: quase de graça não prende Gemas
-    if (freioLigado()) return FREIO_TXT;
+    { const fr = freioBarra(custo, absurda, pes, emCoins); if (fr) return fr; }
+    if (absurda) return ''; // 2.9.1: compra absurda fura o teto de estoque
     if (especie) { const f = foraDaCompraComum(especie);
       if (f.escoando.includes('principal')) return 'a principal está escoando o estoque (fora da compra comum até ter vaga de anúncio livre e nada esperando na Coleção)';
       if (f.cheias.includes('principal')) return 'a principal já tem ' + tetoEspecie() + ' ' + especie + ' de revenda em aberto (teto por espécie em cada conta)'; }
@@ -2383,7 +2401,7 @@
             if (b && b.n7 >= 5 && !dz && !f.shiny && b.conf >= 0.15) { // giro bom e confiança mínima: decide a regra (confiança muito baixa vai para a IA)
               // 2.9.2: uma decisão só. Se é pechincha pela regra de revenda, compra com o limite da classe mesmo quando serve ao PvP; se não é e serve ao PvP, segue para a conta do PvP.
               const vezes = liquido(pes) / Math.max(custo, 0.01), classe = classeFinal(vezes, b, custo), teto = saldoEmGemas(r.moeda) * TETO_CLASSE[classe];
-              const tv = travaRevenda(custo, lucro, min, null, classe === 'absurda', r.ficha && r.ficha.nome);
+              const tv = travaRevenda(custo, lucro, min, null, classe === 'absurda', r.ficha && r.ficha.nome, pes, r.moeda !== 'orb');
               const nao = lucro < min ? 'lucro esperado de ' + dec(lucro) + ', abaixo do mínimo de ' + min
                 : lucroPes < minPes ? 'no pessimista sobra ' + dec(lucroPes) + ', abaixo do mínimo de ' + minPes
                 : custo > teto ? 'compra ' + classe + ' (o pessimista paga ' + dec(Math.round(vezes * 10) / 10) + ' vez(es) o custo) pode usar até ' + dec(Math.round(teto)) + ' Gemas do saldo'
@@ -2495,7 +2513,7 @@
           classeIA = classe;
           const contaExt = { b: c.b, saida, pes: pesIA || null, absurda: classe === 'absurda' };
           if (gasto > teto) { sinalSoExtras(r, 'IA', contaExt, 'só para as extras (a principal não compra: compra ' + classe + ', teto de ' + dec(Math.round(teto)) + ' Gemas do saldo)'); registrar(r, 'IA queria, mas a compra é ' + classe + ' e pode usar até ' + dec(Math.round(teto)) + ' Gemas do saldo' + custo); return; }
-          const tv = travaRevenda(gasto, lucro, min, null, classe === 'absurda', r.ficha && r.ficha.nome);
+          const tv = travaRevenda(gasto, lucro, min, null, classe === 'absurda', r.ficha && r.ficha.nome, pesIA, r.moeda !== 'orb');
           if (tv) { sinalSoExtras(r, 'IA', contaExt, 'só para as extras (a principal não compra: ' + tv + ')'); registrar(r, 'IA queria, mas ' + tv + custo); return; }
         }
         const revenda = 'Revenda esperada ~' + dec(c.saida ? Math.min(c.saida, d.saidaPessimista || c.saida) : (d.saidaPessimista || d.precoRevenda)) + ' Gemas' +
@@ -2778,7 +2796,7 @@
         P.push('', '## Regras de compra ativas (2.29.0; toda porta por onde o bot gasta sozinho, com o teto de cada uma; regra nova só entra se aparecer aqui)',
           'Trava única: fora da trilha de shiny caro, da vigia manual, do Coach e do item em erro de preço, nenhuma compra em Gemas passa de ' + pc(TETO_UNICO) + ' das Gemas livres (hoje ' + fmt(Math.round(TETO_UNICO * gR)) + ').',
           '1. Shiny em Gemas, regra única (qualquer preço; com estimativa abaixo de ' + fmt(SIM_BARATO) + ' só compra sozinho até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' dela; modelo de shiny e IA com dossiê; confiança não baixa; IA e modelo a no máximo 1,6 vez um do outro, exigência que não vale para preço de até ' + pc(SIM_ERRO_FRACAO) + ' da menor estimativa (erro de anúncio); sem parecido mais barato na vitrine): até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa usa ' + pc(SIM_AUTO_SALDO_FORTE) + ' do saldo, ou 100% se o pessimista paga ' + SIM_TUDO_MULT + ' vezes; até ' + pc(SIM_AUTO_FRACAO) + ' usa ' + pc(SIM_AUTO_SALDO) + ', ou 100% se o pessimista paga ' + SIM_TUDO_MULT_40 + ' vez. A faixa de 40% a 50% saiu em 6/12 (decisão dela). A estimativa é corrigida pelo giro da espécie antes de tudo: gira ×1, média ×' + giroNum(giroCfg().media) + ', lenta ×' + giroNum(giroCfg().lenta) + ' ("giro" mostra e muda); um shiny de espécie média ou lenta por vez na família, fora o que custa até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa: ' + ((v) => (v ? 'a vaga está com o ' + v.nome : 'vaga livre'))(shinyLentoAberto()) + '; censo das espécies: ' + ((c) => (c && c.t ? quando(c.t) + ', ' + c.lidos + ' de ' + c.total + ' shiny' : 'ainda não lido, toda espécie conta como média'))(est('censoEspecies', null)) + '. Aprovado por ela em 28, 29 e 30/11 e em 6/12.' + (freioShiny() ? ' FREIO LIGADO por ela em 5/12: hoje só compra até ' + pc(SIM_AUTO_FRACAO_FORTE) + ' da estimativa.' : '') + ' Compra automática: ' + (est('simAuto', true) !== false ? 'ligada' : 'desligada') + '.',
-          '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior; paga em Coins, só com lucro previsto de ' + lucroMinCoins() + ' Gemas ou mais (decisão dela em 6/12, "lucro coins N" muda); no máximo ' + tetoEspecie() + ' da mesma espécie em aberto em cada conta, fora a compra absurda (decisão dela em 10/12, "teto espécie N" muda); classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.' + (contasEscoando().length ? ' ' + escoarTexto().replace(/^🧺 /, '') + ' (decisão dela em 10/12, uma vez só.)' : '') + (freioLigado() ? ' FREIO LIGADO por ela em 5/12: só a classe absurda e o quase de graça compram, na principal e nas extras ("freio shiny" deixa só nos shiny, "freio desligar" solta).' : ''),
+          '2. Revenda comum (regra fixa, modelo geral, base fraca, teste, IA): lucro previsto mínimo de ' + LUCRO_MIN_FIXO + ' Gemas ou 30% do custo, o que for maior; paga em Coins, só com lucro previsto de ' + lucroMinCoins() + ' Gemas ou mais (decisão dela em 6/12, "lucro coins N" muda); no máximo ' + tetoEspecie() + ' da mesma espécie em aberto em cada conta, fora a compra absurda (decisão dela em 10/12, "teto espécie N" muda); classe comum usa até ' + pc(TETO_CLASSE.comum) + ' do saldo e boa ou absurda até ' + pc(TETO_UNICO) + '; teto de estoque de ' + pc(estoqueTetoPct()) + ' do total.' + (contasEscoando().length ? ' ' + escoarTexto().replace(/^🧺 /, '') + ' (decisão dela em 10/12, uma vez só.)' : '') + (freioModo() === 'tudo' || freioModo() === 'erro' ? ' ' + freioTexto().replace(/^🛑 /, '') : ''),
           '3. Quase de graça em Coins (até ' + fmt(EXTRA_COINS_ERRO) + ' Coins): só com revenda prevista de ' + COINS_REVENDA_MIN + ' Gemas ou mais, ou sem avaliação nenhuma.',
           '4. Ordens de reforço do PvP: ' + (reforcoCfg().ordens.length ? reforcoCfg().ordens.map((o) => o.n + ') ' + o.funcao + ', vaga do ' + o.vaga + ', até ' + fmt(o.ate) + ' Gemas, força do time x' + dec(o.rende || REFORCO_RENDE) + ' a cada 1.000 Gemas, modo ' + o.modo + (o.lance ? ', lance dado' : '')).join('; ') : 'nenhuma aberta') + '. Preço até ' + Math.round(reforcoCfg().tolerancia * 100) + '% acima do justo (pessimista com menos de ' + REFORCO_VENDAS_MIN + ' vendas parecidas); time até ' + fmt(reforcoCfg().tetoTime) + ' Gemas (esticado ' + fmt(reforcoCfg().tetoEsticado) + ', perguntando); reserva da principal ' + fmt(reforcoCfg().reserva) + '. Compra de revenda, de fora ou ovo que sobe a força do time ' + Math.round(reforcoCfg().guarda * 100) + '% ou mais fica guardada, fora da venda, e eu aviso (nas extras a compra espera você, com a mesma medida); nada entra no time sozinho fora de ordem.',
           '5. Vigia manual: o limite que ela digita em cada pedido.',
@@ -5918,7 +5936,7 @@
     try {
       if (!r || !r.id || sinalizadosExtras.has(r.id) || lances.has(r.id)) return false;
       if (!r.compravelEm || r.compravelEm - agoraServidor() < -2000) return false; // já liberou: não ocupa o quadro
-      if (freioLigado() && r.tipo !== 'item' && !(r.ficha && r.ficha.shiny) && !(emGemas(r) < 1) && !(conta && conta.absurda)) return false; /* com o freio, o que a principal não compra as extras também não compram */
+      if (r.tipo !== 'item' && !(r.ficha && r.ficha.shiny) && freioBarra(emGemas(r), !!(conta && conta.absurda), conta && conta.pes, r.moeda !== 'orb')) return false; /* com o freio, o que a principal não compra as extras também não compram */
       const t = Date.now(); while (soExtrasHora.length && t - soExtrasHora[0] > 3600e3) soExtrasHora.shift();
       if (soExtrasHora.length >= SO_EXTRAS_HORA) return false;
       if (!sinalExtras(r, via, false, conta)) return false;
@@ -6588,7 +6606,7 @@
       L.enviado = true; L.enviadoEm = Date.now();
       if (est('lancePausado', false)) continue;
       if (!temSaldo(L.r, ler())) { registrar(L.r, 'lance cancelado: faltou saldo na hora'); continue; }
-      if (!L.paraPvp && L.r.tipo !== 'item') { const cst = emGemas(L.r), lu = L.conta && L.conta.saida ? liquido(L.conta.saida) - cst : 0, tv = travaRevenda(cst, lu, lucroMinimo(cst), L, !!(L.conta && L.conta.absurda), L.r.ficha && L.r.ficha.nome); if (tv) { registrar(L.r, 'cancelado na hora do lance: ' + tv); continue; } }
+      if (!L.paraPvp && L.r.tipo !== 'item') { const cst = emGemas(L.r), lu = L.conta && L.conta.saida ? liquido(L.conta.saida) - cst : 0, tv = travaRevenda(cst, lu, lucroMinimo(cst), L, !!(L.conta && L.conta.absurda), L.r.ficha && L.r.ficha.nome, L.conta && L.conta.pes, L.r.moeda !== 'orb'); if (tv) { registrar(L.r, 'cancelado na hora do lance: ' + tv); continue; } }
       if (ORCAMENTO_DIA_GEMAS > 0 && !/^(shiny caro|vigia manual)/.test(String(L.via || '')) && L.r.moeda === 'orb' && gastoGemas24h() + emJogoGemas(L) + L.r.preco > ORCAMENTO_DIA_GEMAS) {
         registrar(L.r, 'fora do orçamento do dia (' + ORCAMENTO_DIA_GEMAS + ' Gemas em 24 h)');
         if (est('avisoOrcamento', '') !== new Date().toDateString()) {
@@ -6882,7 +6900,7 @@
      2.39.0 (1/12 05h49, ok dela depois da conta nas 600 avaliações desde 25/11): a exigência de concordância não vale quando o preço é até 10% da menor das três estimativas (IA, modelo e pessimista). Era ela que barrava erro de digitação: Leafeon shiny a 15 Gemas em 29/11 (pessimista 4.800) e Kabutops shiny a 8 Gemas em 30/11 (pessimista 4.500). Os três outros barrados por ela no período (dois Sceptile e um Staravia, a 34% a 39% do pessimista) continuam barrados. */
   const SIM_ERRO_FRACAO = 0.1;
   /* 5/12 19h32, decisão dela: fica só o freio; com ele ligado a trilha de shiny compra até 25% da estimativa. 6/12 19h54, decisão dela depois do estudo da noite (claude/pokeidle-estudo-noite-6-12_FRENTE-1...): a faixa de 40% a 50% saiu de vez; com o freio solto a regra vai até 40%. */
-  const simFaixaTeto = () => (freioShiny() ? SIM_AUTO_FRACAO_FORTE : SIM_AUTO_FRACAO);
+  const simFaixaTeto = () => (freioModo() === 'erro' ? SIM_ERRO_FRACAO : freioShiny() ? SIM_AUTO_FRACAO_FORTE : SIM_AUTO_FRACAO);
   function shinyForte(compraria, preco, ia, modelo, pes) {
     const ref = Math.min(ia, modelo), pct = Math.round(100 * preco / ref);
     const naFaixa = pct <= Math.round(100 * simFaixaTeto());
@@ -9139,5 +9157,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
