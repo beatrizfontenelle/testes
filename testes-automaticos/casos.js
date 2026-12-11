@@ -1712,10 +1712,21 @@ caso('10/12 14h20: 10 compras e 4 vendas no dia, 37 anúncios e 15 comprados par
   igual(s.fora, undefined, 'compra absurda: as extras entram mesmo escoando');
   T.sinalExtras(anuncio(64, 'Gyarados', 1500, 900, true, { compravelEm: t + 60e3 }), 'shiny caro (automático)', true, { saida: 4000 });
   igual(c.guardado.get('quadroExtras').sinais.slice(-1)[0].fora, undefined, 'shiny: regra própria, as extras entram');
-  /* a Vortek77 vende 3: 9 anúncios e nada esperando */
+  /* 11/12 07h18, Vortek77: dois Charizard Nv 1287 venceram juntos; por um minuto a conta ficou com 9 de 10 e a fila sem os vencidos, e a regra soltou a conta sem nenhuma venda. Agora espera 10 minutos firmes. */
   dados.Vortek77 = conta(30000, 9, 0); c.guardado.set('extrasDados', dados);
   T.escoarConferir();
-  igual(T.contasEscoando().join(' '), 'capivarazen coxinhafria', 'a Vortek77 escoou e saiu da lista');
+  igual(T.contasEscoando().join(' '), 'capivarazen coxinhafria vortek77', 'vaga aberta há segundos (anúncio vencido): a Vortek77 continua marcada');
+  dados.Vortek77 = conta(30000, 10, 1); for (const p of dados.Vortek77.pk) comprasExtras[p.id] = { g: 35, t: compra, esp: 45, nick: 'Vortek77' };
+  c.guardado.set('extrasDados', dados); c.guardado.set('comprasExtras', comprasExtras);
+  T.escoarConferir();
+  igual(T.contasEscoando().join(' '), 'capivarazen coxinhafria vortek77', 'um minuto depois, 10 de 10 e 1 esperando: segue marcada');
+  igual(Object.keys(c.guardado.get('escoarOkDesde') || {}).length, 0, 'e a contagem dos 10 minutos zera');
+  /* a Vortek77 vende de verdade: 9 anúncios e nada esperando por mais de 10 minutos */
+  dados.Vortek77 = conta(30000, 9, 0); c.guardado.set('extrasDados', dados);
+  T.escoarConferir();
+  c.guardado.set('escoarOkDesde', { vortek77: Date.now() - 11 * 60e3 });
+  T.escoarConferir();
+  igual(T.contasEscoando().join(' '), 'capivarazen coxinhafria', 'com a vaga livre e a fila vazia há 11 minutos, a Vortek77 sai da lista');
   /* uma vez só: a Vortek77 enche de novo e não volta para a lista */
   dados.Vortek77 = conta(30000, 10, 2); for (const p of dados.Vortek77.pk) comprasExtras[p.id] = { g: 40, t: compra, esp: 90, nick: 'Vortek77' };
   c.guardado.set('extrasDados', dados); c.guardado.set('comprasExtras', comprasExtras);

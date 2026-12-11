@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.117.0
+// @version      2.118.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1840,24 +1840,30 @@
   function escoarLigar() {
     const L = {};
     for (const c of ['principal'].concat(nicksFamilia())) { const e = estoqueDaConta(c); if (!contaEscoou(e)) L[c] = e.lido ? 1 : 0; }
-    salvar('escoando', L); salvar('escoarEm', Date.now());
+    salvar('escoando', L); salvar('escoarEm', Date.now()); salvar('escoarOkDesde', {});
     relatorio.push([Date.now(), 'escoar o estoque', Object.keys(L).length ? 'fora da compra comum até abrir vaga e zerar a fila: ' + Object.keys(L).join(', ') : 'nenhuma conta sem vaga: nada marcado']); salvar('relatorio', relatorio);
     return escoarTexto();
   }
+  const ESCOAR_FIRME_MS = 10 * 60e3;
   let escoarEsperas = 0;
   function escoarConferir() {
     if (!est('escoarEm', 0)) { if (!vagas().conhecido && escoarEsperas++ < 5) return; return void enviar(escoarLigar(), true); } /* a primeira marcação espera até 5 minutos pela lista de anúncios da principal */
-    const L = est('escoando', {}) || {};
-    let mudou = false;
+    const L = est('escoando', {}) || {}, firme = est('escoarOkDesde', {}) || {};
+    let mudou = false, mudouFirme = false;
     for (const c of Object.keys(L)) {
       const e = estoqueDaConta(c);
       if (!e.lido) continue;
-      if (!contaEscoou(e)) { if (!L[c]) { L[c] = 1; mudou = true; } continue; }
+      if (!contaEscoou(e)) { if (firme[c]) { delete firme[c]; mudouFirme = true; } if (!L[c]) { L[c] = 1; mudou = true; } continue; }
+      /* 11/12 07h18, Vortek77: dois anúncios venceram juntos e por um minuto a conta ficou com 9 de 10 e a fila ainda sem os vencidos; a regra soltou a conta ("escoou o estoque") sem nenhuma venda, e um minuto depois ela estava de novo em 10 de 10 com 1 esperando. Só solta com a vaga livre e a fila vazia por ESCOAR_FIRME_MS seguidos. */
+      if (!firme[c]) { firme[c] = Date.now(); mudouFirme = true; }
+      if (Date.now() - firme[c] < ESCOAR_FIRME_MS) continue;
+      delete firme[c]; mudouFirme = true;
       const nome = c === 'principal' ? 'A principal' : nomeFamilia(c), comEstoque = L[c];
       delete L[c]; mudou = true;
       relatorio.push([Date.now(), 'escoar o estoque', nome + ' com vaga livre e nada esperando (' + e.anuncios + ' de ' + VITRINE_MAX + ' anúncios): de volta à compra comum']);
       if (comEstoque) enviar('🧺 ' + nome + ' escoou o estoque (' + e.anuncios + ' de ' + VITRINE_MAX + ' anúncios, nada esperando na Coleção) e voltou à compra comum.', true);
     }
+    if (mudouFirme) salvar('escoarOkDesde', firme);
     if (mudou) { salvar('escoando', L); salvar('relatorio', relatorio); }
   }
   setTimeout(escoarConferir, 8e3); setInterval(escoarConferir, 60e3);
