@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.83
+// @version      1.84
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.83';
+  const VERSAO = '1.84';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -207,6 +207,8 @@
     try { preyDoEstado(e, cheio); } catch (err) {} // 1.21
     if (cheio && Array.isArray(e.pokemons)) { try { S.pk = new Map(e.pokemons.map((p) => [p.id, p])); S.pkEm = agora(); conferirSumidos(); } catch (err) {} try { ligarCustos(); } catch (err) {} } // 1.20; 1.23: custo das compras
     if (cheio && Array.isArray(e.pokemons)) { try { S.vendaveis = e.pokemons.filter((p) => !p.starter && (p.shiny || (p.potencia || 1) >= 5 || ((p.level || 0) >= 50 && (p.nota || 0) >= 3.5))).map((p) => fichaTxt(p) + ' #' + p.id).slice(0, 12); } catch (err) {} }
+    if (e.pokedex && typeof e.pokedex === 'object') S.dex = Object.assign({}, e.pokedex); /* 1.84 */
+    if (e.dexMud && typeof e.dexMud === 'object') S.dex = Object.assign({}, S.dex || {}, e.dexMud);
     if (typeof e.servidorAgora === 'number') S.difServidor = e.servidorAgora - agora();
     if (typeof e.centroLivreEm === 'number') S.centroLivreEm = e.centroLivreEm;
     if (typeof e.xp === 'number') { if (e.xp > S.xp) ultimoGanhoXp = agora(); S.xp = e.xp; amostrasXp.push([agora(), e.xp]); while (amostrasXp.length && amostrasXp[0][0] < agora() - 20 * 60e3) amostrasXp.shift(); }
@@ -225,7 +227,8 @@
       if (e.noCentro && !S.noCentro) S.desdeCentro = agora();
       S.noCentro = e.noCentro;
     }
-    if (typeof e.huntSlug === 'string') { if (e.huntSlug !== S.huntSlug && e.huntSlug !== 'centro') { desdeHunt = agora(); mortes.length = 0; } S.huntSlug = e.huntSlug; }
+    if (typeof e.huntSlug === 'string') { if (e.huntSlug !== 'centro' && M.farm && M.farm.hunt !== e.huntSlug) M.farm = farmNovo(e.huntSlug); /* 1.84: hunt nova, contagem nova */
+      if (e.huntSlug !== S.huntSlug && e.huntSlug !== 'centro') { desdeHunt = agora(); mortes.length = 0; } S.huntSlug = e.huntSlug; }
     if (!desdeHunt && S.huntSlug) desdeHunt = agora();
     if (Array.isArray(e.pokemons)) { const a = e.pokemons.find((p) => p.id === S.activeId) || e.pokemons.find((p) => p.starter); if (a) { S.tipo = (a.tipos || [])[0] || S.tipo; S.nivelPk = a.level || S.nivelPk; S.ativo = a; } }
     if (!S.noCentro && S.huntSlug && S.huntSlug !== 'centro' && huntDe(S.huntSlug) && M.ultimaHunt !== S.huntSlug) { M.ultimaHunt = S.huntSlug; salvar(); }
@@ -302,12 +305,13 @@
         const o = JSON.parse(txt);
         fundirEstado(o.estado, !!(o.estado && o.estado.cheio));
       } else if (txt.startsWith('{"t":"batalha"')) {
-        const temMorte = txt.indexOf('"k":"morte"') >= 0, temAbate = txt.indexOf('"k":"abate"') >= 0, temCompra = txt.indexOf('"k":"compra"') >= 0, temShiny = txt.indexOf('"shiny":true') >= 0;
+        const temMorte = txt.indexOf('"k":"morte"') >= 0, temBola = txt.indexOf('"k":"bola"') >= 0, temCompra = txt.indexOf('"k":"compra"') >= 0, temShiny = txt.indexOf('"shiny":true') >= 0;
         const temCaptura = txt.indexOf('"k":"capturado"') >= 0, temMercado = temCaptura || txt.indexOf('"k":"mktSorteio"') >= 0 || txt.indexOf('"k":"marketComprado"') >= 0 || txt.indexOf('"k":"diaSazonal"') >= 0 || txt.indexOf('"k":"prey') >= 0 || txt.indexOf('"k":"venda"') >= 0 || txt.indexOf('"k":"marketVendido"') >= 0;
-        if (!temMorte && !temAbate && !temCompra && !temShiny && !temMercado) return;
+        if (!temMorte && !temBola && !temCompra && !temShiny && !temMercado) return;
         const o = JSON.parse(txt), t = agora();
         for (const ev of o.ev || []) {
-          if (ev.k === 'abate') { abates.push(t); if (abates.length > 4000) abates.splice(0, 1000); }
+          if ((ev.k === 'morte' && ev.quem === 'selvagem') || ev.k === 'bola') { farmEvento(ev, t); /* 1.84: o jogo não manda evento "abate"; o abate é a morte do selvagem, como a principal conta */
+            if (ev.k === 'bola' && ev.shiny && ev.sucesso && String(S.nick || '').toLowerCase() !== CONTA_PRINCIPAL) avisar('✨✨ SHINY CAPTURADO na ' + S.nick + '! Os detalhes chegam em até 5 minutos.'); }
           else if (ev.k === 'morte' && ev.quem !== 'selvagem') { mortes.push(t); if (mortes.length > 500) mortes.splice(0, 100); }
           else if (ev.k === 'compra') aprender(ev);
           else if (ev.k === 'capturado' && ev.pokemon) { // 1.24
@@ -321,7 +325,6 @@
           else if (ev.k === 'diaSazonal' && ev.tipo) diaNovo(ev.tipo, ev.fim || ev.tipo);
           else if ((ev.k === 'preyRoletou' || ev.k === 'preyEscolheu') && ev.c) { try { preyEvento(ev); } catch (err) {} } // 1.21
           else if (ev.k === 'venda' && /depot/i.test(ev.nome || '')) { M.depotVendas = (M.depotVendas || []).concat([[t, ev.qtd || 0, ev.ganho || 0]]).slice(-100); salvar(); registrar('Depot: vendi ' + (ev.qtd !== undefined ? ev.qtd : '?') + ' pokemon ao NPC por ' + fmt(ev.ganho || 0) + ' de ouro'); } // 1.22
-          else if (ev.k === 'bola' && ev.shiny && ev.sucesso && String(S.nick || '').toLowerCase() !== CONTA_PRINCIPAL) avisar('✨✨ SHINY CAPTURADO na ' + S.nick + '! Os detalhes chegam em até 5 minutos.');
         }
       }
     } catch (e) {}
@@ -617,6 +620,26 @@
   // id (anúncio), lib (hora em que libera, no relógio deste computador), p (preço por unidade), qtd, m ('orb' = Gemas, 'gold' = Coins), nome, via, cls (classe na regra das extras ou ''), pes }.
   if (!Array.isArray(M.sinais)) M.sinais = [];   // [recebido, n, k, id, cls, atraso (ms entre publicar e chegar), folga (ms até liberar), decisão, resultado, nome]
   if (!Array.isArray(M.amostras)) M.amostras = []; // [quando, nível, XP por hora, ouro, Gemas, Ultra, Poke, hunt]
+  /* ===== 1.84 (14/12/2026): farm e Pokedex no relatório das extras, como na principal. Pedido dela: "era para as secundárias terem sempre o mesmo tipo de informação da principal. Então, é para ter quantos shines foram vistos, abates por hora, tudo isso". Só mede e informa; não decide nada. Conta pelos eventos da batalha (morte do selvagem e bola) desde a última troca de hunt; a memória é gravada junto com as amostras de 10 minutos, porque a aba recarrega de hora em hora ===== */
+  const farmNovo = (hunt) => ({ desde: agora(), hunt: hunt || '', abates: 0, xpT: 0, xpP: 0, ouro: 0, bolas: 0, capturas: 0, shinies: 0, vistos: 0, drops: {} });
+  if (!M.farm || typeof M.farm !== 'object' || !M.farm.drops) M.farm = farmNovo(M.ultimaHunt);
+  function farmEvento(ev, t) {
+    const f = M.farm;
+    if (ev.k === 'morte') { abates.push(t); if (abates.length > 4000) abates.splice(0, 1000);
+      f.abates++; f.xpT += ev.xpTreinador || 0; f.xpP += ev.xpPokemon || 0; f.ouro += ev.ouro || 0;
+      for (const d of ev.drops || []) { const nome = typeof d === 'string' ? d : (d.nome || d.name || d.item || JSON.stringify(d).slice(0, 40)); f.drops[nome] = (f.drops[nome] || 0) + (d.qtd || d.quantidade || 1); }
+    } else { f.bolas++; if (ev.sucesso) { f.capturas++; if (ev.shiny) f.shinies++; } else if (ev.shiny) f.vistos++; }
+  }
+  function farmTxt() {
+    const f = M.farm, horas = Math.max(1 / 60, (agora() - f.desde) / 3600e3), porH = (x) => fmt(Math.round(x / horas)), mi = (x) => (Math.round(x / 1e5) / 10).toLocaleString('pt-BR') + ' mi', dr = Object.entries(f.drops);
+    return 'desde ' + dh(f.desde) + ' (' + (Math.round(horas * 10) / 10).toLocaleString('pt-BR') + ' h, ' + (f.hunt || 'hunt atual') + '): ' + fmt(f.abates) + ' abates (' + porH(f.abates) + '/h), XP da treinadora ' + mi(f.xpT) + ' (' + mi(f.xpT / horas) + '/h), XP do pokemon ' + mi(f.xpP / horas) + '/h, ouro ' + mi(f.ouro) + ' (' + mi(f.ouro / horas) + '/h), ' + fmt(f.bolas) + ' arremessos, ' + fmt(f.capturas) + ' capturas, ' + f.vistos + ' shiny visto(s) e não capturado(s), ' + f.shinies + ' shiny capturado(s) | drops: ' + (dr.length ? dr.map(([n, q]) => n + ' ×' + fmt(q)).join(', ') : 'nenhum');
+  }
+  function dexTxt() {
+    const d = S.dex; if (!d) return 'ainda não li';
+    let sv = 0, sc = 0, k = 0, c = 0; for (const id of Object.keys(d)) { const x = d[id] || {}; sv += x.sv || 0; sc += x.sc || 0; k += x.k || 0; c += x.c || 0; }
+    const com = Object.keys(d).filter((id) => (d[id].sv || 0) + (d[id].sc || 0) > 0).sort((a, b) => (d[b].sv || 0) - (d[a].sv || 0)).slice(0, 12).map((id) => '#' + id + ': ' + fmt(d[id].k || 0) + ' abates, ' + fmt(d[id].c || 0) + ' capturas, ' + (d[id].sv || 0) + ' vistos, ' + (d[id].sc || 0) + ' capturados');
+    return 'desde sempre ' + fmt(k) + ' abates, ' + fmt(c) + ' capturas, ' + sv + ' shiny vistos, ' + sc + ' shiny capturados' + (com.length ? ' | por espécie: ' + com.join('; ') : '');
+  }
   const pendentes = [];                            // lances que vou pedir: { s, em, linha }
   const quemSorteio = new Map();                   // 1.20: anúncio -> nomes de quem entrou (só na memória)
   const FAMILIA_NICKS = [CONTA_PRINCIPAL, 'CapivaraZen', 'CoxinhaFria', 'Vortek77']; // 1.20: as 4 contas dela (para dizer quem da família entrou no sorteio)
@@ -1296,6 +1319,8 @@
       'tipo do inicial: ' + (S.tipo || '?') + ' | tipo do dia: ' + (M.diaTipo || '?') + ' | ouro ' + fmt(S.gold) + ' | Gemas ' + (S.orbs === null ? '?' : fmt(S.orbs)) + ' | gasto de poção: ' + (gastoPocaoH === null ? 'ainda não medido' : fmt(gastoPocaoH) + ' por hora') + ' | loja: ' + JSON.stringify(M.loja) + ' | reprovadas: ' + JSON.stringify(M.bloqueio),
       'pokemon ativo: ' + ativoTxt(), // 1.14
       'trilha do inicial: ' + inicialTxt(),
+      'farm ' + farmTxt(),
+      'Pokedex: ' + dexTxt(),
       'Prey: ' + (M.preyDesligado ? 'roleta automática DESLIGADA' : (() => { const c = preyC0(); return c && c.lista ? preyBonusTxt(c) + (c.pk ? ', escolhido ' + c.pk : ', sem escolha') : M.prey ? 'ainda não roletado hoje' : 'estado ainda não visto'; })()), // 1.21
       'passe: ' + (S.passe ? 'degrau ' + S.passe.degrau + ', último resgate ' + (Number(S.passe.ultimo) >= Math.floor((t - 3 * 3600e3) / 864e5) ? 'hoje' : 'no dia ' + S.passe.ultimo) + ' | resgate automático às 00:05' : 'ainda não lido'), // 1.19
       '',
@@ -1388,5 +1413,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ inicialTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();

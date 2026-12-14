@@ -175,6 +175,22 @@ caso('14/12, trilha do inicial nas extras: o relatório diz os abates do inicial
   X.S.pk.get(7).abatesInicial = 150200; X.S.activeId = 7; contem(X.inicialTxt(), 'Ao2 (150.000): já tem', 'marco alcançado');
 });
 
+/* ---------- farm e Pokedex no relatório das extras (14/12 15h38, pedido dela: "é para ter quantos shines foram vistos, abates por hora, tudo isso") ---------- */
+caso('14/12, farm das extras: abate é a morte do selvagem (o jogo não manda evento "abate"), a bola conta arremesso, captura e shiny visto, e a Pokedex soma os shiny vistos da conta', () => {
+  const { X } = extra(5000);
+  X.M.farm.desde = Date.now() - 2 * 3600e3; X.M.farm.hunt = 'larvitar';
+  const morte = { k: 'morte', quem: 'selvagem', nome: 'Larvitar', xpTreinador: 50000, xpPokemon: 50000, ouro: 1000, drops: [{ nome: 'Rock Stone', qtd: 1 }] };
+  X.receber(JSON.stringify({ t: 'batalha', ev: [morte, morte, { k: 'bola', ballId: 4, sucesso: false, chance: 0.015, shiny: false }, { k: 'bola', ballId: 4, sucesso: true, chance: 0.015, shiny: false }] }));
+  X.receber(JSON.stringify({ t: 'batalha', ev: [{ k: 'bola', ballId: 4, sucesso: false, chance: 0.015, shiny: true }] }));
+  igual(X.M.farm.abates, 2, 'abates'); igual(X.abates.length, 2, 'o ritmo da trilha do inicial usa a mesma contagem'); igual(X.M.farm.bolas, 3, 'arremessos'); igual(X.M.farm.capturas, 1, 'capturas'); igual(X.M.farm.vistos, 1, 'shiny visto que escapou'); igual(X.M.farm.shinies, 0, 'shiny capturado');
+  const txt = X.farmTxt();
+  contem(txt, '2 abates (1/h)', 'abates por hora'); contem(txt, '3 arremessos, 1 capturas, 1 shiny visto(s) e não capturado(s), 0 shiny capturado(s)', 'bolas'); contem(txt, 'drops: Rock Stone ×2', 'drops');
+  igual(X.dexTxt(), 'ainda não li', 'sem Pokedex');
+  X.S.dex = { 246: { k: 70306, c: 1190, sv: 2 }, 247: { k: 205381, c: 2501, sv: 13, sc: 1 }, 6: { k: 0, c: 1 } };
+  contem(X.dexTxt(), 'desde sempre 275.687 abates, 3.692 capturas, 15 shiny vistos, 1 shiny capturados', 'totais da Pokedex'); contem(X.dexTxt(), '#247: 205.381 abates, 2.501 capturas, 13 vistos, 1 capturados', 'por espécie');
+  contem(X.relatorio(), 'farm desde ', 'linha do farm no relatório'); contem(X.relatorio(), 'Pokedex: desde sempre', 'linha da Pokedex no relatório');
+});
+
 /* ---------- shiny comprado por uma extra (30/11 18h48, Torchic shiny da CapivaraZen a 1.000) ---------- */
 const TORCHIC = { n: 2147, k: 'lance', id: 2357050, m: 'orb', cls: 'shiny', via: 'shiny caro (automático)', p: 1000, qtd: 1, lib: Date.now() + 5000, q: Date.now(), nome: 'Torchic shiny Nv 20 (Q 1,293, P1, IV 114, nota 5,685) por 1.000 Gemas', pid: 203990204, ju: 3500, pes: 2200 };
 const TORCHIC_EV = { k: 'marketComprado', id: 2357050, moeda: 'orb', total: 1000, descricao: 'Torchic Nv 20' }; /* o jogo descreve a compra sem a palavra shiny */
@@ -924,6 +940,15 @@ caso('14/12 15h08, decisão dela depois da simulação do shiny no novo meta ("s
   igual((lance.T.shinyLentoAberto(true) || {}).classe, 'teste', 'lance de shiny dado há 5 minutos segura a vaga');
   T.comandoGiro('giro mercado 0,9'); igual(T.shinyGiro('Bastiodon').coef, 0.9, 'o coeficiente de mercado muda pelo Telegram');
   T.comandoGiro('giro teste desligar'); igual(T.simDegrau(0.30, T.liquido(4000), 1500, 5000), 0, 'desligado, volta o freio em erro');
+});
+caso('14/12 15h38, ok dela ("pode deixar sim esse alerta"): aviso quando os saques do jogo passam dos depósitos entre duas leituras da saúde do jogo', () => {
+  const { T } = principal(10438, {});
+  const l = (em, dep, saq, caixa) => ({ em, painel: { caixa: { arrecadadoUsdt: dep, sacadoUsdt: saq, emCaixaUsdt: caixa, passivoUsdt: 213705 } } }), d = 864e5, t0 = Date.now() - 3 * d;
+  igual(T.avisoSaqueMaior([l(t0, 1060170, 582694, 268879), l(t0 + d, 1074231, 592230, 267803)]), '', '13 para 14/12: 14,1 mil de depósitos contra 9,5 mil de saques, não avisa');
+  const av = T.avisoSaqueMaior([l(t0, 1060170, 582694, 268879), l(t0 + d, 1074231, 592230, 267803), l(t0 + 2 * d, 1082231, 604230, 263803)]);
+  contem(av, 'os saques passaram dos depósitos (12 mil contra 8 mil USDT em 24 h)', 'texto do aviso'); contem(av, 'Caixa do jogo: 263,8 mil para 213,7 mil em Gemas a pagar (123%)', 'cobertura');
+  contem(T.avisoSaqueMaior([l(t0, 1060170, 582694, 268879), l(t0 + d, 1065170, 592694, 263879), l(t0 + 2 * d, 1069170, 604694, 255879)]), '2 leituras seguidas', 'dias seguidos');
+  igual(T.avisoSaqueMaior([l(t0, 1060170, 582694, 268879)]), '', 'com uma leitura só não compara'); igual(T.avisoSaqueMaior([{ em: t0 }, l(t0 + d, 1074231, 592230, 267803)]), '', 'leitura sem o caixa não entra');
 });
 caso('6/12: os números do giro mudam pelo Telegram ("giro lenta 0,5", "giro dias 8 25", "giro vendas 150"), nunca fixos no código', () => {
   const c = principal(5231, GIRO_6_12);
