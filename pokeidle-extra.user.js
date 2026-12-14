@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.82
+// @version      1.83
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.82';
+  const VERSAO = '1.83';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -69,6 +69,7 @@
   const addOrig = EventTarget.prototype.addEventListener, sendOrig = P.send;
   let socketJogo = null;
 
+  const ABATES_AO2_INICIAL = 150000, ABATES_TM_INICIAL = 300000; /* 1.83: marcos da trilha do inicial (regras do jogo de 8/12, v1.535.1) */
   // ===== memória (fica no navegador deste perfil) =====
   const CHAVE = 'pokeidle-extra-v1';
   let M = { loja: {}, bloqueio: {}, ultimaHunt: null, pausado: false, log: [] };
@@ -1274,6 +1275,16 @@
       ' | stats hp ' + (st.hp || '?') + ', atk ' + (st.atk || '?') + ', def ' + (st.def || '?') + ', spAtk ' + (st.spAtk || '?') + ', spDef ' + (st.spDef || '?') + ', speed ' + (st.speed || '?') +
       ' | IV hp ' + (iv.hp || '?') + ', atk ' + (iv.atk || '?') + ', def ' + (iv.def || '?') + ', spAtk ' + (iv.spAtk || '?') + ', spDef ' + (iv.spDef || '?') + ', speed ' + (iv.speed || '?') + (a.tmElemental ? ' | TM ' + a.tmElemental : '') + (a.tmAoe ? ' | TM AoE' : '');
   }
+  /* ===== 1.83 (14/12/2026): trilha de abates do inicial no relatório. Pedido dela: "Quero também o Ao2 das extras no relatório" (ela conferia à mão na ficha do inicial). Só informa; não decide nada. O jogo conta em abatesInicial do pokemon com starter, só com o inicial como ativo; marcos lidos em shared/habilidades-inicial.mjs: Ao2 aos 150 mil, TM aos 300 mil ===== */
+  function inicialTxt() {
+    const ini = S.pk ? [...S.pk.values()].find((p) => p && p.starter) : null;
+    if (!ini) return 'ainda não li';
+    const n = Number(ini.abatesInicial) || 0, naFrente = ini.id === S.activeId, t = agora();
+    const recentes = abates.filter((x) => x > t - 3600e3), janela = recentes.length ? Math.max(10 * 60e3, t - recentes[0]) : 0;
+    const porHora = naFrente && recentes.length >= 50 ? Math.round(recentes.length / (janela / 3600e3)) : 0;
+    const marco = (nome, alvo) => nome + ' (' + fmt(alvo) + '): ' + (n >= alvo ? 'já tem' : 'faltam ' + fmt(alvo - n) + (porHora ? ', ~' + (Math.round((alvo - n) / porHora / 2.4) / 10).toLocaleString('pt-BR') + ' dias' : ''));
+    return (ini.nome || '?') + ' Nv ' + (ini.level || '?') + ' | é o ativo: ' + (naFrente ? 'sim' : 'NÃO (o contador só anda com o inicial na frente)') + ' | abates com o inicial: ' + fmt(n) + ' | ritmo na última hora: ' + (porHora ? fmt(porHora) + ' abates por hora' : 'ainda não medido') + ' | ' + marco('Ao2', ABATES_AO2_INICIAL) + ' | ' + marco('TM', ABATES_TM_INICIAL);
+  }
   function nomeRelatorio() { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return 'pokeidle-extra_' + String(S.nick || 'conta').replace(/[^A-Za-z0-9_-]/g, '') + '_' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + 'h' + z(d.getMinutes()) + '.txt'; }
   function relatorio() {
     const t = agora(), seg = (ms) => (ms === null || ms === undefined ? '?' : (Math.round(ms / 100) / 10).toLocaleString('pt-BR') + ' s');
@@ -1284,6 +1295,7 @@
       situacao(),
       'tipo do inicial: ' + (S.tipo || '?') + ' | tipo do dia: ' + (M.diaTipo || '?') + ' | ouro ' + fmt(S.gold) + ' | Gemas ' + (S.orbs === null ? '?' : fmt(S.orbs)) + ' | gasto de poção: ' + (gastoPocaoH === null ? 'ainda não medido' : fmt(gastoPocaoH) + ' por hora') + ' | loja: ' + JSON.stringify(M.loja) + ' | reprovadas: ' + JSON.stringify(M.bloqueio),
       'pokemon ativo: ' + ativoTxt(), // 1.14
+      'trilha do inicial: ' + inicialTxt(),
       'Prey: ' + (M.preyDesligado ? 'roleta automática DESLIGADA' : (() => { const c = preyC0(); return c && c.lista ? preyBonusTxt(c) + (c.pk ? ', escolhido ' + c.pk : ', sem escolha') : M.prey ? 'ainda não roletado hoje' : 'estado ainda não visto'; })()), // 1.21
       'passe: ' + (S.passe ? 'degrau ' + S.passe.degrau + ', último resgate ' + (Number(S.passe.ultimo) >= Math.floor((t - 3 * 3600e3) / 864e5) ? 'hoje' : 'no dia ' + S.passe.ultimo) + ' | resgate automático às 00:05' : 'ainda não lido'), // 1.19
       '',
@@ -1376,5 +1388,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ inicialTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();

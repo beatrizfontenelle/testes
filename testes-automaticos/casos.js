@@ -162,6 +162,19 @@ caso('extras: sem Gemas para o anúncio, não entra', () => {
   contem(X.M.sinais[X.M.sinais.length - 1][7], 'sem Gemas', 'motivo da recusa');
 });
 
+/* ---------- trilha do inicial no relatório das extras (14/12, pedido dela: "Quero também o Ao2 das extras no relatório") ---------- */
+caso('14/12, trilha do inicial nas extras: o relatório diz os abates do inicial, se ele é o ativo e quanto falta para o Ao2 (150 mil) e a TM (300 mil)', () => {
+  const { X } = extra(5000);
+  igual(X.inicialTxt(), 'ainda não li', 'sem a lista de pokemon');
+  X.S.pk = new Map([[7, { id: 7, nome: 'Venusaur', level: 1643, starter: true, abatesInicial: 128500 }], [8, { id: 8, nome: 'Scizor', level: 900 }]]); X.S.activeId = 7;
+  const t = Date.now(); X.abates.length = 0; for (let i = 0; i < 1000; i++) X.abates.push(t - 3600e3 + 1000 + i * 3590);
+  const txt = X.inicialTxt();
+  contem(txt, 'Venusaur Nv 1643 | é o ativo: sim | abates com o inicial: 128.500', 'contador'); contem(txt, 'Ao2 (150.000): faltam 21.500, ~0,9 dias', 'Ao2'); contem(txt, 'TM (300.000): faltam 171.500, ~7,1 dias', 'TM');
+  contem(X.relatorio(), 'trilha do inicial: Venusaur Nv 1643', 'linha no relatório');
+  X.S.activeId = 8; contem(X.inicialTxt(), 'é o ativo: NÃO', 'inicial fora da frente'); if (X.inicialTxt().indexOf('dias') >= 0) throw new Error('não pode prever dias com o inicial parado');
+  X.S.pk.get(7).abatesInicial = 150200; X.S.activeId = 7; contem(X.inicialTxt(), 'Ao2 (150.000): já tem', 'marco alcançado');
+});
+
 /* ---------- shiny comprado por uma extra (30/11 18h48, Torchic shiny da CapivaraZen a 1.000) ---------- */
 const TORCHIC = { n: 2147, k: 'lance', id: 2357050, m: 'orb', cls: 'shiny', via: 'shiny caro (automático)', p: 1000, qtd: 1, lib: Date.now() + 5000, q: Date.now(), nome: 'Torchic shiny Nv 20 (Q 1,293, P1, IV 114, nota 5,685) por 1.000 Gemas', pid: 203990204, ju: 3500, pes: 2200 };
 const TORCHIC_EV = { k: 'marketComprado', id: 2357050, moeda: 'orb', total: 1000, descricao: 'Torchic Nv 20' }; /* o jogo descreve a compra sem a palavra shiny */

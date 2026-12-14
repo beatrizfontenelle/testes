@@ -112,27 +112,28 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 2296 a 2315 | MENU DO TAMPERMONKEY |  |
 | 2316 a 2332 | QUEM SOU EU |  |
 
-## pokeidle-extra.user.js (versão 1.82, 1381 linhas, 17 seções)
+## pokeidle-extra.user.js (versão 1.83, 1393 linhas, 18 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
 | 1 a 18 | cabeçalho e começo do script |  |
-| 19 a 71 | REGRAS (tudo que dá para ajustar está aqui) |  |
-| 72 a 89 | memória (fica no navegador deste perfil) | salvar, agora, hora, fmt, registrar |
-| 90 a 151 | estado da conta, montado com o que o servidor manda | doDia, outlandAlvo, somLigar, somEstado, somaItens, huntDe, nomeHunt, taxaXp, conta |
-| 152 a 368 | 1.5: avisos de captura | avisar, fichaTxt, textoCaptura, capturaAvaliada, vencidosParados, capturasSemResposta, conferirColecao, fundirEstado, mudouLugar, meusAnuncios, receber, receber2, aprender, mandar, religarBola |
-| 369 a 420 | 1) repor poção e revive | contaArremessa, repor |
-| 421 a 495 | 2) parada no Centro: cura e volta | religar, diaNovo, fugirDoDia, quedaXp |
-| 496 a 613 | 3) escada de hunts | degraus, brecha, trocarPara, passoTroca, passoTroca2, escada |
-| 614 a 829 | 4) 1.6: sorteios do Mercado a pedido da principal | ehPrincipal, inteiro, reservaSorteio, estoqueParado, receberSinal, passoSorteio, anotarResposta, eventoMercado, sortTxt, quandoComprou, textoCompraAnunciada, paradoNaConta, outroEsperaVaga, anunciarNaHora, pendDe, comprasSemAnuncio, shinyDoSinal, precoShinyComprado, botaoAnunciarShiny, textoGanhou, amostrar |
-| 830 a 1062 | 5) 1.20: comandos da principal (os mesmos do Telegram da principal, com o nome desta conta na frente) | pidDe, semAcentoX, taxaPk, liquidoPk, nomeCompra, descAn, moedaTxt, guardarMeus, pedirMeus, sumiu, vendidoNaHora, conferirSumidos, vendasDaConta, respostaJogo, textoJogo, subirRelatorio, statusTexto, executarComando, cmdHunt, cmdAnunciar, cmdMudar, cmdCancelar, subirEstado, dadosParaPrincipal |
-| 1063 a 1085 | 1.15: vigia da própria conta | vigiar |
-| 1086 a 1112 | relógio | cuidarDoPasse, tique |
-| 1113 a 1140 | 1.23: custo ou captura nas mensagens de anúncio (pedido dela em 20/11) | minhaCapturaExtra, ligarCustos, origemExtra |
-| 1141 a 1201 | 1.22: Depot ao NPC e mensagens de negociação | lixoExtra, venderDepotExtra, nomeDoAnuncioCom, avisarComercio, comercioEvento |
-| 1202 a 1256 | 1.21: Prey (atualização de 20/11) | diaPrey, preyC0, preyBonusTxt, preyDoEstado, preyEvento, preyEscolher, preyCuidar |
-| 1257 a 1361 | etiqueta na tela (clique abre o registro) | situacao, dh, ativoTxt, nomeRelatorio, relatorio, baixarRelatorio, pintar |
-| 1362 a 1381 | ligação com a conexão do jogo (mesma técnica da ponte) | escutar |
+| 19 a 72 | REGRAS (tudo que dá para ajustar está aqui) |  |
+| 73 a 90 | memória (fica no navegador deste perfil) | salvar, agora, hora, fmt, registrar |
+| 91 a 152 | estado da conta, montado com o que o servidor manda | doDia, outlandAlvo, somLigar, somEstado, somaItens, huntDe, nomeHunt, taxaXp, conta |
+| 153 a 369 | 1.5: avisos de captura | avisar, fichaTxt, textoCaptura, capturaAvaliada, vencidosParados, capturasSemResposta, conferirColecao, fundirEstado, mudouLugar, meusAnuncios, receber, receber2, aprender, mandar, religarBola |
+| 370 a 421 | 1) repor poção e revive | contaArremessa, repor |
+| 422 a 496 | 2) parada no Centro: cura e volta | religar, diaNovo, fugirDoDia, quedaXp |
+| 497 a 614 | 3) escada de hunts | degraus, brecha, trocarPara, passoTroca, passoTroca2, escada |
+| 615 a 830 | 4) 1.6: sorteios do Mercado a pedido da principal | ehPrincipal, inteiro, reservaSorteio, estoqueParado, receberSinal, passoSorteio, anotarResposta, eventoMercado, sortTxt, quandoComprou, textoCompraAnunciada, paradoNaConta, outroEsperaVaga, anunciarNaHora, pendDe, comprasSemAnuncio, shinyDoSinal, precoShinyComprado, botaoAnunciarShiny, textoGanhou, amostrar |
+| 831 a 1063 | 5) 1.20: comandos da principal (os mesmos do Telegram da principal, com o nome desta conta na frente) | pidDe, semAcentoX, taxaPk, liquidoPk, nomeCompra, descAn, moedaTxt, guardarMeus, pedirMeus, sumiu, vendidoNaHora, conferirSumidos, vendasDaConta, respostaJogo, textoJogo, subirRelatorio, statusTexto, executarComando, cmdHunt, cmdAnunciar, cmdMudar, cmdCancelar, subirEstado, dadosParaPrincipal |
+| 1064 a 1086 | 1.15: vigia da própria conta | vigiar |
+| 1087 a 1113 | relógio | cuidarDoPasse, tique |
+| 1114 a 1141 | 1.23: custo ou captura nas mensagens de anúncio (pedido dela em 20/11) | minhaCapturaExtra, ligarCustos, origemExtra |
+| 1142 a 1202 | 1.22: Depot ao NPC e mensagens de negociação | lixoExtra, venderDepotExtra, nomeDoAnuncioCom, avisarComercio, comercioEvento |
+| 1203 a 1257 | 1.21: Prey (atualização de 20/11) | diaPrey, preyC0, preyBonusTxt, preyDoEstado, preyEvento, preyEscolher, preyCuidar |
+| 1258 a 1277 | etiqueta na tela (clique abre o registro) | situacao, dh, ativoTxt |
+| 1278 a 1373 | 1.83 (14/12/2026): trilha de abates do inicial no relatório. Pedido dela: "Quero também o Ao2 das extras no relatório" (ela conferia à mão na ficha do | inicialTxt, nomeRelatorio, relatorio, baixarRelatorio, pintar |
+| 1374 a 1393 | ligação com a conexão do jogo (mesma técnica da ponte) | escutar |
 
 ## pokeidle-extra-ponte.user.js (versão 1.19, 341 linhas, 1 seções)
 
