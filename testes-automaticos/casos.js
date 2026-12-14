@@ -504,7 +504,7 @@ caso('3/12 09h39, print dela: o Bastiodon shiny comprado a 2.300 pela trilha de 
   T.salvar('simShiny', [{ t: Date.now(), ad: 2504547, pid: 138043354, ia: 6800, modelo: 6003, pes: 4500, conf: 'média', giro: 'gira', coef: 1 }, { t: Date.now(), ad: 2437687, pid: 226693355, ia: 9000, modelo: 7208, pes: 6500, conf: 'média' }]);
   T.salvar('censoEspecies', { t: Date.now(), lidos: 100, total: 100, e: { Lucario: 7 } });
   { const l = T.precoShiny({ id: 226693355, nome: 'Lucario', shiny: true, level: 2195, nota: 5.817, quality: 1.101, potencia: 1 }); /* 6/12 19h54, decisão dela: o coeficiente do giro vale também no preço de anúncio; o registro antigo da simulação (sem coeficiente) é corrigido na leitura */
-    igual(l.valor, 4325, 'Lucario shiny (espécie lenta, registro de antes da 2.91.0): 7.208 vezes 0,6'); igual(l.pes, 3900, 'pessimista do Lucario: 6.500 vezes 0,6'); }
+    igual(l.valor, 3027, 'Lucario shiny (espécie lenta, registro de antes da 2.91.0): 7.208 vezes 0,6 do giro e vezes 0,7 do coeficiente de mercado (14/12, decisão dela; até 13/12 este caso esperava 4.325)'); igual(l.pes, 2730, 'pessimista do Lucario: 6.500 vezes 0,6 e vezes 0,7 (14/12)'); }
   const u = T.precoShiny({ id: 138043354, nome: 'Bastiodon', shiny: true, level: 2545, nota: 5.854, quality: 1.03, potencia: 3 });
   igual(u.valor, 6003, '09h50, função única de preço de shiny: vale o menor entre a IA (6.800) e o modelo (6.003)'); igual(u.pes, 4500, 'o pessimista é o da IA');
   for (const uso of ['const u = precoShiny(f, r.id);', 'const u = precoShiny(f);', "const av = p.shiny && origem === 'compra' ? precoShiny(p) : null;", "{ pes: reg.pes, b: { justo: ref }, co: ref, pi: reg.pes }"]) contem(fonte, uso, 'reforço, comando de preço, anunciar, pergunta do shiny que chega e sinal das extras usam o mesmo número');
@@ -874,7 +874,7 @@ caso('5/12 11h00, Scizor da CoxinhaFria venceu com a conta em 10 de 10: o pedido
 /* ---------- giro da espécie (6/12 19h54 a 20h15, decisões dela depois do estudo da noite) ---------- */
 const AGORA_MIN = Math.floor(Date.now() / 60e3);
 const vendasShiny = (porEspecie) => { const V = []; let id = 1; for (const [nome, n] of Object.entries(porEspecie)) for (let i = 0; i < n; i++) V.push([id++, AGORA_MIN - 60 * (1 + (i % 600)), nome, 100, 5800, 120, 1100, 1, 1, 0, 300000, 0, 5000000 + id]); return V; };
-const GIRO_6_12 = { vendas: vendasShiny({ Bastiodon: 14, Poliwrath: 6, Magikarp: 14, Lucario: 10, Chimchar: 143 }), censoEspecies: { t: Date.now(), lidos: 8040, total: 9108, e: { Bastiodon: 2, Poliwrath: 2, Magikarp: 10, Lucario: 7, Chimchar: 66 } }, freioCompras: false };
+const GIRO_6_12 = { vendas: vendasShiny({ Bastiodon: 14, Poliwrath: 6, Magikarp: 14, Lucario: 10, Chimchar: 143 }), censoEspecies: { t: Date.now(), lidos: 8040, total: 9108, e: { Bastiodon: 2, Poliwrath: 2, Magikarp: 10, Lucario: 7, Chimchar: 66 } }, freioCompras: false, giroCfg: { mercado: 1 } }; /* 14/12: os casos de 6/12 guardam o coeficiente do giro sozinho, por isso rodam com o de mercado em 1; o de mercado (0,7 por decisão dela em 14/12) tem caso próprio logo abaixo dos do giro */
 caso('6/12 19h54, decisão dela: a estimativa de shiny é corrigida pelo giro da espécie (gira 1, média 0,7, lenta 0,6); Poliwrath, Magikarp e Lucario deixam de comprar, Bastiodon e Chimchar continuam', () => {
   const { T } = principal(5231, GIRO_6_12);
   igual(T.shinyGiro('Bastiodon').classe, 'gira', 'Bastiodon: 14 vendas no mês e 2 anunciados'); igual(T.shinyGiro('Bastiodon').coef, 1, 'coeficiente do Bastiodon');
@@ -902,6 +902,28 @@ caso('6/12 20h01, decisão dela: um shiny de espécie média ou lenta por vez na
   const gira = principal(5231, Object.assign({}, GIRO_6_12, aberta(138043354, 'Bastiodon shiny Nv 2545', 2300)));
   igual(gira.T.shinyLentoAberto(), null, 'Bastiodon em aberto não ocupa a vaga');
   igual(principal(5231, GIRO_6_12).T.shinyLentoAberto(), null, 'sem shiny em aberto a vaga está livre');
+});
+caso('14/12 15h08, decisão dela depois da simulação do shiny no novo meta ("sim, pode implementar": coeficiente 0,7, até 40%, só espécie que gira, um por vez): coeficiente de mercado e teste do shiny de giro', () => {
+  const base = { vendas: GIRO_6_12.vendas, censoEspecies: GIRO_6_12.censoEspecies, freioCompras: 'erro' };
+  const { T } = principal(10438, base);
+  igual(T.shinyGiro('Bastiodon').coef, 0.7, 'espécie que gira: só o coeficiente de mercado'); igual(T.shinyGiro('Poliwrath').coef, 0.49, 'média: 0,7 do giro vezes 0,7 do mercado'); igual(T.shinyGiro('Lucario').coef, 0.42, 'lenta: 0,6 vezes 0,7');
+  igual(T.simDegrau(0.30, T.liquido(4000), 1500, 5000), 0, 'freio em erro grosseiro sem o teste: 30% não compra');
+  igual(T.shinyForte(true, 1500, 5000, 5200, 4000), false, 'sem o teste não é caso forte no freio em erro');
+  igual(T.comandoGiro('giro teste ligar'), true, 'comando do teste');
+  igual(T.simDegrau(0.30, T.liquido(4000), 1500, 5000), 1, 'com o teste, 30% da estimativa corrigida compra mesmo com o freio em erro');
+  igual(T.simDegrau(0.40, T.liquido(2100), 2000, 5000), 0.5, 'até 40%'); igual(T.simDegrau(0.45, T.liquido(9000), 2250, 5000), 0, 'acima de 40% segue fora');
+  igual(T.shinyForte(true, 1500, 5000, 5200, 4000), true, 'caso forte no teste');
+  contem(T.freioTexto(), 'revenda comum em Gemas só entra custando até 10%', 'a revenda comum segue no freio em erro'); contem(T.freioTexto(), 'teste do shiny de giro', 'o texto do freio diz que o shiny segue o teste');
+  igual(T.freioBarra(40, false, 100, false) !== '', true, 'comum que não é erro grosseiro continua barrado');
+  igual(T.shinyLentoAberto(true), null, 'sem shiny em aberto a vaga do teste está livre');
+  const aberta = (pid, nome, custo) => ({ compradosPeloBot: { [pid]: Date.now() - 3600e3 }, comprasPorPokemon: { [pid]: { em: Date.now() - 3600e3, moeda: 'orb', bruto: custo } }, comprasLog: [{ em: Date.now() - 3600e3, nome: nome + ' (Q 1,1, P1, IV 115, nota 5,8) por ' + custo + ' Gemas', custoG: custo, pvp: true, item: false, pid, via: 'shiny caro (automático)' }] });
+  const cheio = principal(10438, Object.assign({}, base, { giroTeste: true }, aberta(138043354, 'Bastiodon shiny Nv 2545', 2300)));
+  igual((cheio.T.shinyLentoAberto(true) || {}).nome, 'Bastiodon shiny Nv 2545', 'no teste até espécie que gira ocupa a vaga');
+  cheio.T.comandoGiro('giro vagas 2'); igual(cheio.T.shinyLentoAberto(true), null, 'com 2 vagas cabe mais um');
+  const lance = principal(10438, Object.assign({}, base, { giroTeste: true, simCompras: [[Date.now() - 5 * 60e3, 1500, 77]] }));
+  igual((lance.T.shinyLentoAberto(true) || {}).classe, 'teste', 'lance de shiny dado há 5 minutos segura a vaga');
+  T.comandoGiro('giro mercado 0,9'); igual(T.shinyGiro('Bastiodon').coef, 0.9, 'o coeficiente de mercado muda pelo Telegram');
+  T.comandoGiro('giro teste desligar'); igual(T.simDegrau(0.30, T.liquido(4000), 1500, 5000), 0, 'desligado, volta o freio em erro');
 });
 caso('6/12: os números do giro mudam pelo Telegram ("giro lenta 0,5", "giro dias 8 25", "giro vendas 150"), nunca fixos no código', () => {
   const c = principal(5231, GIRO_6_12);

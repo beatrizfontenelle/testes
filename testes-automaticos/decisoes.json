@@ -7,6 +7,8 @@
     "Trava da revenda (estoque, freio e teto de 2 da mesma espécie por conta)": ["travaRevenda", "contasCheiasDaEspecie"],
     "Quem fica fora de uma compra comum (teto da espécie e conta escoando o estoque)": ["foraDaCompraComum"],
     "Freio de compras: o que passa em cada modo (tudo, erro grosseiro, shiny)": ["freioBarra", "freioModo"],
+    "Trilha de shiny: teto da faixa (freio e teste do shiny de giro), caso forte e fatia do saldo": ["simFaixaTeto", "shinyForte", "simDegrau"],
+    "Giro do shiny: classe da espécie, coeficientes (giro e mercado) e vaga em aberto (lento e teste)": ["shinyGiro", "shinyLentoAberto", "giroTeste"],
     "Conta escoando o estoque: quem entra na lista e quando sai (uma vez só, 10/12)": ["escoarLigar", "escoarConferir", "estoqueDaConta"],
     "Preço de um anúncio (preço único)": ["precoUnico"],
     "Mudança de preço de anúncio (escada)": ["ajustarPrecos", "mudarAuto", "mudarPreco"],
