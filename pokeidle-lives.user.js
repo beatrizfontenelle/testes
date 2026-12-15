@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.49
+// @version      1.50
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.49';
+  const VERSAO = '1.50';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -371,6 +371,7 @@
   function lerOrdemTexto(txt, agoraT) {
     const t = String(txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     if (/^resgates\b|^resgatar\s+(status|lista|ordens)\b/.test(t)) return { lista: true };
+    { const a = t.match(/^resgat\w*\s+(?:captura|capture)\s+(sempre|direto|automatic\w*|auto|parar|desligar|manual)\b/); if (a) return { autoCaptura: !/^(parar|desligar|manual)$/.test(a[1]) }; } /* 1.50 */
     const m = t.match(/^resgat\w*\s+(xp|captura|capture|lure|shiny(?:\s+boost)?)\b(.*)$/);
     if (!m) return null;
     const tipo = m[1] === 'capture' ? 'captura' : /^shiny/.test(m[1]) ? 'lure' : m[1];
@@ -412,6 +413,7 @@
         aoVivo: x.oficiais.filter((c) => c && c.aoVivo && c[campo]).map((c) => String(c[campo]).toLowerCase()),
         custo: xp && Number(xp.custo) > 0 ? Number(xp.custo) : null,
         fimXp: x.bonus && Number(x.bonus.xp) > 0 ? Number(x.bonus.xp) : 0,
+        fimCaptura: x.bonus && Number(x.bonus.captura) > 0 ? Number(x.bonus.captura) : 0,
         vinculado: !!x.vinculado,
       };
     }
@@ -462,7 +464,18 @@
     return bs.find((b) => /right-column__toggle-collapse-btn/.test(b.alvo) && !/collapse|recolher|ocultar/i.test(b.nome))
       || bs.find((b) => /^(expand|expandir|abrir|mostrar)( o)?( chat)?$/i.test(b.nome.trim())) || null;
   }
-  const PURAS = { fimPelasDuasLeituras, leiturasTxt, entregasDoResgate, resumoEntregas, botaoQueAbreOChat, ordenarCanaisDoResgate, lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
+  /* ===== 1.50 (15/12/2026 11h44): Capture Boost da Twitch ligado direto. Pedido dela: "quero deixar o boost de capture da Twitch ligado 24 horas sem parar, que nem o que já tem do XP ... quando tá faltando 3 horas, ele faz um novo resgate ... as mesmas mecânicas". Decide só QUANDO resgatar: com leitura do jogo de até 15 min, faltando menos de 3 h, com 45 min desde a última tentativa (o jogo às vezes demora a mostrar a hora paga), e nunca na frente do XP (se o XP da Twitch também está para acabar, ele vai primeiro). leitura: { t, fim } do Capture na mensagem do jogo. ===== */
+  const CAPTURA_ABAIXO = 3 * H, CAPTURA_ESPERA = 45 * MIN;
+  function capturaAutoQuer(leitura, agoraT, ult, fimXp) {
+    if (!leitura || !(agoraT - leitura.t < 15 * MIN)) return { quer: false, motivo: 'sem leitura recente do jogo' };
+    if ((leitura.fim || 0) - agoraT >= CAPTURA_ABAIXO) return { quer: false, motivo: 'ainda tem mais de 3 h' };
+    if (agoraT - (ult || 0) < CAPTURA_ESPERA) return { quer: false, motivo: 'tentei há menos de 45 min' };
+    if (fimXp != null && fimXp - agoraT < CAPTURA_ABAIXO) return { quer: false, motivo: 'o XP da Twitch vai primeiro' };
+    return { quer: true, motivo: '' };
+  }
+  /* 1.50 (bug anotado pelo assistente em 13/12 20h19): o resgate era dado como falho quando tinha dado certo, porque nos segundos de espera entram pontos de assistir (+10 por tique e baú de +50) e a conferência só tolerava 5. Uma ordem de 24 h parava no primeiro pacote. A queda do saldo passa a tolerar um baú mais dois tiques, sem passar de um quarto do custo. */
+  function saldoCaiu(antes, depois, custo) { return depois != null && antes != null && antes - depois >= custo - Math.min(70, Math.round(custo * 0.25)); }
+  const PURAS = { capturaAutoQuer, saldoCaiu, fimPelasDuasLeituras, leiturasTxt, entregasDoResgate, resumoEntregas, botaoQueAbreOChat, ordenarCanaisDoResgate, lerOrdemTexto, combinarPacotes, tiposDePremios, pacotesDoCanal, maxHoras, pacotesDePremios, horasResgataveis, melhorPacote, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, urlCanal, planoResgate, textoPlano, lerComandoResgate, lerEstadoJogo, posicaoJanela, versaoMaior };
   if (typeof window === 'undefined' || typeof GM_getValue === 'undefined') {
     if (typeof module !== 'undefined') module.exports = PURAS;
     return;
@@ -758,6 +771,11 @@
   /* o fim do bônus só anda para a frente: guarda cada subida (é ela que conta uma hora como entregue) */
   function anotarFins() {
     for (const p of ['tw', 'kk']) { const fs = ler('fins_' + p, []), fim = fimDoBonus(p).fim || 0, u = fs[fs.length - 1]; if (fim > (u ? u.fim : 0) + MIN) { fs.push({ t: agora(), fim }); while (fs.length > 200) fs.shift(); gravar('fins_' + p, fs); } }
+  }
+  function autoCapturaEstado() { /* 1.50: uma frase para o relatório, o painel e a resposta do Telegram */
+    if (ler('auto_captura', true) === false) return 'automático desligado ("resgatar captura sempre" liga)';
+    const jb = ler('jogo_bonus', null), fim = jb && jb.twCap != null && agora() - jb.t < 15 * MIN ? jb.twCap : null, u = ler('auto_cap_feito', null), s = ler('auto_cap_sem', null);
+    return 'automático ligado (resgata quando faltar menos de 3 h; "resgatar captura parar" desliga); no jogo ' + (fim == null ? 'sem leitura' : fim > agora() ? 'até ' + hora(fim) : 'sem bônus') + (u ? '; último resgate às ' + hora(u.t) + ', ' + u.h + ' h em ' + u.canal : '') + (s && agora() - s.t < 2 * H ? '; às ' + hora(s.t) + ' não resgatei: ' + s.motivo : '');
   }
   function autoXpEstadoGlobal(p) {
     if (!(ler('auto_ok_' + p, false) || ((ler('teste_resgate_fim_' + p, null) || {}).ok === true && ((ler('teste_resgate_fim_' + p, null) || {}).tipo || 'xp') === 'xp'))) return 'espera um resgate de XP certo pelo painel';
@@ -1349,7 +1367,7 @@
         const depois = await lerMeuSaldo(canal);
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         if (depois != null) guardarSaldo(plat, canal, depois, 'conta');
-        if (depois != null && antes - depois >= custo - 5) return fim(true, 'saldo ' + antes + ' → ' + depois);
+        if (saldoCaiu(antes, depois, custo)) return fim(true, 'saldo ' + antes + ' → ' + depois);
         return fim(false, 'cliquei em confirmar, mas o saldo não caiu (' + antes + ' → ' + depois + ')');
       } catch (e) {
         fim(false, 'erro ' + String(e.message || e).slice(0, 100));
@@ -1447,6 +1465,7 @@
         if (!d[p]) continue;
         if (d[p].custo && d[p].custo !== custos[p]) { if (custos[p]) logar(NOME[p] + ': hora de XP passou de ' + custos[p] + ' para ' + d[p].custo + ' pontos'); custos[p] = d[p].custo; }
         jb[p] = d[p].fimXp;
+        if (p === 'tw') jb.twCap = d.tw.fimCaptura || 0; /* 1.50: fim do Capture Boost da Twitch, para o resgate automático */
         // Kick: quem está ao vivo vem do jogo (a aba de cada canal ainda confere o seu a cada minuto)
         if (p === 'kk') {
           const vivos = ler('vivos_kk', {}), aoVivo = new Set(d.kk.aoVivo);
@@ -1492,7 +1511,8 @@
       let texto;
       if (ordemRes) texto = ordemRes.texto;
       else if (ped.consulta) { const o = ler('ordens', []).find((x) => x.id === ped.consulta); texto = o ? textoOrdem(o) : 'Não achei essa ordem.'; ordemRes = { ordem: o || null }; }
-      else if (ot) texto = ot.lista ? textoOrdens() : ot.erro ? ot.erro : (ordemRes = criarOrdem(Object.assign(ot, { origem: 'Telegram' }))).texto;
+      else if (ot && ot.autoCaptura !== undefined) { gravar('auto_captura', !!ot.autoCaptura); logar('Twitch: Capture Boost automático ' + (ot.autoCaptura ? 'ligado' : 'desligado') + ' pelo Telegram'); texto = 'Capture Boost da Twitch: ' + autoCapturaEstado() + '.'; }
+      else if (ot) texto = ot.lista ? textoOrdens() + '\nCapture Boost da Twitch: ' + autoCapturaEstado() + '.' : ot.erro ? ot.erro : (ordemRes = criarOrdem(Object.assign(ot, { origem: 'Telegram' }))).texto;
       else if (!cmd) texto = '';
       else {
         atualizarCustos();
@@ -1954,6 +1974,33 @@
       }
     }
     setInterval(() => { autoXp().catch(() => {}); }, 2 * MIN);
+    /* 1.50: Capture Boost da Twitch renovado sozinho, como o XP (pedido dela de 15/12). Maior pacote que um canal conferido paga (10, 5, 3 ou 1 h), no máximo 30 h por dia, e só se depois do resgate a Twitch ainda guardar as 30 h de XP da reserva (a mesma das ordens). Não mexe em nada do XP: as pausas e a conferência de crédito do XP só olham resgate de XP. */
+    async function autoCaptura() {
+      if (!cfg().ativo || resgatando || trazendo || ler('auto_captura', true) === false) return;
+      if (document.hasFocus() && agora() - ultMexida < 30e3) return;
+      const jb = ler('jogo_bonus', null), q = capturaAutoQuer(jb && jb.twCap != null ? { t: jb.t, fim: jb.twCap } : null, agora(), ler('auto_cap_ult', 0), fimDoBonus('tw').fim);
+      if (!q.quer) return;
+      const fim = jb.twCap, dia = new Date().toDateString(), d = ler('auto_cap_dia', { dia: '', h: 0 }), hojeH = d.dia === dia ? d.h : 0;
+      const naoDeu = (motivo) => { const s = ler('auto_cap_sem', null); if (!s || agora() - s.t > H) { gravar('auto_cap_sem', { t: agora(), motivo }); logar('Twitch: Capture ' + (fim > agora() ? 'acaba às ' + hora(fim) : 'já acabou') + ' e não resgatei: ' + motivo); } };
+      if (hojeH >= 30) return naoDeu('já foram 30 h hoje');
+      atualizarCustos();
+      const total = Object.values(ler('saldos_tw', {})).reduce((n, x) => n + ((x && x.pts) || 0), 0);
+      let escolha = null, semReserva = false;
+      for (const h of [10, 5, 3, 1]) {
+        if (hojeH + h > 30) continue;
+        const pagam = canaisQuePagam('tw', 'captura', h).filter((x) => x.certo), cabem = pagam.filter((x) => total - x.custo >= RESERVA_XP_H * CUSTO_HORA.tw);
+        if (pagam.length && !cabem.length) semReserva = true;
+        const cs = ordenarCanaisDoResgate(cabem.map((x) => Object.assign({}, x, { vivo: vivoAgora('tw', x.c) })), ler('auto_cap_falhou', null), agora());
+        if (cs.length) { escolha = Object.assign({ h }, cs[0]); break; }
+      }
+      if (!escolha) return naoDeu(semReserva ? 'deixaria menos de ' + RESERVA_XP_H + ' h de XP guardadas na Twitch (' + milhar(total) + ' pontos no total)' : 'nenhum canal conferido tem pontos para um pacote de Capture');
+      gravar('auto_cap_ult', agora());
+      logar('Twitch: Capture ' + (fim > agora() ? 'acaba às ' + hora(fim) : 'já acabou') + '; resgate automático de ' + escolha.h + ' h em ' + escolha.c);
+      const r = await executarResgate({ p: 'tw', tipo: 'captura', h: escolha.h, custo: escolha.custo, canal: escolha.c, aba: escolha.aba, origem: 'automático' });
+      if (r && r.ok) { gravar('auto_cap_dia', { dia, h: hojeH + escolha.h }); gravar('auto_cap_feito', { t: agora(), h: escolha.h, canal: escolha.c }); gravar('auto_cap_falhou', null); gravar('auto_cap_sem', null); }
+      else { gravar('auto_cap_falhou', { c: escolha.c, t: agora() }); logar('Twitch: o resgate automático de Capture em ' + escolha.c + ' falhou; tento de novo em 45 min, em outro canal se houver'); }
+    }
+    setTimeout(() => setInterval(() => { autoCaptura().catch(() => {}); }, 2 * MIN), MIN);
 
     // 1.21: executa as ordens de resgate (Twitch). Pacotes do mesmo canal somando as horas pedidas (2 h = 1 + 1);
     // Captura e Lure só se, depois, a Twitch ainda tiver 30 h de XP guardadas. Ordem marcada para um horário espera;
@@ -2067,6 +2114,7 @@
     linhas.push('Central: ' + (ce && t - ce.t < 2 * MIN ? 'aberta' : 'fechada (abra pelo menu do jogo: "Lives: abrir a central")') +
       '; aba do jogo: ' + (jv && t - jv.t < 3 * MIN ? 'aberta' : 'sem sinal') + '; lista de parceiros: ' + (cj0 && t - cj0.t < 2 * 24 * H ? 'do jogo (' + hora(cj0.t) + ')' : 'reserva fixa de 17/11'));
     linhas.push('Resgate automático de XP: Twitch ' + autoXpEstadoGlobal('tw') + '; Kick ' + autoXpEstadoGlobal('kk'));
+    linhas.push('Capture Boost da Twitch: ' + autoCapturaEstado());
     for (const p of ['tw', 'kk']) { const r = resumoEntregas(entregasDoResgate(ler('resgates_' + p, []), ler('fins_' + p, []), t), t, hora); if (r) linhas.push('Horas de XP pagas e entregues, ' + NOME[p] + ': ' + r); linhas.push('Fim do XP no jogo, ' + NOME[p] + ': ' + leiturasTxt(fimDoBonus(p), t, hora)); }
     { const f = ler('log', []).filter((x) => t - x[0] < 24 * H && /falhou|não mostrou as|não apareceu no jogo|parou:|não respondeu/.test(String(x[1]))); linhas.push('O que falhou nas últimas 24 h (' + f.length + '; ler primeiro): ' + (f.length ? '' : 'nada')); f.slice(-30).forEach((x) => linhas.push(' ' + new Date(x[0]).toLocaleDateString('pt-BR').slice(0, 5) + ' ' + hora(x[0]) + ' ' + String(x[1]).slice(0, 220))); ler('ordens', []).filter((o) => o.estado === 'falhou' && t - (o.t || 0) < 24 * H).forEach((o) => linhas.push(' ordem que falhou: ' + textoOrdem(o))); }
     const ordensAbertas = ler('ordens', []).filter((o) => o.estado === 'pendente' || o.estado === 'andamento');

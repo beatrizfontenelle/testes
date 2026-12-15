@@ -14,6 +14,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Quem fica fora de uma compra comum (teto da espécie e conta escoando o estoque) | `foraDaCompraComum` (1871) |
 | monitor | Freio de compras: o que passa em cada modo (tudo, erro grosseiro, shiny) | `freioBarra` (1799), `freioModo` (1794) |
 | monitor | Aviso de saques acima dos depósitos (saúde do jogo) | `avisoSaqueMaior` (7227) |
+| monitor | Dia de boost do Passe: ordem de Shiny Boost à Twitch e até quando vale a Beast Ball | `twitchShiny` (8166), `fimDoBoostDaBeast` (8250), `cuidarDaBeast` (8251) |
 | monitor | Trilha de shiny: teto da faixa (freio e teste do shiny de giro), caso forte e fatia do saldo | `simFaixaTeto` (6909), `shinyForte` (6910), `simDegrau` (6918) |
 | monitor | Giro do shiny: classe da espécie, coeficientes (giro e mercado) e vaga em aberto (lento e teste) | `shinyGiro` (6929), `shinyLentoAberto` (6937), `giroTeste` (6927) |
 | monitor | Conta escoando o estoque: quem entra na lista e quando sai (uma vez só, 10/12) | `escoarLigar` (1840), `escoarConferir` (1849), `estoqueDaConta` (1827) |
@@ -22,7 +23,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Descida do shiny comprado para revenda | `descidaShiny` (5484) |
 | monitor | Anúncio automático das compras das extras e quem sobe na vaga | `v3AnunciarComprasExtras` (6407), `quemSobeNaVaga` (6261) |
 | monitor | Troca de caça e de pokemon ativo | `comandoHunt` (5781), `acharHunt` (5740), `trocarCaca` (5760), `trocarLutadorEHunt` (5772) |
-| monitor | Valor de uma hunt para o conselheiro | `valorHunt` (8752), `effHunt` (8769) |
+| monitor | Valor de uma hunt para o conselheiro | `valorHunt` (8754), `effHunt` (8771) |
 | monitor | Mensagem no Telegram (toda mensagem sai por aqui) | `enviar` (442) |
 | monitor | Pergunta com botões de sim e não | `propor` (5136) |
 | monitor | Comandos que ela manda pelo Telegram | `tgComando` (1486) |
@@ -30,11 +31,11 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Painel das 4 contas | `v3Painel` (7493) |
 | monitor | Rotina da madrugada (saúde do jogo, wiki, faixas do PvP) | `v3NoiteComecar` (7235), `v3NoiteFase` (7244), `v3NoiteWiki` (7277) |
 | monitor | Censo dos shiny do servidor | `censoComecar` (7188) |
-| monitor | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | `lembrarDaLoja` (8328), `avisoSuprimentos` (8309), `avisoPremium` (8320) |
+| monitor | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | `lembrarDaLoja` (8330), `avisoSuprimentos` (8311), `avisoPremium` (8322) |
 | monitor | Site pokeidleguide.io a cada 2 dias: guias com as imagens, calculadoras só quando mudam, e Mercado | `guiasLer` (7394), `guiasMudancas` (7374), `guiasMensagem` (7388), `espelhoLer` (7460) |
-| lives | Resgate automático de XP (Twitch e Kick) | `autoXp` (1910) |
+| lives | Resgate automático de XP (Twitch e Kick) | `autoXp` (1930) |
 
-## pokeidle-monitor.user.js (versão 2.120.0, 9190 linhas, 57 seções)
+## pokeidle-monitor.user.js (versão 2.121.0, 9192 linhas, 57 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -89,31 +90,32 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 7772 a 7807 | 2.11.53: Torneios da Comunidade (streamers abrem torneios; em 20/11 o Dersin abriu dois) | idDoDetalhe, guardarTorneio, textoTorneios |
 | 7808 a 7922 | gravação de pedidos ao jogo (para o Claude aprender formatos novos) | mascarar, anuncioCitado, formaDe, rotina, saida, entrada |
 | 7923 a 8078 | 2.14.0 (26/11, pedido dela: "você não consegue fazer os testes só? em grande quantidade"): laboratório de Treinamento | labBaixar, labProxima, labTick, labResultado, labTexto, leilaoPedir, leilaoGuardar, recebeuLeilao, recebeuLeilaoLote, leilaoTick, leilaoNome, leilaoAberto, comandoLeilao, leilaoRelatorio, receber, receberSaida, provavelCompra |
-| 8079 a 8302 | 2.11.28: Passe, boosts e Outland (pedido dela em 18/11) | diaBR, inicioDiaBR, ativo, chaveBoost, horaMin, lerEstadoPasse, lerPasseTexto, diagAuto, lerWelcomeInteiro, passeResgatado, twitchJunto, proximoDoPasse, diaDeCaptura, autoCompleto, cuidarDoPasse, trocarBolas, v3BolaLigar, v3BolaVigia, cuidarDaBeast, pedirLivesObj, lembreteVespera |
-| 8303 a 8386 | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | suprimentosAte, diaEHora, avisoSuprimentos, avisoPremium, lembrarDaLoja, lembrarBeast, ehOutland, melhorTierOutland, cuidarDaOutland |
-| 8387 a 8432 | reposição automática no NPC | compraNaLoja, repor |
-| 8433 a 8603 | situação da conta: contadores de farm e relatório (menu "Mandar relatório da conta") | novoFarm, anotarPkMud, porCimaDoRetrato, lerEstadoConta, anotarCaptura, contarBatalha, lerCampo, lerPvp, recebeuMeus, relatorioConta, pedirRelatorio, relatorioTexto, avisoEstoque |
-| 8604 a 8690 | 2.11.44: Prey (atualização de 20/11) | chaveDiaPrey, preyCartela, preyBonusDe, preyBonusTexto, preyResumo, preyLog, preyLer, preyEscolher, preyDaConta, preyCuidar |
-| 8691 a 9190 | 2.11.43: conselheiro de hunt (pedido dela em 20/11, com teste automático sem perguntar) | salvarCons, logCons, diaEvento, diaAgora, fimDoDiaCons, diaChaveData, escudoAgora, fatorEstagio, valorShiny, espDaHunt, valorHunt, efetivo, effHunt, medCons, chaveCons, conselheiroEv, medir, bolaRef, chanceDe, pctBr, vezesBr, nomeOp, trocarPara, noLugar, outraCoisaMexe, voltarBase, pararPorMao, avaliarTeste, candidatasCons, jaTestado, cicloConselheiro, cuidarConselheiro, textoConselheiro, comandoConselheiro, checarHuntsNovas, olharSaldo, checar, ligar |
+| 8079 a 8304 | 2.11.28: Passe, boosts e Outland (pedido dela em 18/11) | diaBR, inicioDiaBR, ativo, chaveBoost, horaMin, lerEstadoPasse, lerPasseTexto, diagAuto, lerWelcomeInteiro, passeResgatado, twitchShiny, proximoDoPasse, diaDeCaptura, autoCompleto, cuidarDoPasse, trocarBolas, v3BolaLigar, v3BolaVigia, fimDoBoostDaBeast, cuidarDaBeast, pedirLivesObj, lembreteVespera |
+| 8305 a 8388 | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | suprimentosAte, diaEHora, avisoSuprimentos, avisoPremium, lembrarDaLoja, lembrarBeast, ehOutland, melhorTierOutland, cuidarDaOutland |
+| 8389 a 8434 | reposição automática no NPC | compraNaLoja, repor |
+| 8435 a 8605 | situação da conta: contadores de farm e relatório (menu "Mandar relatório da conta") | novoFarm, anotarPkMud, porCimaDoRetrato, lerEstadoConta, anotarCaptura, contarBatalha, lerCampo, lerPvp, recebeuMeus, relatorioConta, pedirRelatorio, relatorioTexto, avisoEstoque |
+| 8606 a 8692 | 2.11.44: Prey (atualização de 20/11) | chaveDiaPrey, preyCartela, preyBonusDe, preyBonusTexto, preyResumo, preyLog, preyLer, preyEscolher, preyDaConta, preyCuidar |
+| 8693 a 9192 | 2.11.43: conselheiro de hunt (pedido dela em 20/11, com teste automático sem perguntar) | salvarCons, logCons, diaEvento, diaAgora, fimDoDiaCons, diaChaveData, escudoAgora, fatorEstagio, valorShiny, espDaHunt, valorHunt, efetivo, effHunt, medCons, chaveCons, conselheiroEv, medir, bolaRef, chanceDe, pctBr, vezesBr, nomeOp, trocarPara, noLugar, outraCoisaMexe, voltarBase, pararPorMao, avaliarTeste, candidatasCons, jaTestado, cicloConselheiro, cuidarConselheiro, textoConselheiro, comandoConselheiro, checarHuntsNovas, olharSaldo, checar, ligar |
 
-## pokeidle-lives.user.js (versão 1.49, 2332 linhas, 14 seções)
+## pokeidle-lives.user.js (versão 1.50, 2380 linhas, 15 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
 | 1 a 33 | cabeçalho e começo do script | escondidaReal, visivelReal |
 | 34 a 57 | CONFIGURAÇÃO |  |
-| 58 a 470 | FUNÇÕES PURAS (testadas fora do navegador) | tiposDePremios, pacotesDoCanal, maxHoras, horasResgataveis, melhorPacote, pacotesDePremios, versaoMaior, urlCanal, urlCurta, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, posicaoJanela, planoResgate, horaCurta, milhar, textoPlano, lerComandoResgate, lerOrdemTexto, combinarPacotes, lerEstadoJogo, ordenarCanaisDoResgate, fimPelasDuasLeituras, leiturasTxt, entregasDoResgate, resumoEntregas, botaoQueAbreOChat |
-| 471 a 627 | NAVEGADOR | agora, gravarKick, ler, gravar, $, dorme, logar, hora, cookie, cfg, canais, naoSegue, idFixo, centralViva, atualizarCustos, souLider, abasDe |
-| 628 a 768 | leitura das plataformas | gqlTwitch, lerTwitch, kickJson, lerKickVivo, lerKickSaldo, lerSegueTwitch, lerPremiosTwitch, listaDePremiosKick, lerPremiosKick, premiosDaTela, fimDoBonus, anotarFins, autoXpEstadoGlobal |
-| 769 a 925 | ORDENS DE RESGATE (1.21) | textoOrdem, criarOrdem, textoOrdens, descreverPacotes, guardarOpcoes, lerSegueKick, guardarSaldo, logarVarredura, atualizarPlataforma |
-| 926 a 1380 | ABA DE LIVE (Twitch ou Kick) | plataformaDaPagina, canalDaUrl, idDaAba, iniciarAba, fechar, navegar, clicarPortao, clicarBau, videoTocando, saldoDaTela, lerMeuSaldo, ciclo, aparecer, vis, txt, rotulo, temNumero, menuAberto, testarResgate |
-| 1381 a 1521 | PÁGINA DO JOGO | iniciarJogo, capturar, cicloJogo, recebeuPonte, aplicarJogo, pedirJogo, responder |
-| 1522 a 2055 | CENTRAL (aba sem vídeo, numa janela só das lives) | iniciarCentral, montarPainel, lerPainelGh, desenharDash, mostrar, ciclo, abrirAbas, reiniciarAba, custoNoCanal, abasAbertas, canaisQuePagam, executarResgate, vivoAgora, conferirResgates, conferirEntregas, reverBloqueios, resgatarAgora, autoXp, mudarOrdem, executarOrdens, conferirVersao, recarregarAbasAntigas |
-| 2056 a 2186 | RELATÓRIO | montarRelatorio, relatorio |
-| 2187 a 2238 | LIGAR, DESLIGAR, PLANO | ligar, mudarAbas, desligar, textoPlanoAgora |
-| 2239 a 2295 | GITHUB (1.16) | ghChave, ghB64, ghUrl, ghSha, ghSubir, ghRelatorio, ghMenuChave |
-| 2296 a 2315 | MENU DO TAMPERMONKEY |  |
-| 2316 a 2332 | QUEM SOU EU |  |
+| 58 a 466 | FUNÇÕES PURAS (testadas fora do navegador) | tiposDePremios, pacotesDoCanal, maxHoras, horasResgataveis, melhorPacote, pacotesDePremios, versaoMaior, urlCanal, urlCurta, recomendar, textoRecomendacao, precisaSequencia, escolherCanal, extrairCanais, lerListaColada, lerNumeroTela, avaliarContagem, ajustarAbas, posicaoJanela, planoResgate, horaCurta, milhar, textoPlano, lerComandoResgate, lerOrdemTexto, combinarPacotes, lerEstadoJogo, ordenarCanaisDoResgate, fimPelasDuasLeituras, leiturasTxt, entregasDoResgate, resumoEntregas, botaoQueAbreOChat |
+| 467 a 483 | 1.50 (15/12/2026 11h44): Capture Boost da Twitch ligado direto. Pedido dela: "quero deixar o boost de capture da Twitch ligado 24 horas sem parar, que | capturaAutoQuer, saldoCaiu |
+| 484 a 640 | NAVEGADOR | agora, gravarKick, ler, gravar, $, dorme, logar, hora, cookie, cfg, canais, naoSegue, idFixo, centralViva, atualizarCustos, souLider, abasDe |
+| 641 a 786 | leitura das plataformas | gqlTwitch, lerTwitch, kickJson, lerKickVivo, lerKickSaldo, lerSegueTwitch, lerPremiosTwitch, listaDePremiosKick, lerPremiosKick, premiosDaTela, fimDoBonus, anotarFins, autoCapturaEstado, autoXpEstadoGlobal |
+| 787 a 943 | ORDENS DE RESGATE (1.21) | textoOrdem, criarOrdem, textoOrdens, descreverPacotes, guardarOpcoes, lerSegueKick, guardarSaldo, logarVarredura, atualizarPlataforma |
+| 944 a 1398 | ABA DE LIVE (Twitch ou Kick) | plataformaDaPagina, canalDaUrl, idDaAba, iniciarAba, fechar, navegar, clicarPortao, clicarBau, videoTocando, saldoDaTela, lerMeuSaldo, ciclo, aparecer, vis, txt, rotulo, temNumero, menuAberto, testarResgate |
+| 1399 a 1541 | PÁGINA DO JOGO | iniciarJogo, capturar, cicloJogo, recebeuPonte, aplicarJogo, pedirJogo, responder |
+| 1542 a 2102 | CENTRAL (aba sem vídeo, numa janela só das lives) | iniciarCentral, montarPainel, lerPainelGh, desenharDash, mostrar, ciclo, abrirAbas, reiniciarAba, custoNoCanal, abasAbertas, canaisQuePagam, executarResgate, vivoAgora, conferirResgates, conferirEntregas, reverBloqueios, resgatarAgora, autoXp, autoCaptura, mudarOrdem, executarOrdens, conferirVersao, recarregarAbasAntigas |
+| 2103 a 2234 | RELATÓRIO | montarRelatorio, relatorio |
+| 2235 a 2286 | LIGAR, DESLIGAR, PLANO | ligar, mudarAbas, desligar, textoPlanoAgora |
+| 2287 a 2343 | GITHUB (1.16) | ghChave, ghB64, ghUrl, ghSha, ghSubir, ghRelatorio, ghMenuChave |
+| 2344 a 2363 | MENU DO TAMPERMONKEY |  |
+| 2364 a 2380 | QUEM SOU EU |  |
 
 ## pokeidle-extra.user.js (versão 1.84, 1418 linhas, 19 seções)
 

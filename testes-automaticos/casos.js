@@ -298,6 +298,37 @@ caso('1/12, nome do pokemon nas mensagens: mesmo molde na principal e nas extras
   igual(T.nomeAnuncio({ ficha: { nome: 'Lucario', level: 838, potencia: 2, quality: 1.8, nota: 3.663 } }), 'Lucario Nv 838 (P2, Q 1,8, nota 3,663)', 'pokemon comum');
 });
 
+/* ---------- lives 1.50 e monitor 2.121.0: Capture Boost da Twitch ligado direto (15/12 11h44, pedido dela) ---------- */
+caso('15/12, pedido dela ("quero deixar o boost de capture da Twitch ligado 24 horas sem parar, que nem o que já tem do XP ... quando tá faltando 3 horas, ele faz um novo resgate"): quando o Capture automático resgata', () => {
+  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js')), t = 1.8e12, H = 3600e3, MIN = 60e3;
+  igual(L.capturaAutoQuer({ t: t - MIN, fim: t + 2.5 * H }, t, 0, t + 8 * H).quer, true, 'faltam 2,5 h: resgata');
+  igual(L.capturaAutoQuer({ t: t - MIN, fim: 0 }, t, 0, t + 8 * H).quer, true, 'sem Capture nenhum: resgata');
+  igual(L.capturaAutoQuer({ t: t - MIN, fim: t + 3.5 * H }, t, 0, t + 8 * H).quer, false, 'faltam 3,5 h: espera');
+  igual(L.capturaAutoQuer({ t: t - 20 * MIN, fim: t + H }, t, 0, t + 8 * H).quer, false, 'leitura do jogo com mais de 15 min: não decide');
+  igual(L.capturaAutoQuer(null, t, 0, t + 8 * H).quer, false, 'sem leitura do jogo: não decide');
+  igual(L.capturaAutoQuer({ t: t - MIN, fim: t + H }, t, t - 30 * MIN, t + 8 * H).quer, false, 'tentou há 30 min: espera os 45 (o jogo às vezes demora a mostrar a hora)');
+  igual(L.capturaAutoQuer({ t: t - MIN, fim: t + H }, t, t - 50 * MIN, t + 8 * H).quer, true, 'tentou há 50 min e o jogo ainda não mostra: tenta de novo');
+  igual(L.capturaAutoQuer({ t: t - MIN, fim: t + H }, t, 0, t + 2 * H).motivo, 'o XP da Twitch vai primeiro', 'o XP nunca fica atrás do Capture');
+  const e = L.lerEstadoJogo(JSON.stringify({ estado: { servidorAgora: t, twitch: { oficiais: [{ login: 'kennzy', ativo: true }], recompensas: [{ tipo: 'xp', custo: 300 }], bonus: { xp: t + 5 * H, captura: t + 2 * H, shiny: 0 }, vinculado: true } } }));
+  igual(e.tw.fimCaptura, t + 2 * H, 'o fim do Capture vem da mensagem do jogo (twitch.bonus.captura)'); igual(e.tw.fimXp, t + 5 * H, 'o fim do XP segue igual');
+  igual(L.lerOrdemTexto('resgatar captura sempre', t).autoCaptura, true, 'comando que liga'); igual(L.lerOrdemTexto('resgatar captura parar', t).autoCaptura, false, 'comando que desliga');
+  igual(L.lerOrdemTexto('resgatar captura 10h', t).h, 10, 'a ordem avulsa de Capture continua valendo'); igual(L.lerOrdemTexto('resgatar shiny 5h', t).tipo, 'lure', 'a ordem de Shiny Boost continua valendo');
+});
+caso('13/12 12h24 e 07h44 (anotado pelo assistente): resgate dado como falho quando deu certo, porque entraram pontos de assistir na espera (59.600 → 54.610 num pacote de 5.000; 60.640 → 57.650 num de 3.000)', () => {
+  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js'));
+  igual(L.saldoCaiu(59600, 54610, 5000), true, 'Capture 10 h de 13/12: caiu 4.990'); igual(L.saldoCaiu(60640, 57650, 3000), true, 'XP 10 h de 13/12: caiu 2.990');
+  igual(L.saldoCaiu(59600, 54670, 5000), true, 'um baú e dois tiques na espera'); igual(L.saldoCaiu(59600, 59600, 5000), false, 'saldo parado é falha'); igual(L.saldoCaiu(59600, 59610, 500), false, 'saldo que só subiu é falha');
+  igual(L.saldoCaiu(1000, 840, 200), true, 'Kick 1 h com 40 pontos entrando'); igual(L.saldoCaiu(1000, 900, 200), false, 'metade do custo não conta'); igual(L.saldoCaiu(1000, null, 200), false, 'sem leitura do saldo é falha');
+});
+caso('15/12, decisão dela ("quando tiver um dia de passe que tenha algum dos boosts, a única coisa que tem que fazer é resgatar o shine boost na Twitch e nada mais"): a Beast Ball do dia de Passe não segue mais o Capture da Twitch', () => {
+  const { T } = principal(10438, {}), t = Date.now(), H = 3600e3;
+  igual(T.fimDoBoostDaBeast({ captura: t + 4 * H, shiny: 0 }, { captura: t + 20 * H, shiny: t + 5 * H }), t + 5 * H, 'vale o maior entre o Passe e o Shiny Boost da Twitch');
+  igual(T.fimDoBoostDaBeast({ captura: 0, shiny: 0 }, { captura: t + 20 * H, shiny: 0 }), 0, 'só o Capture da Twitch ligado não segura a Beast');
+  igual(T.fimDoBoostDaBeast(null, null), 0, 'sem dados não inventa fim');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  igual(/tipos = \['lure'\]/.test(fonte), true, 'em dia de Passe a ordem à Twitch é só de Shiny Boost'); igual(fonte.indexOf("tipos = ['captura', 'lure']"), -1, 'o pedido de Capture em dia de Passe saiu');
+});
+
 /* ---------- lives: resgate de XP que falha sempre na mesma aba (1/12, Twitch sem XP das 02h35 às 05h30) ---------- */
 caso('1/12 02h09, resgate da Twitch falhou no surskity11 (chat recolhido): a tentativa seguinte vai para outro canal que paga, e depois de 2 horas a ordem volta ao normal', () => {
   const L = require(path.join(RAIZ, 'pokeidle-lives.user.js')), t = 1.7e12;

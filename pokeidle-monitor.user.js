@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.120.0
+// @version      2.121.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1516,8 +1516,8 @@
       seg.solto = Date.now(); salvar('passeSegurar', seg); salvar('passeTentouEm', 0);
       const hs = Math.max(px.b.captura || 0, px.b.shiny || 0);
       salvar('twitchVespera', { dia: diaBR(Date.now()), t: Date.now() }); /* 2.12.88: sem isto o resgate pedia a Twitch de novo e gastava os pontos duas vezes */
-      try { twitchJunto(Math.min(24, hs + 1), 'Passe dia ' + px.degrau + ' (solto por você)'); } catch (e) {}
-      return enviar('🎟️ Soltei: pedi Capture e Shiny Boost da Twitch por ' + Math.min(24, hs + 1) + ' h. Resgato o Passe assim que eles aparecerem ativos (espero até 30 min) e te aviso do que aconteceu.', true);
+      try { twitchShiny(Math.min(24, hs + 1), 'Passe dia ' + px.degrau + ' (solto por você)'); } catch (e) {}
+      return enviar('🎟️ Soltei: pedi Shiny Boost da Twitch por ' + Math.min(24, hs + 1) + ' h (o Capture da Twitch fica ligado direto). Resgato o Passe assim que eles aparecerem ativos (espero até 30 min) e te aviso do que aconteceu.', true);
     }
     if (/^\/?(passe|resgatar passe|resgata o passe|resgate o passe)$/.test(b)) { const r = cuidarDoPasse(true); return enviar(r === 'pedido' ? '🎟️ Pedi o resgate do Passe.' : '🎟️ ' + (r || 'Não deu para pedir agora.') + '.', true); } // 2.11.29
     if (/^\/?(travar|trava|trave) (o )?time\b/.test(b)) return travarTime(true, 'comando');
@@ -8160,17 +8160,17 @@
     for (const p of r.premios || []) if (p && p.tipo === 'boost' && hs[chaveBoost(p.boost)] !== undefined) hs[chaveBoost(p.boost)] += Number(p.horas) || 0;
     const horas = Math.min(24, Math.max(hs.captura, hs.shiny));
     const ves = est('twitchVespera', null), jaPediu = ves && ves.dia === diaBR(t);
-    if (horas > 0 && !jaPediu) twitchJunto(horas, 'Passe dia ' + r.degrau);
-    if ((auto && bs.length) || r.quebrou || horas > 0) enviar('🎟️ Passe dia ' + r.degrau + ' resgatado' + (bs.length ? ': ' + bs.join(', ') + '.' : '.') + (horas > 0 ? (jaPediu ? ' Capture e Shiny Boost da Twitch já tinham sido pedidos antes.' : ' Pedi Capture e Shiny Boost de ' + horas + ' h na Twitch.') : '') + (r.quebrou ? ' ⚠️ A sequência quebrou.' : ''), !r.quebrou);
+    if (horas > 0 && !jaPediu) twitchShiny(horas, 'Passe dia ' + r.degrau);
+    if ((auto && bs.length) || r.quebrou || horas > 0) enviar('🎟️ Passe dia ' + r.degrau + ' resgatado' + (bs.length ? ': ' + bs.join(', ') + '.' : '.') + (horas > 0 ? (jaPediu ? ' O Shiny Boost da Twitch já tinha sido pedido antes.' : ' Pedi Shiny Boost de ' + horas + ' h na Twitch (o Capture da Twitch fica ligado direto).') : '') + (r.quebrou ? ' ⚠️ A sequência quebrou.' : ''), !r.quebrou);
   }
-  function twitchJunto(horas, motivo) { // Capture e depois Lure, agora, pelas ordens da lives 1.21
-    const quando = Date.now(), tipos = ['captura', 'lure'], ids = {};
+  function twitchShiny(horas, motivo) { /* 2.121.0: em dia de boost do Passe só o Shiny Boost é pedido à Twitch; o Capture fica ligado direto pelas lives 1.50 (decisão dela de 15/12). Antes pedia Capture e depois Shiny (lives 1.21) */
+    const quando = Date.now(), tipos = ['lure'], ids = {};
     const prox = (i) => {
       if (i >= tipos.length) { salvar('twitchPasse', { t: quando, motivo, horas, ids }); return; }
       pedirLivesObj({ ordem: { tipo: tipos[i], h: horas, quando, motivo } }, (r) => {
         const ok = !!(r && r.aceita && r.ordem && r.ordem.id); if (ok) ids[tipos[i]] = r.ordem.id;
-        relatorio.push([Date.now(), 'Passe', 'Twitch: ordem de ' + (tipos[i] === 'lure' ? 'Shiny Boost' : 'Capture') + ' ' + horas + ' h (' + motivo + '): ' + (ok ? 'aceita (' + r.ordem.id + ')' : r ? 'recusada (' + (r.texto || '?') + ')' : 'o script das lives não respondeu')]); salvar('relatorio', relatorio);
-        if (!ok) enviar('⚠️ A ordem de ' + (tipos[i] === 'lure' ? 'Shiny Boost' : 'Capture') + ' na Twitch não ' + (r ? 'foi aceita (' + (r.texto || '?') + ')' : 'teve resposta do script das lives') + '. Mande "resgatar ' + (tipos[i] === 'lure' ? 'shiny' : 'captura') + ' ' + horas + 'h" aqui, ou resgate à mão.');
+        relatorio.push([Date.now(), 'Passe', 'Twitch: ordem de Shiny Boost ' + horas + ' h (' + motivo + '): ' + (ok ? 'aceita (' + r.ordem.id + ')' : r ? 'recusada (' + (r.texto || '?') + ')' : 'o script das lives não respondeu')]); salvar('relatorio', relatorio);
+        if (!ok) enviar('⚠️ A ordem de Shiny Boost na Twitch não ' + (r ? 'foi aceita (' + (r.texto || '?') + ')' : 'teve resposta do script das lives') + '. Mande "resgatar shiny ' + horas + 'h" aqui, ou resgate à mão.');
         prox(i + 1);
       });
     };
@@ -8246,8 +8246,10 @@
     const ok = v3BolaLigar('vigia: desligado há ' + Math.round((t - d) / 60e3) + ' min');
     enviar(ok ? '⚠️ A bola automática da principal ("Lançar sem Parar") estava desligada há ' + Math.round((t - d) / 60e3) + ' min, sem chance de capturar shiny. Religuei. Se foi de propósito, mande "bola deixar".' : '⚠️ A bola automática da principal ("Lançar sem Parar") está desligada e não consegui religar daqui. Ligue no painel de Automações do jogo.', true);
   }
+  /* 2.121.0 (15/12/2026 11h44, decisão dela: "agora o capture vai ficar 100% do tempo. Então quando tiver um dia de passe que tenha algum dos boosts, a única coisa que tem que fazer é resgatar o shine boost na Twitch e nada mais"): até quando vale a Beast Ball no dia de boost do Passe. Conta o Capture e o Shiny Boost do Passe e o Shiny Boost da Twitch. O Capture da Twitch saiu da conta: com ele ligado o tempo todo (lives 1.50), a Beast nunca voltaria para a Ultra e o estoque de Beast, que custa diamante, iria embora. */
+  function fimDoBoostDaBeast(boosts, twitch) { return Math.max(Number(boosts && boosts.captura) || 0, Number(boosts && boosts.shiny) || 0, Number(twitch && twitch.shiny) || 0); }
   function cuidarDaBeast() {
-    const t = Date.now(), bp = est('beastPasse', null), fim = Math.max(Number(PB.boosts.captura) || 0, Number(PB.boosts.shiny) || 0, Number(PB.twitch && PB.twitch.captura) || 0, Number(PB.twitch && PB.twitch.shiny) || 0), beast = Number(PB.balls['5']) || 0; /* 2.12.99: conta também o Capture e o Lure da Twitch, que passam 1 h do boost do Passe. 2.12.87: o maior dos dois (era o menor). No dia 18 o Passe só dá Lure: o Capture velho, já vencido, zerava a conta e a troca para a Beast não acontecia */
+    const t = Date.now(), bp = est('beastPasse', null), fim = fimDoBoostDaBeast(PB.boosts, PB.twitch), beast = Number(PB.balls['5']) || 0; /* 2.121.0: ver fimDoBoostDaBeast. 2.12.99: conta também o Shiny Boost da Twitch, que passa 1 h do boost do Passe. 2.12.87: o maior dos dois (era o menor). No dia 18 o Passe só dá Lure: o Capture velho, já vencido, zerava a conta e a troca para a Beast não acontecia */
     const tr = est('beastTrocada', null); // { de: [ids antes], em }
     if (!PB.t) return; /* 2.12.98: sem o estado do jogo lido (logo depois de recarregar a página) não decide nada. Em 26/11 06:10 a página recarregou na atualização, os boosts ainda não tinham sido lidos, e o bot achou que tinham acabado e voltou para a Ultra */
     if (!tr) {
@@ -8291,7 +8293,7 @@
       const reg = est('twitchVespera', null);
       if (reg && reg.dia === px.dia) return;
       salvar('twitchVespera', { dia: px.dia, t });
-      twitchJunto(Math.min(24, horas + 1), 'Passe dia ' + px.degrau + ' (véspera)');
+      twitchShiny(Math.min(24, horas + 1), 'Passe dia ' + px.degrau + ' (véspera)');
       return;
     }
     if (t < ini - 4 * 3600e3 || t >= ini) return;
@@ -9185,5 +9187,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
