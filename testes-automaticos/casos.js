@@ -981,6 +981,17 @@ caso('14/12 15h38, ok dela ("pode deixar sim esse alerta"): aviso quando os saqu
   contem(T.avisoSaqueMaior([l(t0, 1060170, 582694, 268879), l(t0 + d, 1065170, 592694, 263879), l(t0 + 2 * d, 1069170, 604694, 255879)]), '2 leituras seguidas', 'dias seguidos');
   igual(T.avisoSaqueMaior([l(t0, 1060170, 582694, 268879)]), '', 'com uma leitura só não compara'); igual(T.avisoSaqueMaior([{ em: t0 }, l(t0 + d, 1074231, 592230, 267803)]), '', 'leitura sem o caixa não entra');
 });
+caso('15/12 17h26: Key Fragment comprado a 105 com o Mercado a 114 e 115, e pedido dela das 21h42 ("eu preciso estar bem blindada quanto a esse tipo de leitura atrasada de preços"; às 21h26, "compra de fragmento só em erro muito grosseiro"): item só com outro anúncio para comparar e, no freio em erro grosseiro, só até o corte do freio', () => {
+  const { T } = principal(10438, { freioCompras: 'erro' });
+  igual(T.itemBarra(34, 100, true, 'erro', 0.1) !== '', true, 'Bicycle Fragment a 34 com o seguinte a 105 (lance de 15/12 21h20): no freio em erro grosseiro não entra mais');
+  igual(T.itemBarra(105, 114, true, 'erro', 0.1) !== '', true, 'fragmento a 105 com o Mercado a 114: não entra');
+  igual(T.itemBarra(2, 100, true, 'erro', 0.1), '', 'fragmento a 2 Gemas: erro muito grosseiro, entra');
+  igual(T.itemBarra(10, 100, true, 'erro', 0.1), '', 'no corte de 10%: entra'); igual(T.itemBarra(11, 100, true, 'erro', 0.1) !== '', true, 'acima do corte: não entra');
+  contem(T.itemBarra(2, 100, false, 'erro', 0.1), 'não há outro anúncio aberto', 'sem outro anúncio aberto não há preço de hoje: não entra nem a 2 Gemas');
+  contem(T.itemBarra(40, 100, false, '', 0.1), 'não há outro anúncio aberto', 'a trava do anúncio para comparar vale com o freio solto também');
+  igual(T.itemBarra(40, 100, true, '', 0.1), '', 'com o freio solto e outro anúncio para comparar, segue a regra de sempre'); igual(T.itemBarra(40, 100, true, 'tudo', 0.1), '', 'o freio comum não muda o item');
+  contem(T.freioTexto(), 'Item só em erro muito grosseiro (até 10% do preço', 'o texto do freio diz a regra do item');
+});
 caso('6/12: os números do giro mudam pelo Telegram ("giro lenta 0,5", "giro dias 8 25", "giro vendas 150"), nunca fixos no código', () => {
   const c = principal(5231, GIRO_6_12);
   igual(c.T.comandoGiro('giro lenta 0,5'), true, 'comando reconhecido'); igual(c.T.shinyGiro('Magikarp').coef, 0.5, 'coeficiente novo da lenta');

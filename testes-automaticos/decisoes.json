@@ -8,6 +8,7 @@
     "Quem fica fora de uma compra comum (teto da espécie e conta escoando o estoque)": ["foraDaCompraComum"],
     "Freio de compras: o que passa em cada modo (tudo, erro grosseiro, shiny)": ["freioBarra", "freioModo"],
     "Aviso de saques acima dos depósitos (saúde do jogo)": ["avisoSaqueMaior"],
+    "Item para revenda: travas de preço atrasado e do freio em erro grosseiro": ["itemBarra", "regraItem"],
     "Dia de boost do Passe: ordem de Shiny Boost à Twitch e até quando vale a Beast Ball": ["twitchShiny", "fimDoBoostDaBeast", "cuidarDaBeast"],
     "Trilha de shiny: teto da faixa (freio e teste do shiny de giro), caso forte e fatia do saldo": ["simFaixaTeto", "shinyForte", "simDegrau"],
     "Giro do shiny: classe da espécie, coeficientes (giro e mercado) e vaga em aberto (lento e teste)": ["shinyGiro", "shinyLentoAberto", "giroTeste"],
