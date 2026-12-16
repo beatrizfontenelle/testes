@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.122.0
+// @version      2.123.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1153,20 +1153,27 @@
     }
     return t.v[-1 - k];
   }
-  // 2.12.20 (V3): correção do modelo pelo mercado recente (o treino não dá peso ao que é recente)
-  const V3_DRIFT_CORTES = [100, 400];
-  let v3Drift = { em: 0, f: [1, 1, 1], n: [0, 0, 0] };
-  const v3DriftFaixa = (V) => (V <= V3_DRIFT_CORTES[0] ? 0 : V <= V3_DRIFT_CORTES[1] ? 1 : 2);
+  /* Correção do modelo pelo mercado recente (o treino não dá peso ao que é recente).
+     16/12/2026, pedido dela ("Pode ser para corrigir a precificação, pode corrigir, pode implementar a correção"): o fator deixa de ser por faixa de preço (até 100, 100 a 400, acima) e passa a ser
+     por faixa de nível (até 499, 500 a 999, 1.000 ou mais) e grupo de potência (P1 a P3, P4, P5), nove segmentos. Com o novo meta o nível alto caiu muito mais que o baixo, e a faixa de preço
+     misturava os dois. Backtest dos dias 10 e 12 a 15/12 no doc do Projeto de 16/12. Segmento com menos de 30 vendas em 48 h usa a faixa de nível inteira; sem 30 na faixa, o geral. */
+  const V3_DRIFT_MIN = 30, V3_DRIFT_PISO = 0.3, V3_DRIFT_TETO = 1.15;
+  let v3Drift = { em: 0, f: [1, 1, 1, 1, 1, 1, 1, 1, 1], n: [0, 0, 0, 0, 0, 0, 0, 0, 0] };
+  const v3DriftSeg = (nivel, pot) => (nivel < 500 ? 0 : nivel < 1000 ? 1 : 2) * 3 + (pot >= 5 ? 2 : pot >= 4 ? 1 : 0);
+  function v3DriftFatores(R) {
+    const med = (a) => { const o = a.slice().sort((x, y) => x - y); return o.length ? o[Math.floor(o.length / 2)] : 1; };
+    const todos = [].concat(...R), geral = todos.length >= 60 ? med(todos) : 1;
+    return R.map((a, i) => { const b = Math.floor(i / 3), faixa = R[3 * b].concat(R[3 * b + 1], R[3 * b + 2]);
+      return Math.round(100 * Math.max(V3_DRIFT_PISO, Math.min(V3_DRIFT_TETO, a.length >= V3_DRIFT_MIN ? med(a) : faixa.length >= V3_DRIFT_MIN ? med(faixa) : geral))) / 100; });
+  }
   let v3DriftMemo = { versao: null, m: new Map() }; /* 7/12 (O4 da auditoria): a previsão de cada venda fica guardada por versão do modelo. Antes, de hora em hora, as previsões de todas as vendas de 48 h eram refeitas (47 de cada 48 repetidas), e cada pedaço de 150 travava a tela por até 3 s. */
   function v3DriftCalc() {
     try {
       if (!modeloNovo || !porNome || !porNome.size) return;
       /* 3/12 08h48, medida dela: esta conta travava a tela 12,6 s de uma vez (uma previsão do modelo para cada venda de 48 h). Agora anda em pedaços, soltando a tela entre um e outro. */
-      const agoraMin = Date.now() / 60000, R = [[], [], []], fila = [];
+      const agoraMin = Date.now() / 60000, R = [[], [], [], [], [], [], [], [], []], fila = [];
       for (const [nome, L] of porNome) for (const v of L) { if (agoraMin - v[1] > 48 * 60 || !real(v) || v[8] !== 0 || !(v[10] > 0)) continue; fila.push([nome, v]); }
-      const med = (a) => { const o = a.slice().sort((x, y) => x - y); return o.length ? o[Math.floor(o.length / 2)] : 1; };
-      const fecha = () => { const todos = R[0].concat(R[1], R[2]), geral = todos.length >= 60 ? med(todos) : 1, f = R.map((a) => Math.max(0.45, Math.min(1.15, a.length >= 40 ? med(a) : geral)));
-        v3Drift = { em: Date.now(), f: f.map((x) => Math.round(x * 100) / 100), n: R.map((a) => a.length) }; salvar('v3Drift', v3Drift); modelos.clear(); geralCache = null; };
+      const fecha = () => { v3Drift = { em: Date.now(), f: v3DriftFatores(R), n: R.map((a) => a.length) }; salvar('v3Drift', v3Drift); modelos.clear(); geralCache = null; };
       if (v3DriftMemo.versao !== modeloNovo.versao) v3DriftMemo = { versao: modeloNovo.versao, m: new Map() };
       const antigas = v3DriftMemo.m, guardadas = new Map();
       const pedaco = (i) => { try {
@@ -1174,17 +1181,19 @@
         for (; i < fila.length && novas < 40; i++) { const [nome, v] = fila[i]; let valor = antigas.get(v[0]);
           if (valor === undefined) { const p = preverNovoCru({ nome, level: v[3], nota: v[4] / 1000, potencia: v[7], quality: v[6] / 1000, ivTotal: v[5], tmAoe: v[9] !== 0 && v[9] !== '0' }); valor = p && p.valor > 0 ? p.valor : 0; novas++; }
           guardadas.set(v[0], valor);
-          if (valor > 0) R[v3DriftFaixa(valor)].push((v[10] / 100) / valor); }
+          if (valor > 0) R[v3DriftSeg(v[3], v[7])].push((v[10] / 100) / valor); }
         if (i < fila.length) setTimeout(() => pedaco(i), 400); else { v3DriftMemo.m = guardadas; fecha(); }
       } catch (e) { console.warn('[monitor] correção do modelo', e); } };
       pedaco(0);
     } catch (e) { console.warn('[monitor] correção do modelo', e); }
   }
-  try { const d0 = est('v3Drift', null); if (d0 && Array.isArray(d0.f) && Date.now() - d0.em < 6 * 3600e3) v3Drift = d0; } catch (e) {}
+  try { const d0 = est('v3Drift', null); if (d0 && Array.isArray(d0.f) && d0.f.length === 9 && Date.now() - d0.em < 6 * 3600e3) v3Drift = d0; } catch (e) {}
   setTimeout(v3DriftCalc, 75e3); setInterval(v3DriftCalc, 60 * 60e3);
+  const v3DriftTexto = () => 'medida em ' + (v3Drift.em ? quando(v3Drift.em) : 'ainda não') + ' (fator = venda real dividida pela previsão crua, vendas de 48 h; segmento com menos de ' + V3_DRIFT_MIN + ' vendas usa a faixa de nível inteira)'
+    + ['nível até 499', 'nível 500 a 999', 'nível 1.000 ou mais'].map((nome, b) => ' | ' + nome + ': ' + ['P1 a P3', 'P4', 'P5'].map((p, g) => p + ' ' + v3Drift.f[3 * b + g] + ' (' + v3Drift.n[3 * b + g] + ')').join(', ')).join('');
   function preverNovo(f) {
     const p = preverNovoCru(f); if (!p) return p;
-    const k = v3Drift.f[v3DriftFaixa(p.valor)] || 1;
+    const k = v3Drift.f[v3DriftSeg(f.level, f.potencia)] || 1;
     return Object.assign(p, { cru: p.valor, fator: k, valor: Math.round(p.valor * k * 10) / 10 });
   }
   function preverNovoCru(f) {
@@ -2830,7 +2839,7 @@
       P.push('', '## Pedaço da tela');
       try { P.push(...pedacoTela()); } catch (e) { P.push('(falhou: ' + e.message + ')'); }
       try { P.push('', '## Leilão dos Banidos (2.15.2; só leitura; leitura ' + (est('leilaoOff', false) ? 'DESLIGADA' : 'ligada') + '; última lista lida em ' + (leilaoLidoEm ? quando(leilaoLidoEm) : 'nunca') + '; id | pokemon | lance | lances | fecha | estado | primeiro lance visto | força da ficha (régua do Coach) | valor de um igual sem a marca)', ...leilaoRelatorio()); } catch (e) { P.push('(leilão falhou: ' + e.message + ')'); }
-      { P.push('', '## Correção do modelo de preço pelo mercado recente (2.12.20)', 'medida em ' + (v3Drift.em ? quando(v3Drift.em) : 'ainda não') + ' | fator até 100 Gemas: ' + v3Drift.f[0] + ' (' + v3Drift.n[0] + ' vendas) | 100 a 400: ' + v3Drift.f[1] + ' (' + v3Drift.n[1] + ') | acima de 400: ' + v3Drift.f[2] + ' (' + v3Drift.n[2] + ')'); }
+      { P.push('', '## Correção do modelo de preço pelo mercado recente (2.123.0; por faixa de nível e potência)', v3DriftTexto()); }
       { P.push('', '## Rotina da madrugada (2.12.11)', ...((est('v3NoiteLog', []) || []).map((x) => quando(x[0]) + ' | ' + x[1]))); }
       { const tp = est('topoPvp', null); // 2.11.4
         P.push('', '## Times de PvP do topo do ranking (2.11.4; ' + (tp ? 'lido em ' + new Date(tp.em).toLocaleString('pt-BR') + ', ' + tp.jogadores.length + ' jogadores' : 'ainda não lido: mande "ler topo"') + '; cada linha = posição, nick, pontos, liga, time, nível da treinadora; cada pokemon = espécie, nome, nível, tipos, HP, poder, ataque, defesa, ataque especial, defesa especial, velocidade, shiny, TM elemental, TM em área, TM físico, item, refino, potência, qualidade)',
@@ -9197,5 +9206,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

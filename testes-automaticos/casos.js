@@ -1889,4 +1889,17 @@ caso('11/12 06h06: as 4 contas com 10 de 10 anúncios, 1 venda na madrugada, e a
   igual(T.travaRevenda(100, 169, 30, null, false, 'Chimchar', 213, false), '', '"freio desligar" solta');
 });
 
+caso('16/12 13h00, ok dela ("pode corrigir, pode implementar a correção"): a correção do modelo pelo mercado recente é por faixa de nível e potência, não mais por faixa de preço (o nível alto caiu muito mais que o baixo e a faixa de preço misturava os dois)', () => {
+  const { T } = principal(10438, {});
+  igual([T.v3DriftSeg(20, 1), T.v3DriftSeg(499, 4), T.v3DriftSeg(500, 5), T.v3DriftSeg(999, 3), T.v3DriftSeg(1000, 4), T.v3DriftSeg(3500, 5)].join(','), '0,1,5,3,7,8', 'segmento = faixa de nível (até 499, 500 a 999, 1.000+) vezes grupo de potência (P1 a P3, P4, P5)');
+  const cheio = (r, n) => Array.from({ length: n }, () => r);
+  /* fatores medidos no backtest de 15/12: nível baixo perto de 0,77, nível 1.000+ P1 a P3 a 0,52 e P5 a 0,73 */
+  const f = T.v3DriftFatores([cheio(0.77, 200), cheio(0.72, 60), cheio(0.78, 40), cheio(0.44, 82), cheio(0.62, 41), cheio(0.76, 29), cheio(0.52, 318), cheio(0.61, 143), cheio(0.73, 104)]);
+  igual(f.join(','), '0.77,0.72,0.78,0.44,0.62,0.44,0.52,0.61,0.73', 'cada segmento com 30+ vendas usa a própria mediana; o de 29 vendas usa a faixa de nível inteira (152 vendas, mediana 0,44)');
+  igual(T.v3DriftFatores([cheio(0.1, 40), cheio(2, 40), [], [], [], [], [], [], cheio(0.9, 5)]).join(','), '0.3,1.15,1.15,0.9,0.9,0.9,0.9,0.9,0.9', 'piso de 0,3 e teto de 1,15; o P5 sem vendas usa a faixa de nível dele (80 vendas, preso no teto); faixa de nível sem 30 vendas usa o geral (mediana das 85 vendas, 0,9)');
+  igual(T.v3DriftFatores([[], [], [], [], [], [], [], [], cheio(0.5, 20)]).join(','), '1,1,1,1,1,1,1,1,1', 'com menos de 60 vendas ao todo não corrige nada');
+  contem(T.v3DriftTexto(), 'nível 1.000 ou mais: P1 a P3', 'o relatório mostra os nove fatores');
+  igual(require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8').indexOf('V3_DRIFT_CORTES'), -1, 'a correção por faixa de preço saiu do código');
+});
+
 module.exports = { casos, pendentes };
