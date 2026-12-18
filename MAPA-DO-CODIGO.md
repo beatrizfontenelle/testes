@@ -7,39 +7,40 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 
 | Script | Decisão | Função (linha) |
 |---|---|---|
-| monitor | Compra em Gemas: função central de lance, com a trava única de gasto | `agendarLance` (6652) |
+| monitor | Compra em Gemas: função central de lance, com a trava única de gasto | `agendarLance` (6688) |
 | monitor | Compra de reforço do PvP | `reforcoComprar` (2166) |
 | monitor | Compra feita por uma conta extra | `compraDaExtra` (6065) |
 | monitor | Trava da revenda (estoque, freio e teto de 2 da mesma espécie por conta) | `travaRevenda` (1910), `contasCheiasDaEspecie` (1856) |
 | monitor | Quem fica fora de uma compra comum (teto da espécie e conta escoando o estoque) | `foraDaCompraComum` (1909) |
 | monitor | Freio de compras: o que passa em cada modo (tudo, erro grosseiro, shiny) | `freioBarra` (1837), `freioModo` (1832) |
-| monitor | Aviso de saques acima dos depósitos (saúde do jogo) | `avisoSaqueMaior` (7296) |
+| monitor | Aviso de saques acima dos depósitos (saúde do jogo) | `avisoSaqueMaior` (7332) |
 | monitor | Item para revenda: travas de preço atrasado e do freio em erro grosseiro | `itemBarra` (4905), `regraItem` (4910) |
-| monitor | Dia de boost do Passe: ordem de Shiny Boost à Twitch e até quando vale a Beast Ball | `twitchShiny` (8235), `fimDoBoostDaBeast` (8319), `cuidarDaBeast` (8320) |
-| monitor | Trilha de shiny: teto da faixa (freio e teste do shiny de giro), caso forte e fatia do saldo | `simFaixaTeto` (6979), `shinyForte` (6980), `simDegrau` (6988) |
-| monitor | Giro do shiny: classe da espécie, coeficientes (giro e mercado) e vaga em aberto (lento e teste) | `shinyGiro` (6999), `shinyLentoAberto` (7007), `giroTeste` (6997) |
+| monitor | Dia de boost do Passe: ordem de Shiny Boost à Twitch e até quando vale a Beast Ball | `twitchShiny` (8271), `fimDoBoostDaBeast` (8355), `cuidarDaBeast` (8356) |
+| monitor | Trilha de shiny: teto da faixa (freio e teste do shiny de giro), caso forte e fatia do saldo | `simFaixaTeto` (7015), `shinyForte` (7016), `simDegrau` (7024) |
+| monitor | Giro do shiny: classe da espécie, coeficientes (giro e mercado) e vaga em aberto (lento e teste) | `shinyGiro` (7035), `shinyLentoAberto` (7043), `giroTeste` (7033) |
 | monitor | Conta escoando o estoque: quem entra na lista e quando sai (uma vez só, 10/12) | `escoarLigar` (1878), `escoarConferir` (1887), `estoqueDaConta` (1865) |
 | monitor | Preço de um anúncio (preço único) | `precoUnico` (1272) |
-| monitor | Aviso de extra sem sinal (não acusa conta quando nenhuma grava no GitHub, 18/12) | `extrasSemSinal` (6604), `vigiaExtras` (6623) |
+| monitor | Aviso da janela de verificação de humano do jogo (nunca clica, 18/12) | `humanoPasso` (6616), `humanoNaTela` (6604), `humanoVigia` (6625) |
+| monitor | Aviso de extra sem sinal (não acusa conta quando nenhuma grava no GitHub, 18/12) | `extrasSemSinal` (6640), `vigiaExtras` (6659) |
 | monitor | Teto de gasto da IA por ciclo do crédito e comando ia (18/12) | `iaLigada` (952), `gastoCiclo` (932), `iaCiclo` (927), `comandoIa` (943) |
 | monitor | Correção do modelo de preço pelo mercado recente (por faixa de nível e potência, 16/12) | `v3DriftFatores` (1190), `v3DriftSeg` (1189), `v3DriftCalc` (1197) |
 | monitor | Mudança de preço de anúncio (escada) | `ajustarPrecos` (5553), `mudarAuto` (5513), `mudarPreco` (5276) |
 | monitor | Descida do shiny comprado para revenda | `descidaShiny` (5536) |
 | monitor | Anúncio automático das compras das extras e quem sobe na vaga | `v3AnunciarComprasExtras` (6461), `quemSobeNaVaga` (6315) |
 | monitor | Troca de caça e de pokemon ativo | `comandoHunt` (5833), `acharHunt` (5792), `trocarCaca` (5812), `trocarLutadorEHunt` (5824) |
-| monitor | Valor de uma hunt para o conselheiro | `valorHunt` (8823), `effHunt` (8840) |
+| monitor | Valor de uma hunt para o conselheiro | `valorHunt` (8859), `effHunt` (8876) |
 | monitor | Mensagem no Telegram (toda mensagem sai por aqui) | `enviar` (442) |
 | monitor | Pergunta com botões de sim e não | `propor` (5188) |
 | monitor | Comandos que ela manda pelo Telegram | `tgComando` (1523) |
 | monitor | Relatório para o GitHub | `ghRelatorio` (2760), `baixarArquivoCom` (2790), `ghSubir` (2727) |
-| monitor | Painel das 4 contas | `v3Painel` (7562) |
-| monitor | Rotina da madrugada (saúde do jogo, wiki, faixas do PvP) | `v3NoiteComecar` (7304), `v3NoiteFase` (7313), `v3NoiteWiki` (7346) |
-| monitor | Censo dos shiny do servidor | `censoComecar` (7257) |
-| monitor | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | `lembrarDaLoja` (8399), `avisoSuprimentos` (8380), `avisoPremium` (8391) |
-| monitor | Site pokeidleguide.io a cada 2 dias: guias com as imagens, calculadoras só quando mudam, e Mercado | `guiasLer` (7463), `guiasMudancas` (7443), `guiasMensagem` (7457), `espelhoLer` (7529) |
+| monitor | Painel das 4 contas | `v3Painel` (7598) |
+| monitor | Rotina da madrugada (saúde do jogo, wiki, faixas do PvP) | `v3NoiteComecar` (7340), `v3NoiteFase` (7349), `v3NoiteWiki` (7382) |
+| monitor | Censo dos shiny do servidor | `censoComecar` (7293) |
+| monitor | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | `lembrarDaLoja` (8435), `avisoSuprimentos` (8416), `avisoPremium` (8427) |
+| monitor | Site pokeidleguide.io a cada 2 dias: guias com as imagens, calculadoras só quando mudam, e Mercado | `guiasLer` (7499), `guiasMudancas` (7479), `guiasMensagem` (7493), `espelhoLer` (7565) |
 | lives | Resgate automático de XP (Twitch e Kick) | `autoXp` (1930) |
 
-## pokeidle-monitor.user.js (versão 2.125.0, 9261 linhas, 57 seções)
+## pokeidle-monitor.user.js (versão 2.126.0, 9297 linhas, 58 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -82,24 +83,25 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 5360 a 5855 | 2.4.3: o preço dos seus anúncios desce sozinho | ehLendario, precoParaLiquido, zeroIA, inicioAnuncio, custoEmGemas, folgaComeco, prazoVenda, montarPlano, fracComeco, precoAlvo, comecoDe, concorrentes, custoEnxuto, custoCurto, origemDe, horasTxt, escadaPlano, proximoPreco, avaliarAnuncio, mudarAuto, estendeAoVencer, descidaShinyCfg, custoShinyDoBot, descidaShiny, descidaShinyTexto, avisoZeroShiny, comandoDescidaShiny, ajustarPrecos, comandoFixar, pedirVendas, itemDaLinha, listaFamilia, nicksFamilia, ehFamilia, nomeFamilia, anotarFamilia, marcarCompraFamilia, textoFamilia, recebeuMinhasCompras, livroVenda, recebeuMinhasVendas, custoFifoItem, consertarVendasItem2136, acharHunt, acharLutador, trocarCaca, trocarLutadorEHunt, comandoHunt, comandoAtivo |
 | 5856 a 5871 | lances | acertarRelogio, agoraServidor, gastoPvp |
 | 5872 a 6028 | 2.11.0: filtros de revenda e ponte com as contas extras | giroSemana, motivoGiro, filtroRevenda, classeExtras, tgApi, quadroEscrever, quadroGitHub, quadroPublicar, sinalSoExtras, sinalExtras |
-| 6029 a 6754 | 2.11.41 (pedido dela em 20/11: "pode fazer com que todos os comandos da principal também valham para as secundárias") | extrasDados, salvarPlanosExtras, apelidoExtra, nickExtra, logComandoExtra, publicarComando, fichaExtra, pokemonsDaExtra, acharNaExtra, anuncioDaExtra, extraDoPokemon, compraDaExtra, custoExtra, rotaExtra, comandoExtra, textoColecaoExtra, novoPlanoExtra, naoVendeuA, anunciarNaExtra, pidDaExtra, mudarNaExtra, cancelarNaExtra, precoNaExtra, fixarNaExtra, lerDadosDaExtra, mandarCustosExtra, refItemMoeda, arredCoins, shinyDaExtra, anunciosLidos, vagasDaExtra, esperaCriarMs, planoVivo, planoVenceu, comprasParadas, quemSobeNaVaga, cuidarAnunciosExtras, v3OlharPedidoRelatorio, extrasTirados, marcarTiradoDaExtra, v3AnunciarComprasExtras, avaliarPlanoExtra, textoExtrasRelatorio, testarExtras, vigiaLinks, vigiaSinal, vigiaTexto, versaoRodando, versaoMaior, versaoConferir, versaoTexto, versaoEntrou, socorroDaAba, durMin, extrasSemSinal, vigiaExtras, cautelaDe, cautelaTexto, comandoCautela, cautelaBarra, agendarLance, verificarLances, gastoGemas24h, emJogoGemas, lancePago, registrarPago, acharLance |
-| 6755 a 6801 | 2.12.4 (V3): reserva do PvP | v3GanhoTroca, v3Reservar, v3NaReserva, v3TaxaVitoria, v3Trabalho, v3TextoReservas, v3RevisarReservas |
-| 6802 a 6849 | 2.12.0 (V3, peça 1): Mercado próprio, varredura de reforço do PvP e comando "mercado" | v3Cfg, v3Set, v3Filtro, v3FeedTick, v3Patrimonio, v3Lista |
-| 6850 a 6854 | 2.12.11 (V3): rotina da madrugada | v3NoiteLog, v3Hash |
-| 6855 a 6961 | 2.12.75 (25/11, pedido dela: "pode fazer os comandos que você quiser para checar a qualidade da IA", até US$ 40) | testeIADados, testeIASubir, testeIAProximo, testeIADossie, testeIAComecar |
-| 6962 a 7416 | 2.12.81 (25/11): trilha de shiny caro, em SIMULAÇÃO | simFaixaTeto, shinyForte, simDegrau, giroTeste, giroCfg, shinyGiro, shinyLentoAberto, giroNum, giroTexto, comandoGiro, simChance, simPct, simRedondo, simNuvem, simMaiorExtra, simAuto24, baixarApoioShiny, preverShiny, dossieAoVivo, simLista, shinyPrecos, shinyPrecoAnotar, shinyPrecosTexto, simShinyOlhar, simProximo, simTexto, comandoSimulacao, censoComecar, censoPagina, censoEvento, censoFim, avisoSaqueMaior, v3NoiteComecar, v3NoiteFase, v3NoiteWiki, v3NoitePagina, v3NoitePerfil, v3NoiteEvento |
-| 7417 a 7560 | 10/12 08h58, pedido dela: o site dos guias (pokeidleguide.io) lido sozinho, de madrugada | guiasPegar, guiasPegarBytes, guiaMarca, guiaImagens, guiaImagemNome, guiasMudancas, guiaArquivo, guiasMensagem, guiasLer, espelhoLigacoes, marcaInteira, espelhoLer, guiasHoraDeLer |
-| 7561 a 7617 | 2.12.17 (V3): dados do painel da central das lives | v3Painel, v3PainelContarMeus, v3PainelSubir |
-| 7618 a 7840 | 2.12.23 (V3): conselheiro do dia | v3Linha, v3ShinyMed, v3PreyMelhor, v3IdsHunt, v3PreyExtra, v3Kph, v3ViradaMs, v3ConselhoTexto, v3ComandoLote, v3Lote, v3ComandoMercado, v3Descer, v3Comando, analisarMercado |
-| 7841 a 7876 | 2.11.53: Torneios da Comunidade (streamers abrem torneios; em 20/11 o Dersin abriu dois) | idDoDetalhe, guardarTorneio, textoTorneios |
-| 7877 a 7991 | gravação de pedidos ao jogo (para o Claude aprender formatos novos) | mascarar, anuncioCitado, formaDe, rotina, saida, entrada |
-| 7992 a 8147 | 2.14.0 (26/11, pedido dela: "você não consegue fazer os testes só? em grande quantidade"): laboratório de Treinamento | labBaixar, labProxima, labTick, labResultado, labTexto, leilaoPedir, leilaoGuardar, recebeuLeilao, recebeuLeilaoLote, leilaoTick, leilaoNome, leilaoAberto, comandoLeilao, leilaoRelatorio, receber, receberSaida, provavelCompra |
-| 8148 a 8373 | 2.11.28: Passe, boosts e Outland (pedido dela em 18/11) | diaBR, inicioDiaBR, ativo, chaveBoost, horaMin, lerEstadoPasse, lerPasseTexto, diagAuto, lerWelcomeInteiro, passeResgatado, twitchShiny, proximoDoPasse, diaDeCaptura, autoCompleto, cuidarDoPasse, trocarBolas, v3BolaLigar, v3BolaVigia, fimDoBoostDaBeast, cuidarDaBeast, pedirLivesObj, lembreteVespera |
-| 8374 a 8457 | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | suprimentosAte, diaEHora, avisoSuprimentos, avisoPremium, lembrarDaLoja, lembrarBeast, ehOutland, melhorTierOutland, cuidarDaOutland |
-| 8458 a 8503 | reposição automática no NPC | compraNaLoja, repor |
-| 8504 a 8674 | situação da conta: contadores de farm e relatório (menu "Mandar relatório da conta") | novoFarm, anotarPkMud, porCimaDoRetrato, lerEstadoConta, anotarCaptura, contarBatalha, lerCampo, lerPvp, recebeuMeus, relatorioConta, pedirRelatorio, relatorioTexto, avisoEstoque |
-| 8675 a 8761 | 2.11.44: Prey (atualização de 20/11) | chaveDiaPrey, preyCartela, preyBonusDe, preyBonusTexto, preyResumo, preyLog, preyLer, preyEscolher, preyDaConta, preyCuidar |
-| 8762 a 9261 | 2.11.43: conselheiro de hunt (pedido dela em 20/11, com teste automático sem perguntar) | salvarCons, logCons, diaEvento, diaAgora, fimDoDiaCons, diaChaveData, escudoAgora, fatorEstagio, valorShiny, espDaHunt, valorHunt, efetivo, effHunt, medCons, chaveCons, conselheiroEv, medir, bolaRef, chanceDe, pctBr, vezesBr, nomeOp, trocarPara, noLugar, outraCoisaMexe, voltarBase, pararPorMao, avaliarTeste, candidatasCons, jaTestado, cicloConselheiro, cuidarConselheiro, textoConselheiro, comandoConselheiro, checarHuntsNovas, olharSaldo, checar, ligar |
+| 6029 a 6597 | 2.11.41 (pedido dela em 20/11: "pode fazer com que todos os comandos da principal também valham para as secundárias") | extrasDados, salvarPlanosExtras, apelidoExtra, nickExtra, logComandoExtra, publicarComando, fichaExtra, pokemonsDaExtra, acharNaExtra, anuncioDaExtra, extraDoPokemon, compraDaExtra, custoExtra, rotaExtra, comandoExtra, textoColecaoExtra, novoPlanoExtra, naoVendeuA, anunciarNaExtra, pidDaExtra, mudarNaExtra, cancelarNaExtra, precoNaExtra, fixarNaExtra, lerDadosDaExtra, mandarCustosExtra, refItemMoeda, arredCoins, shinyDaExtra, anunciosLidos, vagasDaExtra, esperaCriarMs, planoVivo, planoVenceu, comprasParadas, quemSobeNaVaga, cuidarAnunciosExtras, v3OlharPedidoRelatorio, extrasTirados, marcarTiradoDaExtra, v3AnunciarComprasExtras, avaliarPlanoExtra, textoExtrasRelatorio, testarExtras, vigiaLinks, vigiaSinal, vigiaTexto, versaoRodando, versaoMaior, versaoConferir, versaoTexto, versaoEntrou, socorroDaAba |
+| 6598 a 6790 | Verificação de humano do jogo (v1.555.4, 16/12/2026): avisa na hora, nunca clica | humanoNaTela, humanoPasso, humanoTexto, humanoVigia, durMin, extrasSemSinal, vigiaExtras, cautelaDe, cautelaTexto, comandoCautela, cautelaBarra, agendarLance, verificarLances, gastoGemas24h, emJogoGemas, lancePago, registrarPago, acharLance |
+| 6791 a 6837 | 2.12.4 (V3): reserva do PvP | v3GanhoTroca, v3Reservar, v3NaReserva, v3TaxaVitoria, v3Trabalho, v3TextoReservas, v3RevisarReservas |
+| 6838 a 6885 | 2.12.0 (V3, peça 1): Mercado próprio, varredura de reforço do PvP e comando "mercado" | v3Cfg, v3Set, v3Filtro, v3FeedTick, v3Patrimonio, v3Lista |
+| 6886 a 6890 | 2.12.11 (V3): rotina da madrugada | v3NoiteLog, v3Hash |
+| 6891 a 6997 | 2.12.75 (25/11, pedido dela: "pode fazer os comandos que você quiser para checar a qualidade da IA", até US$ 40) | testeIADados, testeIASubir, testeIAProximo, testeIADossie, testeIAComecar |
+| 6998 a 7452 | 2.12.81 (25/11): trilha de shiny caro, em SIMULAÇÃO | simFaixaTeto, shinyForte, simDegrau, giroTeste, giroCfg, shinyGiro, shinyLentoAberto, giroNum, giroTexto, comandoGiro, simChance, simPct, simRedondo, simNuvem, simMaiorExtra, simAuto24, baixarApoioShiny, preverShiny, dossieAoVivo, simLista, shinyPrecos, shinyPrecoAnotar, shinyPrecosTexto, simShinyOlhar, simProximo, simTexto, comandoSimulacao, censoComecar, censoPagina, censoEvento, censoFim, avisoSaqueMaior, v3NoiteComecar, v3NoiteFase, v3NoiteWiki, v3NoitePagina, v3NoitePerfil, v3NoiteEvento |
+| 7453 a 7596 | 10/12 08h58, pedido dela: o site dos guias (pokeidleguide.io) lido sozinho, de madrugada | guiasPegar, guiasPegarBytes, guiaMarca, guiaImagens, guiaImagemNome, guiasMudancas, guiaArquivo, guiasMensagem, guiasLer, espelhoLigacoes, marcaInteira, espelhoLer, guiasHoraDeLer |
+| 7597 a 7653 | 2.12.17 (V3): dados do painel da central das lives | v3Painel, v3PainelContarMeus, v3PainelSubir |
+| 7654 a 7876 | 2.12.23 (V3): conselheiro do dia | v3Linha, v3ShinyMed, v3PreyMelhor, v3IdsHunt, v3PreyExtra, v3Kph, v3ViradaMs, v3ConselhoTexto, v3ComandoLote, v3Lote, v3ComandoMercado, v3Descer, v3Comando, analisarMercado |
+| 7877 a 7912 | 2.11.53: Torneios da Comunidade (streamers abrem torneios; em 20/11 o Dersin abriu dois) | idDoDetalhe, guardarTorneio, textoTorneios |
+| 7913 a 8027 | gravação de pedidos ao jogo (para o Claude aprender formatos novos) | mascarar, anuncioCitado, formaDe, rotina, saida, entrada |
+| 8028 a 8183 | 2.14.0 (26/11, pedido dela: "você não consegue fazer os testes só? em grande quantidade"): laboratório de Treinamento | labBaixar, labProxima, labTick, labResultado, labTexto, leilaoPedir, leilaoGuardar, recebeuLeilao, recebeuLeilaoLote, leilaoTick, leilaoNome, leilaoAberto, comandoLeilao, leilaoRelatorio, receber, receberSaida, provavelCompra |
+| 8184 a 8409 | 2.11.28: Passe, boosts e Outland (pedido dela em 18/11) | diaBR, inicioDiaBR, ativo, chaveBoost, horaMin, lerEstadoPasse, lerPasseTexto, diagAuto, lerWelcomeInteiro, passeResgatado, twitchShiny, proximoDoPasse, diaDeCaptura, autoCompleto, cuidarDoPasse, trocarBolas, v3BolaLigar, v3BolaVigia, fimDoBoostDaBeast, cuidarDaBeast, pedirLivesObj, lembreteVespera |
+| 8410 a 8493 | Lembretes da Loja: Pacote de Suprimentos e Passe Premium | suprimentosAte, diaEHora, avisoSuprimentos, avisoPremium, lembrarDaLoja, lembrarBeast, ehOutland, melhorTierOutland, cuidarDaOutland |
+| 8494 a 8539 | reposição automática no NPC | compraNaLoja, repor |
+| 8540 a 8710 | situação da conta: contadores de farm e relatório (menu "Mandar relatório da conta") | novoFarm, anotarPkMud, porCimaDoRetrato, lerEstadoConta, anotarCaptura, contarBatalha, lerCampo, lerPvp, recebeuMeus, relatorioConta, pedirRelatorio, relatorioTexto, avisoEstoque |
+| 8711 a 8797 | 2.11.44: Prey (atualização de 20/11) | chaveDiaPrey, preyCartela, preyBonusDe, preyBonusTexto, preyResumo, preyLog, preyLer, preyEscolher, preyDaConta, preyCuidar |
+| 8798 a 9297 | 2.11.43: conselheiro de hunt (pedido dela em 20/11, com teste automático sem perguntar) | salvarCons, logCons, diaEvento, diaAgora, fimDoDiaCons, diaChaveData, escudoAgora, fatorEstagio, valorShiny, espDaHunt, valorHunt, efetivo, effHunt, medCons, chaveCons, conselheiroEv, medir, bolaRef, chanceDe, pctBr, vezesBr, nomeOp, trocarPara, noLugar, outraCoisaMexe, voltarBase, pararPorMao, avaliarTeste, candidatasCons, jaTestado, cicloConselheiro, cuidarConselheiro, textoConselheiro, comandoConselheiro, checarHuntsNovas, olharSaldo, checar, ligar |
 
 ## pokeidle-lives.user.js (versão 1.50, 2380 linhas, 15 seções)
 
@@ -121,7 +123,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 2344 a 2363 | MENU DO TAMPERMONKEY |  |
 | 2364 a 2380 | QUEM SOU EU |  |
 
-## pokeidle-extra.user.js (versão 1.84, 1418 linhas, 19 seções)
+## pokeidle-extra.user.js (versão 1.85, 1454 linhas, 20 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -136,14 +138,15 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 618 a 622 | 4) 1.6: sorteios do Mercado a pedido da principal |  |
 | 623 a 853 | 1.84 (14/12/2026): farm e Pokedex no relatório das extras, como na principal. Pedido dela: "era para as secundárias terem sempre o mesmo tipo de infor | farmNovo, farmEvento, farmTxt, dexTxt, ehPrincipal, inteiro, reservaSorteio, estoqueParado, receberSinal, passoSorteio, anotarResposta, eventoMercado, sortTxt, quandoComprou, textoCompraAnunciada, paradoNaConta, outroEsperaVaga, anunciarNaHora, pendDe, comprasSemAnuncio, shinyDoSinal, precoShinyComprado, botaoAnunciarShiny, textoGanhou, amostrar |
 | 854 a 1086 | 5) 1.20: comandos da principal (os mesmos do Telegram da principal, com o nome desta conta na frente) | pidDe, semAcentoX, taxaPk, liquidoPk, nomeCompra, descAn, moedaTxt, guardarMeus, pedirMeus, sumiu, vendidoNaHora, conferirSumidos, vendasDaConta, respostaJogo, textoJogo, subirRelatorio, statusTexto, executarComando, cmdHunt, cmdAnunciar, cmdMudar, cmdCancelar, subirEstado, dadosParaPrincipal |
-| 1087 a 1109 | 1.15: vigia da própria conta | vigiar |
-| 1110 a 1136 | relógio | cuidarDoPasse, tique |
-| 1137 a 1164 | 1.23: custo ou captura nas mensagens de anúncio (pedido dela em 20/11) | minhaCapturaExtra, ligarCustos, origemExtra |
-| 1165 a 1225 | 1.22: Depot ao NPC e mensagens de negociação | lixoExtra, venderDepotExtra, nomeDoAnuncioCom, avisarComercio, comercioEvento |
-| 1226 a 1280 | 1.21: Prey (atualização de 20/11) | diaPrey, preyC0, preyBonusTxt, preyDoEstado, preyEvento, preyEscolher, preyCuidar |
-| 1281 a 1300 | etiqueta na tela (clique abre o registro) | situacao, dh, ativoTxt |
-| 1301 a 1398 | 1.83 (14/12/2026): trilha de abates do inicial no relatório. Pedido dela: "Quero também o Ao2 das extras no relatório" (ela conferia à mão na ficha do | inicialTxt, nomeRelatorio, relatorio, baixarRelatorio, pintar |
-| 1399 a 1418 | ligação com a conexão do jogo (mesma técnica da ponte) | escutar |
+| 1087 a 1087 | 1.15: vigia da própria conta |  |
+| 1088 a 1145 | Verificação de humano do jogo (v1.555.4, 16/12/2026): avisa na hora, nunca clica | humanoNaTela, humanoPasso, humanoTexto, humanoVigia, vigiar |
+| 1146 a 1172 | relógio | cuidarDoPasse, tique |
+| 1173 a 1200 | 1.23: custo ou captura nas mensagens de anúncio (pedido dela em 20/11) | minhaCapturaExtra, ligarCustos, origemExtra |
+| 1201 a 1261 | 1.22: Depot ao NPC e mensagens de negociação | lixoExtra, venderDepotExtra, nomeDoAnuncioCom, avisarComercio, comercioEvento |
+| 1262 a 1316 | 1.21: Prey (atualização de 20/11) | diaPrey, preyC0, preyBonusTxt, preyDoEstado, preyEvento, preyEscolher, preyCuidar |
+| 1317 a 1336 | etiqueta na tela (clique abre o registro) | situacao, dh, ativoTxt |
+| 1337 a 1434 | 1.83 (14/12/2026): trilha de abates do inicial no relatório. Pedido dela: "Quero também o Ao2 das extras no relatório" (ela conferia à mão na ficha do | inicialTxt, nomeRelatorio, relatorio, baixarRelatorio, pintar |
+| 1435 a 1454 | ligação com a conexão do jogo (mesma técnica da ponte) | escutar |
 
 ## pokeidle-extra-ponte.user.js (versão 1.20, 356 linhas, 1 seções)
 

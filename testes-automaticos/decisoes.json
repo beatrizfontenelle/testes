@@ -14,6 +14,7 @@
     "Giro do shiny: classe da espécie, coeficientes (giro e mercado) e vaga em aberto (lento e teste)": ["shinyGiro", "shinyLentoAberto", "giroTeste"],
     "Conta escoando o estoque: quem entra na lista e quando sai (uma vez só, 10/12)": ["escoarLigar", "escoarConferir", "estoqueDaConta"],
     "Preço de um anúncio (preço único)": ["precoUnico"],
+    "Aviso da janela de verificação de humano do jogo (nunca clica, 18/12)": ["humanoPasso", "humanoNaTela", "humanoVigia"],
     "Aviso de extra sem sinal (não acusa conta quando nenhuma grava no GitHub, 18/12)": ["extrasSemSinal", "vigiaExtras"],
     "Teto de gasto da IA por ciclo do crédito e comando ia (18/12)": ["iaLigada", "gastoCiclo", "iaCiclo", "comandoIa"],
     "Correção do modelo de preço pelo mercado recente (por faixa de nível e potência, 16/12)": ["v3DriftFatores", "v3DriftSeg", "v3DriftCalc"],

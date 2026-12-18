@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.84
+// @version      1.85
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.84';
+  const VERSAO = '1.85';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -1085,6 +1085,42 @@
   });
 
   // ===== 1.15: vigia da própria conta =====
+  /* ---------- Verificação de humano do jogo (v1.555.4, 16/12/2026): avisa na hora, nunca clica ----------
+     18/12/2026, pedido dela de 17/12 21h15 (lista do assistente, ponto 2): o jogo pode abrir no meio da partida a janela "Confirme que você é humano para continuar jogando." (Turnstile da Cloudflare).
+     Se ela pedir clique, a conta para até alguém responder, e antes só o aviso de 15 min sem XP perceberia, sem dizer o motivo. O script só olha a tela: procura o texto da janela, o texto de "não carregou" e o quadro da Cloudflare visível.
+     Janela que fica 45 s na tela vira aviso com o nome da conta (de novo a cada 30 min enquanto durar); "a verificação não carregou" recarrega a página uma vez por hora, como o próprio jogo manda. O script nunca clica nem tenta passar.
+     A janela ainda não apareceu nas contas dela: a leitura da tela foi escrita pelos textos do jogo e não foi vista funcionando. */
+  const HUMANO_JANELA = 'Confirme que você é humano', HUMANO_FALHOU = 'verificação não carregou';
+  function humanoNaTela() {
+    try {
+      if (typeof document === 'undefined' || typeof document.evaluate !== 'function' || !document.body) return '';
+      const aparece = (el) => !!(el && el.getClientRects && el.getClientRects().length);
+      const temTexto = (tx, max) => { const it = document.evaluate('//*[text()[contains(., "' + tx + '") and string-length(normalize-space(.)) <= ' + max + ']]', document.body, null, 5, null); /* só o texto curto da própria janela: a frase das Novidades e da Wiki que cita a janela é mais longa e não conta */ for (let n = it.iterateNext(); n; n = it.iterateNext()) if (aparece(n)) return true; return false; };
+      if (temTexto(HUMANO_FALHOU, 100)) return 'falha';
+      if (temTexto(HUMANO_JANELA, 60)) return 'clique';
+      const q = document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+      return q && aparece(q) && q.getBoundingClientRect().height > 40 ? 'clique' : '';
+    } catch (e) { return ''; }
+  }
+  /* Pura: recebe o que foi guardado (H), o que a tela mostra e a hora; devolve o que fazer. */
+  function humanoPasso(H, visto, t) {
+    if (!visto) { const voltou = H.avisou > 0; H.desde = 0; H.avisou = 0; return voltou ? 'voltou' : ''; }
+    if (!H.desde) H.desde = t;
+    if (visto === 'falha' && t - (H.recarregou || 0) > 3600e3) { H.recarregou = t; return 'recarregar'; }
+    if (t - H.desde >= 45e3 && t - (H.avisou || 0) >= 30 * 60e3) { H.avisou = t; return visto === 'falha' ? 'avisarFalha' : 'avisar'; }
+    return '';
+  }
+  const humanoTexto = (acao, nick) => '🧍 ' + nick + (acao === 'avisar' ? ': o jogo abriu a janela "Confirme que você é humano" e ela não passou sozinha. A conta pode ficar parada até você clicar nessa aba. O bot não clica.'
+    : acao === 'avisarFalha' ? ': a verificação de humano do jogo não carregou, e recarregar a página não resolveu. A conta fica parada: abra essa aba.' : ': a verificação de humano passou. A conta voltou ao normal.');
+  function humanoVigia() {
+    try {
+      const H = M.humano || (M.humano = { desde: 0, avisou: 0, recarregou: 0 }), acao = humanoPasso(H, humanoNaTela(), Date.now());
+      salvar();
+      if (acao === 'recarregar') return void setTimeout(() => { try { location.reload(); } catch (e) {} }, 2000);
+      if (acao) avisar(humanoTexto(acao, S.nick || 'conta extra'));
+    } catch (e) { console.warn('[humano]', e); }
+  }
+  setInterval(humanoVigia, 20e3);
   // (a) chegam mensagens do jogo mas a conta não fica pronta: avisa e recarrega a aba uma vez (no máximo a cada 30 minutos); (b) 15 minutos sem ganhar XP: avisa (no máximo uma vez por hora).
   let vigHunt = null, vigHuntEm = 0;
   function vigiar() {
@@ -1413,5 +1449,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();

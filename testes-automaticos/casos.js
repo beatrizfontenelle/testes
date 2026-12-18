@@ -1953,4 +1953,27 @@ caso('16/12 17h11: três "A conta principal não publica nada há N min" com a p
   contem(fonte, "else if (!ok && (vez || 0) < 3) setTimeout(() => { if (!quadroGhOcupado) quadroGitHub((vez || 0) + 1); }, 90e3);", 'a gravação do quadro que falha tenta de novo em 90 s, até 3 vezes');
 });
 
+caso('18/12, pedido dela de 17/12 21h15 (ponto 2 da lista): a janela "Confirme que você é humano" do jogo (v1.555.4) vira aviso com o nome da conta se ficar 45 s na tela; "não carregou" recarrega a página uma vez por hora; o script nunca clica; texto e regra iguais nas quatro contas', () => {
+  const { T } = principal(10438, {}), { X } = extra(5000), t = Date.now(), s = 1000;
+  for (const [quem, F] of [['principal', T], ['extra', X]]) {
+    const H = { desde: 0, avisou: 0, recarregou: 0 };
+    igual(F.humanoPasso(H, 'clique', t), '', quem + ': janela que acabou de aparecer não avisa (a verificação costuma passar sozinha)');
+    igual(F.humanoPasso(H, 'clique', t + 40 * s), '', quem + ': 40 s ainda espera');
+    igual(F.humanoPasso(H, 'clique', t + 60 * s), 'avisar', quem + ': 60 s na tela, avisa');
+    igual(F.humanoPasso(H, 'clique', t + 80 * s), '', quem + ': não repete em seguida');
+    igual(F.humanoPasso(H, 'clique', t + 32 * 60 * s), 'avisar', quem + ': se continuar, avisa de novo depois de 30 min');
+    igual(F.humanoPasso(H, '', t + 33 * 60 * s), 'voltou', quem + ': quando some, diz que passou');
+    igual(F.humanoPasso(H, '', t + 34 * 60 * s), '', quem + ': e fica calado');
+    const G = { desde: 0, avisou: 0, recarregou: 0 };
+    igual(F.humanoPasso(G, 'falha', t), 'recarregar', quem + ': "a verificação não carregou" recarrega a página');
+    igual(F.humanoPasso(G, 'falha', t + 20 * s), '', quem + ': não recarrega de novo na mesma hora');
+    igual(F.humanoPasso(G, 'falha', t + 60 * s), 'avisarFalha', quem + ': se recarregar não resolveu, avisa');
+    igual(F.humanoPasso({ desde: 0, avisou: 0, recarregou: 0 }, '', t), '', quem + ': sem janela, nada');
+    igual(F.humanoNaTela(), '', quem + ': tela sem a janela');
+  }
+  igual(T.humanoTexto('avisar', 'Vortek77'), X.humanoTexto('avisar', 'Vortek77'), 'mesma mensagem na principal e nas extras');
+  contem(T.humanoTexto('avisar', 'Vortek77'), 'Vortek77: o jogo abriu a janela "Confirme que você é humano"', 'a mensagem diz qual conta');
+  for (const arq of ['pokeidle-monitor.user.js', 'pokeidle-extra.user.js']) { const f = require('fs').readFileSync(path.join(RAIZ, arq), 'utf8'), a = f.indexOf('function humanoNaTela'), b = f.indexOf('setInterval(humanoVigia'); igual(/\.click\(|dispatchEvent|\.focus\(/.test(f.slice(a, b)), false, arq + ': a vigia da verificação de humano não clica em nada'); }
+});
+
 module.exports = { casos, pendentes };
