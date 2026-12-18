@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.124.0
+// @version      2.125.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -2721,8 +2721,11 @@
     return ['lido em ' + quando(tr.em) + (er && er.em > tr.em ? ' (a leitura de ' + quando(er.em) + ' falhou: ' + er.msg + ')' : ''), topo.slice(0, 4500), 'Últimas partidas: ' + (ps.length ? ps.join(' ; ') : '(não achei a lista)')];
   }
   // grava (cria ou substitui) um arquivo no repositório. fim(ok, motivo)
-  function ghSubir(caminho, texto, msg, fim, jaEmBase64) {
-    fim = fim || (() => {});
+  /* 18/12/2026: última gravação da principal no GitHub que deu certo e última que falhou (painel, relatório, quadro de sinais). A vigia das extras olha isto antes de acusar uma conta de travada. */
+  const ghSaude = { ok: 0, falha: 0 };
+  const ghFalhando = () => ghSaude.falha > ghSaude.ok;
+  function ghSubir(caminho, texto, msg, fim0, jaEmBase64) {
+    const fim = (ok, er) => { ghSaude[ok ? 'ok' : 'falha'] = Date.now(); if (fim0) fim0(ok, er); };
     const chave = ghChave(); if (!chave) return fim(false, 'sem a chave do GitHub');
     let conteudo; try { conteudo = jaEmBase64 ? texto : ghB64(texto); } catch (e) { return fim(false, 'não consegui preparar o arquivo'); }
     const cab = { Authorization: 'Bearer ' + chave, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
@@ -5956,13 +5959,15 @@
   /* 2.33.0 (30/11): os mesmos avisos vão também para um arquivo do repositório privado dos relatórios, que as extras leem primeiro. A mensagem fixada do Telegram fica de reserva: em 30/11 o Telegram deixou de devolvê-la às extras por mais de duas horas, sem erro nenhum do lado da principal. */
   const QUADRO_GH = 'quadro/sinais.json';
   let quadroGhOcupado = false, quadroGhSujo = false, quadroGhSha = '';
-  function quadroGitHub() {
+  /* 18/12/2026 (alarme falso de 16/12 17h11, "A conta principal não publica nada há N min", 3 mensagens): o pulso das 16h55 não chegou ao arquivo e a gravação que falha só era refeita no sinal seguinte, meia hora depois. Agora a gravação que falha tenta de novo em 90 s, até 3 vezes. */
+  function quadroGitHub(vez) {
     const chave = ghChave(), q = est('quadroExtras', null);
     if (!chave || !q) return;
     if (quadroGhOcupado) { quadroGhSujo = true; return; }
     quadroGhOcupado = true; quadroGhSujo = false;
     const t0 = Date.now(), n = q.n, cab = { Authorization: 'Bearer ' + chave, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
-    const fim = (ok, st) => { const lg = est('quadroGhLog', []); lg.push([t0, n, ok ? 1 : 0, st || 0, Date.now() - t0]); while (lg.length > 80) lg.shift(); salvar('quadroGhLog', lg); quadroGhOcupado = false; if (quadroGhSujo) quadroGitHub(); };
+    const fim = (ok, st) => { const lg = est('quadroGhLog', []); lg.push([t0, n, ok ? 1 : 0, st || 0, Date.now() - t0]); while (lg.length > 80) lg.shift(); salvar('quadroGhLog', lg); quadroGhOcupado = false; ghSaude[ok ? 'ok' : 'falha'] = Date.now();
+      if (quadroGhSujo) quadroGitHub(); else if (!ok && (vez || 0) < 3) setTimeout(() => { if (!quadroGhOcupado) quadroGitHub((vez || 0) + 1); }, 90e3); };
     let conteudo; try { conteudo = ghB64(JSON.stringify({ v: 1, s: q.sinais })); } catch (e) { return fim(false, 0); }
     const tentar = (vez) => GM_xmlhttpRequest({ method: 'PUT', url: ghUrl(QUADRO_GH), headers: cab, timeout: 20000,
       data: JSON.stringify(Object.assign({ message: 'quadro ' + n, content: conteudo, branch: GH_RAMO }, quadroGhSha ? { sha: quadroGhSha } : {})),
@@ -6591,20 +6596,36 @@
   setInterval(socorroDaAba, 60e3);
   setTimeout(() => { try { const so = est('socorroAba', null); if (so && so.n > 0 && !so.contou && Date.now() - so.t < 5 * 60e3 && ultimaEntradaEm > cargaEm) { salvar('socorroAba', Object.assign(so, { contou: true })); enviar('🔄 A aba da principal tinha parado de receber o jogo. Recarreguei a página e voltou.', true); } } catch (e) {} }, 90e3);
   /* 2.20.0: conta extra que para sozinha (aba travada, fechada, sessão tomada) não tinha aviso: a ponte dela morre junto. 2.40.0 (1/12, ela: aviso em 5 a 10 minutos no máximo): com o estado de cada extra chegando a cada 2 minutos, a principal avisa quando o último estado de uma conta tem mais de EXTRA_MUDA_MIN (eram 45, pelo relatório de 15 minutos), uma vez, e avisa de novo quando ela volta. Só acusa se a própria principal está lendo o GitHub (leitura boa no último minuto) e está aberta há esse tempo. Extra ainda sem o arquivo de estado (versão antiga) segue pela regra dos 45 minutos. */
-  const EXTRA_MUDA_MIN = 7, EXTRA_MUDA_ANTIGA_MIN = 45, vigiaExtrasDesde = Date.now();
+  /* 18/12/2026, pedido dela de 17/12 21h15 ("Não dá pra falar que teve um erro de conexão sem ter tido"): em 17/12 13h04 saíram três "parou de dar sinal ... A aba dela pode estar travada" e três "voltou", com as quatro contas jogando. O que tinha parado era a gravação no GitHub de todas as contas, de 12:58 a 13:06.
+     O sinal de cada extra é o arquivo de estado que ela grava no GitHub. Quando nenhuma extra grava há EXTRA_TODAS_MIN, nenhuma conta é acusada; só se isso passar de EXTRA_GITHUB_MIN sai uma mensagem, uma só, que diz se a principal também não grava (defeito do GitHub) ou se grava (as abas das extras). Uma extra parada com as outras gravando segue avisada em EXTRA_MUDA_MIN. */
+  const EXTRA_MUDA_MIN = 7, EXTRA_MUDA_ANTIGA_MIN = 45, EXTRA_TODAS_MIN = 5, EXTRA_GITHUB_MIN = 20, vigiaExtrasDesde = Date.now();
+  const durMin = (ms) => { const m = Math.round(ms / 60e3); return m >= 90 ? dec(Math.round(m / 6) / 10) + ' h' : m + ' min'; };
+  /* Devolve as mensagens a mandar ([texto, baixo]) e mexe em A (o que já foi avisado). Pura: recebe o relógio e os dados. */
+  function extrasSemSinal(D, A, t, leituraBoaEm, desde, falhando) {
+    const msgs = [], nicks = Object.keys(D).filter((n) => Number(D[n] && D[n].em) > 0), maisNova = Math.max(0, ...nicks.map((n) => Number(D[n].em)));
+    const github = nicks.length >= 2 && t - leituraBoaEm <= 60e3 && t - maisNova > EXTRA_TODAS_MIN * 60e3; /* com uma extra só não há com quem comparar: vale a regra dos 7 minutos */
+    if (github) {
+      if (!A['*']) A['*'] = { desde: maisNova, avisou: false };
+      if (!A['*'].avisou && t - A['*'].desde > EXTRA_GITHUB_MIN * 60e3) { A['*'].avisou = true; msgs.push([falhando
+        ? '🔌 Nenhuma conta consegue gravar no GitHub há ' + durMin(t - A['*'].desde) + ' (a principal também não). Isso é do GitHub, não das abas: as contas seguem jogando, mas eu fico sem ver as extras. Aviso quando voltar. Só olhe o computador se passar de 1 hora.'
+        : '🔌 Nenhuma das extras dá sinal há ' + durMin(t - A['*'].desde) + ', e a principal está gravando no GitHub normalmente. As abas das extras podem estar fechadas ou travadas: vale olhar o computador.', false]); }
+      return msgs;
+    }
+    if (A['*'] && t - leituraBoaEm <= 60e3) { if (A['*'].avisou) msgs.push(['🔌 As extras voltaram a dar sinal, depois de uns ' + durMin(t - A['*'].desde) + '.', true]); delete A['*']; }
+    for (const nick of nicks) {
+      const d = D[nick], em = Number(d.em), lido = Number(d.lido) || 0, rapido = Number(d.versao) >= 1.67, limite = (rapido ? EXTRA_MUDA_MIN : EXTRA_MUDA_ANTIGA_MIN) * 60e3;
+      if (rapido ? t - leituraBoaEm > 60e3 : (t - lido > 25 * 60e3 || t - desde < limite)) continue;
+      if (t - em > limite) { if (!A[nick]) { A[nick] = em; msgs.push(['🔌 ' + nick + ' parou de dar sinal há ' + durMin(t - em) + ', e as outras contas seguem dando. A aba dela pode estar travada, fechada ou com a sessão tomada. A principal segue normal.', false]); } }
+      else if (A[nick]) { const fora = em - A[nick]; delete A[nick]; msgs.push(['🔌 ' + nick + ' voltou. Ficou uns ' + durMin(fora) + ' sem dar sinal.', true]); }
+    }
+    return msgs;
+  }
   function vigiaExtras() {
     try {
       const t = Date.now(); if (t - vigiaExtrasDesde < EXTRA_MUDA_MIN * 60e3) return;
-      const D = extrasDados(), A = est('extrasMudas', {}) || {}; let mudou = false;
-      const dur = (ms) => { const m = Math.round(ms / 60e3); return m >= 90 ? dec(Math.round(m / 6) / 10) + ' h' : m + ' min'; };
-      for (const nick of Object.keys(D)) {
-        const d = D[nick], em = Number(d && d.em) || 0, lido = Number(d && d.lido) || 0; if (!em) continue;
-        const rapido = Number(d.versao) >= 1.67, limite = (rapido ? EXTRA_MUDA_MIN : EXTRA_MUDA_ANTIGA_MIN) * 60e3;
-        if (rapido ? t - estadoLeitura.boa > 60e3 : (t - lido > 25 * 60e3 || t - vigiaExtrasDesde < limite)) continue;
-        if (t - em > limite) { if (!A[nick]) { A[nick] = em; mudou = true; enviar('🔌 ' + nick + ' parou de dar sinal há ' + dur(t - em) + '. A aba dela pode estar travada, fechada ou com a sessão tomada. A principal segue normal.'); } }
-        else if (A[nick]) { const fora = em - A[nick]; delete A[nick]; mudou = true; enviar('🔌 ' + nick + ' voltou. Ficou uns ' + dur(fora) + ' sem dar sinal.', true); }
-      }
-      if (mudou) salvar('extrasMudas', A);
+      const A = est('extrasMudas', {}) || {}, antes = JSON.stringify(A), msgs = extrasSemSinal(extrasDados(), A, t, estadoLeitura.boa, vigiaExtrasDesde, ghFalhando());
+      if (JSON.stringify(A) !== antes) { salvar('extrasMudas', A); if (A['*'] && !antes.includes('"*"')) { relatorio.push([t, 'monitor', 'nenhuma extra grava no GitHub há mais de ' + EXTRA_TODAS_MIN + ' min' + (ghFalhando() ? ' e a última gravação da principal falhou' : '') + ': não acuso nenhuma conta (aviso só se passar de ' + EXTRA_GITHUB_MIN + ' min)']); salvar('relatorio', relatorio); } }
+      for (const m of msgs) enviar(m[0], m[1]);
     } catch (e) { console.warn('[monitor] vigia das extras', e); }
   }
   setInterval(vigiaExtras, 60e3);
@@ -9235,5 +9256,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

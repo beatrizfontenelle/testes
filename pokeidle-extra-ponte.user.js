@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: ponte das extras
 // @namespace    biafontenelle.pokeidle
-// @version      1.19
+// @version      1.20
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra-ponte.user.js
 // @description  Ponte das contas extras do PokeIdle da Bia: Telegram, GitHub e sinal de vida. O histórico das versões fica no git.
@@ -18,7 +18,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.19';
+  const VERSAO = '1.20';
 
   const TOKEN_DO_ARQUIVO = 'COLE_AQUI_O_TOKEN', CHAT_DO_ARQUIVO = '1451127393';
   // 1.3: o token e o chat ficam guardados no Tampermonkey deste perfil. Se o arquivo vier sem eles (cópia do Projeto), usa os guardados; se vier com eles, guarda.
@@ -32,7 +32,7 @@
   const PRINCIPAL_MUDA_MS = 50 * 60e3; // 1.3: a principal publica pelo menos um pulso a cada 30 minutos; 50 sem nada novo vira aviso
   const vistos = new Set();
   let conta = '', ocupado = false, pedidoN = 0, ultimaLeitura = 0, leituras = 0, falhas = 0, status = 0, erro = '', ultimoN = Number(GM_getValue('ultimoN', -1));
-  let semLerDesde = 0, avisouParada = false, ultimoPulsoPagina = 0, avisouPrincipal = false, ghQuadro = { etag: '', sinais: null };
+  let semLerDesde = 0, avisouParada = false, ultimoPulsoPagina = 0, avisouPrincipal = false, painelVistoEm = 0, ghQuadro = { etag: '', sinais: null };
   // 1.7: shiny e sorteio ganho que falham no Telegram ficam guardados e saem de novo até 12 h depois, com a hora original na frente
   const RX_IMPORTANTE = /SHINY|comprou |Vendeu /;
   const PEND_VALIDADE = 12 * 3600e3;
@@ -185,8 +185,23 @@
     semLerDesde = 0; avisouParada = false;
     let maisNovo = 0; for (const s of sinais) if (s && typeof s.q === 'number' && s.q > maisNovo) maisNovo = s.q;
     if (!maisNovo) return;
-    if (t - maisNovo >= PRINCIPAL_MUDA_MS) { if (!avisouPrincipal) { avisouPrincipal = true; mandar('🚨 A conta principal não publica nada há ' + minutos(t - maisNovo) + ' min (quem viu: ' + (conta || 'conta extra') + '). A aba dela pode estar travada ou fechada: sem ela, ninguém dá lance.', false); } }
-    else avisouPrincipal = false;
+    if (t - maisNovo >= PRINCIPAL_MUDA_MS) {
+      if (avisouPrincipal || t - painelVistoEm < 5 * 60e3) return;
+      painelVistoEm = t;
+      painelDaPrincipal((em) => { if (avisouPrincipal || !principalMuda(Date.now(), maisNovo, em)) return; avisouPrincipal = true; mandar('🚨 A conta principal não publica nada há ' + minutos(Date.now() - Math.max(maisNovo, em)) + ' min, nem aviso nem painel (quem viu: ' + (conta || 'conta extra') + '). A aba dela pode estar travada ou fechada: sem ela, ninguém dá lance.', false); });
+    } else avisouPrincipal = false;
+  }
+  /* 1.20 (18/12/2026, pedido dela de 17/12 21h15: "Não dá pra falar que teve um erro de conexão sem ter tido"): em 16/12 17h11 as três extras mandaram "A conta principal não publica nada" com a principal jogando e gravando o painel; só o pulso das 16h55 não tinha chegado ao arquivo dos avisos.
+     Antes de avisar, a ponte confere um segundo sinal de vida: a hora do painel que a principal grava no mesmo repositório (no máximo a cada 30 min). Só avisa com os dois parados; painel que não deu para ler não vira aviso (confere de novo em 5 min). */
+  const principalMuda = (t, sinalEm, painelEm) => t - sinalEm >= PRINCIPAL_MUDA_MS && painelEm > 0 && t - painelEm >= PRINCIPAL_MUDA_MS;
+  function painelDaPrincipal(cb) {
+    const chave = ghChave(); if (!chave) return cb(0);
+    try {
+      GM_xmlhttpRequest({ method: 'GET', url: ghUrl('principal/painel.json') + '?ref=' + GH_RAMO, timeout: 8000, nocache: true,
+        headers: { Authorization: 'Bearer ' + chave, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        onload: (r) => { let em = 0; try { if (r.status === 200) em = Number(JSON.parse(r.responseText).em) || 0; } catch (e) {} cb(em); },
+        onerror: () => cb(0), ontimeout: () => cb(0), onabort: () => cb(0) });
+    } catch (e) { cb(0); }
   }
   /* 1.14 (30/11): os avisos da principal chegam por dois caminhos dentro da mesma leitura. Primeiro o arquivo que ela grava no repositório privado dos relatórios; se ele falhar, a mensagem fixada do Telegram. Em 30/11 o Telegram parou de devolver a mensagem fixada (fixada do lado dela, ausente na resposta ao bot) e as três extras ficaram mais de duas horas sem aviso. */
   const QUADRO_GH = 'quadro/sinais.json';
@@ -336,5 +351,5 @@
     });
   }
   if (!CONFIGURADO) { erro = 'falta colar o token e o chat do Telegram (menu do Tampermonkey)'; console.warn('[ponte das extras] falta o token ou o chat do Telegram: use o menu do Tampermonkey'); situacao(); }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { lerQuadroTexto, versaoConferir, socorroDaAba };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { lerQuadroTexto, versaoConferir, socorroDaAba, principalMuda };
 })();

@@ -1923,4 +1923,34 @@ caso('18/12 00h30: "A IA chegou a US$ 80,04 neste mês e parou" com US$ 74,37 de
   contem(fonte, "freioModo() === 'erro' ? freioBarra(emGemas(r), true, c.pes || 0, r.moeda !== 'orb') : ''", 'no freio em erro grosseiro, a compra que o freio barra de qualquer jeito não vai para a IA');
 });
 
+caso('17/12 13h04: três "parou de dar sinal ... A aba dela pode estar travada" e três "voltou" com as quatro contas jogando (o GitHub ficou sem aceitar gravação de 12:58 a 13:06). Pedido dela de 17/12 21h15: "Não dá pra falar que teve um erro de conexão sem ter tido"', () => {
+  const { T } = principal(10438, {});
+  const t = Date.now(), min = 60e3, ex = (a, b, c, d) => ({ CapivaraZen: { em: t + ((d || 0) - a) * min, versao: '1.84' }, CoxinhaFria: { em: t + ((d || 0) - b) * min, versao: '1.84' }, Vortek77: { em: t + ((d || 0) - c) * min, versao: '1.84' } }); /* minutos sem gravar de cada extra, d minutos depois de t */
+  const A = {};
+  igual(T.extrasSemSinal(ex(8, 8, 6), A, t, t, t - 3600e3, false).length, 0, 'as três sem gravar há 6 a 8 min: ninguém é acusado');
+  igual(T.extrasSemSinal(ex(1, 1, 1, 3), A, t + 3 * min, t + 3 * min, t - 3600e3, false).length, 0, 'voltaram antes de 20 min: nenhuma mensagem, nem de volta');
+  igual(Object.keys(A).length, 0, 'e nada fica marcado');
+  const B = {}, um = T.extrasSemSinal(ex(1, 9, 1), B, t, t, t - 3600e3, false);
+  igual(um.length, 1, 'uma extra parada há 9 min com as outras gravando: avisa essa conta'); contem(um[0][0], 'CoxinhaFria parou de dar sinal há 9 min, e as outras contas seguem dando', 'texto');
+  const volta = T.extrasSemSinal(ex(1, 1, 1, 5), B, t + 5 * min, t + 5 * min, t - 3600e3, false); igual(volta.length, 1, 'quando ela volta, avisa'); contem(volta[0][0], 'CoxinhaFria voltou', 'texto da volta');
+  const C = {}; T.extrasSemSinal(ex(6, 6, 6), C, t, t, t - 3600e3, true);
+  const longo = T.extrasSemSinal(ex(27, 27, 27, 21), C, t + 21 * min, t + 21 * min, t - 3600e3, true);
+  igual(longo.length, 1, 'todas paradas há mais de 20 min: uma mensagem só'); contem(longo[0][0], 'Isso é do GitHub, não das abas', 'com a principal também sem gravar, diz que é o GitHub');
+  igual(T.extrasSemSinal(ex(40, 40, 40, 34), C, t + 34 * min, t + 34 * min, t - 3600e3, true).length, 0, 'e não repete');
+  const D = {}; T.extrasSemSinal(ex(6, 6, 6), D, t, t, t - 3600e3, false);
+  contem(T.extrasSemSinal(ex(27, 27, 27, 21), D, t + 21 * min, t + 21 * min, t - 3600e3, false)[0][0], 'a principal está gravando no GitHub normalmente', 'com a principal gravando, diz que são as abas das extras');
+  igual(T.extrasSemSinal(ex(9, 9, 9), {}, t, t - 5 * min, t - 3600e3, false).length, 0, 'se a própria principal não está lendo o GitHub, não diz nada');
+});
+
+caso('16/12 17h11: três "A conta principal não publica nada há N min" com a principal jogando e gravando o painel (só o pulso das 16h55 não chegou ao arquivo dos avisos). A ponte confere o painel antes de avisar e a gravação do quadro que falha tenta de novo', () => {
+  const c = carregar(path.join(RAIZ, 'pokeidle-extra-ponte.user.js'), { guardado: { tgToken: 'tokendeteste', tgChat: '1' } });
+  const t = Date.now(), min = 60e3;
+  igual(c.T.principalMuda(t, t - 55 * min, t - 4 * min), false, 'aviso velho de 55 min com o painel gravado há 4 min: a principal está viva, não avisa');
+  igual(c.T.principalMuda(t, t - 55 * min, t - 52 * min), true, 'aviso e painel parados há mais de 50 min: avisa');
+  igual(c.T.principalMuda(t, t - 55 * min, 0), false, 'painel que não deu para ler não vira aviso');
+  igual(c.T.principalMuda(t, t - 20 * min, t - 60 * min), false, 'com aviso novo não há o que conferir');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(fonte, "else if (!ok && (vez || 0) < 3) setTimeout(() => { if (!quadroGhOcupado) quadroGitHub((vez || 0) + 1); }, 90e3);", 'a gravação do quadro que falha tenta de novo em 90 s, até 3 vezes');
+});
+
 module.exports = { casos, pendentes };
