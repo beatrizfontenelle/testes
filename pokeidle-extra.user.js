@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.86
+// @version      1.87
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.86';
+  const VERSAO = '1.87';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -190,15 +190,32 @@
     }
     return L;
   }
+  /* capturas desta conta com código maior que o maior já visto e que o Mercado aceita: shiny, P5 ou nota 3,5 ou mais. Na primeira leitura (maior = 0) só guarda o maior código. */
+  const CAPTURA_NOTA_VENDE = 3.5;
+  function capturasVendaveis(pokemons, maior) {
+    let novoMaior = maior; const ids = [];
+    for (const p of pokemons || []) {
+      if (!p || !(p.id > maior)) continue;
+      if (p.id > novoMaior) novoMaior = p.id;
+      if (maior > 0 && !p.starter && minhaCapturaExtra(p) && (p.shiny || (p.potencia || 1) >= 5 || (p.nota || 0) >= CAPTURA_NOTA_VENDE)) ids.push(p.id);
+    }
+    return { maior: novoMaior, ids };
+  }
   function conferirColecao(e) { // a Coleção é a lista automation.pokemonTravado do jogo: o que entra nela passou no filtro da própria conta
     const lista = e && e.automation && e.automation.pokemonTravado;
     if (!Array.isArray(lista) || !Array.isArray(e.pokemons)) return;
     try { const naCol = new Set(lista), A = M.lotacao || (M.lotacao = {}), msgs = lotacaoAviso(S.nick || 'conta extra', e.pokemons.filter((p) => p && (p.slot === null || p.slot === undefined) && !naCol.has(p.id)).length, lista.length, A, agora()); if (msgs.length) { salvar(); msgs.forEach((m) => avisar(m)); } } catch (err) { /* nada */ }
+    /* 1.87 (18/12/2026 11h40, pedido dela: "é para avisar qualquer coisa que possa ser vendido que foi capturado ... qualquer coisa que seja com nota 3,5, ou P5 ... e avise também com a estimativa do preço"): a extra só avisava a captura que o filtro da própria conta punha na Coleção.
+       Agora avisa também a captura desta conta que pode ir ao Mercado (shiny, P5 ou nota 3,5 ou mais) mesmo quando ela cai no Depot, com a mesma mensagem e a mesma avaliação da principal. Captura nova é a de código maior que o maior já visto. */
+    const valiosas = capturasVendaveis(e.pokemons, Number(M.maiorPk) || 0);
+    if (valiosas.maior !== (Number(M.maiorPk) || 0)) { M.maiorPk = valiosas.maior; salvar(); }
     if (!Array.isArray(M.colecao)) { M.colecao = lista.slice(-400); salvar(); return; } // primeira vez: só anota o que já existe
-    const antes = new Set(M.colecao), novos = lista.filter((id) => !antes.has(id));
-    if (!novos.length) return;
+    const antes = new Set(M.colecao), novos = lista.filter((id) => !antes.has(id)), jaAvisadas = new Set(M.capAvisadas || []);
+    const olhar = novos.slice(0, 8).concat(valiosas.ids.filter((id) => !novos.includes(id)).slice(0, 4)).filter((id) => !jaAvisadas.has(id));
+    if (!novos.length && !olhar.length) return;
     const porId = new Map(e.pokemons.map((p) => [p.id, p]));
-    for (const id of novos.slice(0, 8)) {
+    M.capAvisadas = (M.capAvisadas || []).concat(olhar).slice(-60);
+    for (const id of olhar) {
       const p = porId.get(id);
       if (!p || p.starter) continue;
       if ((() => { try { if ((M.sinais || []).some((x) => x[12] && Number(x[12].pid) === id && agora() - x[0] < 40 * 60e3 && /^pedi/.test(String(x[7])))) return true; return !p.shiny && (!!pendDe(fichaTxt(p)) || (Array.isArray(M.ganhos) ? M.ganhos : []).some((x) => x.nome && agora() - x.t < 40 * 60e3 && fichaTxt(p).indexOf(x.nome) === 0)); } catch (err) { return false; } })()) { /* 1.30: acabou de ser comprado; a mensagem da compra já cobre. 1.64 (30/11, Torchic shiny da CapivaraZen): vale para shiny também, pelo código do pokemon que veio no aviso do sorteio */ }
@@ -1466,5 +1483,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();

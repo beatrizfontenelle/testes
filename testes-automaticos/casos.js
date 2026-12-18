@@ -2037,4 +2037,15 @@ caso('18/12 11h24, decisão dela (escolheu "Desce sozinho"): no piso há 6 h sem
   contem(mon, "const np = !pl.manual && !(pl.seguraAte > agora)", 'shiny ou lendário com o ok dela e preço que ela mexeu há pouco ficam de fora');
 });
 
+caso('18/12 11h40, pedido dela ("é para avisar qualquer coisa que possa ser vendido que foi capturado ... nota 3,5 ou P5 ... e avise também com a estimativa do preço"): a extra avisa a captura vendável também quando ela cai no Depot, pelo mesmo corte da principal', () => {
+  const { X } = extra(5000);
+  const pk = (id, o) => Object.assign({ id, nome: 'Larvitar', level: 20, potencia: 1, nota: 2.9, caughtBy: 'CapivaraZen' }, o);
+  igual(JSON.stringify(X.capturasVendaveis([pk(100), pk(101, { potencia: 5, nota: 4.178 })], 0)), '{"maior":101,"ids":[]}', 'primeira leitura: só guarda o maior código, sem avisar o que já existia');
+  const r = X.capturasVendaveis([pk(100, { nota: 3.9 }), pk(102), pk(103, { potencia: 5, nota: 3.1 }), pk(104, { nota: 3.59 }), pk(105, { shiny: true }), pk(106, { nota: 3.8, caughtBy: 'outro' }), pk(107, { potencia: 4, nota: 3.2 })], 101);
+  igual(r.ids.join(','), '103,104,105', 'P5, nota 3,5 ou mais e shiny avisam; nota baixa, P4 de nota baixa, compra de outro treinador e o que já tinha sido visto não');
+  igual(r.maior, 107, 'o maior código visto anda');
+  const mon = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8'), ext = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
+  contem(ext, 'const CAPTURA_NOTA_VENDE = 3.5;', 'corte da extra'); contem(mon, 'const CAPTURA_NOTA_MIN = 3.5;', 'mesmo corte na principal');
+});
+
 module.exports = { casos, pendentes };
