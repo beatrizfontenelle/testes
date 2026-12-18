@@ -1902,4 +1902,25 @@ caso('16/12 13h00, ok dela ("pode corrigir, pode implementar a correção"): a c
   igual(require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8').indexOf('V3_DRIFT_CORTES'), -1, 'a correção por faixa de preço saiu do código');
 });
 
+caso('18/12 00h30: "A IA chegou a US$ 80,04 neste mês e parou" com US$ 74,37 de crédito ainda no Console (o crédito dela renova perto do dia 13 e o bot contava o mês do calendário). Pedido dela de 18/12 08h46: religar, não bloquear mais e gastar menos consulta', () => {
+  const d = (a, m, dia, h) => new Date(a, m - 1, dia, h || 12).getTime();
+  const { T, guardado } = principal(10438, { apiKey: 'teste', apiGasto: { mes: '2026-12', usd: 80.04, chamadas: 2687 } });
+  igual(T.iaCiclo(d(2026, 12, 18), 13).chave, 'ciclo 2026-12-13', '18/12 está no ciclo que começou em 13/12');
+  igual(T.iaCiclo(d(2027, 1, 5), 13).chave, 'ciclo 2026-12-13', '5/1 ainda é o mesmo ciclo (o mês do calendário virou, o crédito não)');
+  igual(T.iaCiclo(d(2027, 1, 13), 13).chave, 'ciclo 2027-01-13', 'no dia 13 começa o ciclo novo e a conta zera');
+  igual(Math.round(T.iaCiclo(d(2026, 12, 18, 0), 13).diasRestantes), 26, 'dias até o crédito renovar');
+  igual(T.gastoCiclo().usd, 25.63, 'na troca, os US$ 80,04 do mês viram os US$ 25,63 gastos desde 13/12 (crédito de 100, sobrando 74,37 no Console dela)');
+  igual(T.iaLigada(), true, 'a IA volta a funcionar');
+  igual(T.comandoIa('ia gasto 81'), true, 'comando reconhecido'); igual(T.iaLigada(), false, 'com o gasto do ciclo acima do teto de 80 ela para');
+  T.comandoIa('ia teto 95'); igual(T.iaLigada(), true, '"ia teto 95" sobe o teto pelo Telegram e religa');
+  T.comandoIa('ia ciclo 14'); igual(guardado.get('iaCicloDia'), 14, 'o dia da renovação muda pelo Telegram'); igual(T.gastoCiclo().usd, 81, 'e o gasto do ciclo não some com a troca do dia');
+  igual(T.comandoIa('ia teto 0'), true, 'teto fora da faixa é recusado com explicação'); igual(guardado.get('iaTeto'), 95, 'e não muda nada');
+  contem(T.iaTexto(), 'neste ciclo do crédito', 'o comando "ia" mostra gasto, teto, ritmo e renovação');
+  igual(T.comandoIa('iate'), false, 'outra palavra não é o comando');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  igual(fonte.indexOf('SIM_IA_FRACAO'), -1, 'a consulta de shiny a até 70% do modelo saiu: só consulta a até 50%, a faixa que pode virar compra');
+  contem(fonte, "const SIM_COMPRA_FRACAO = 0.5, SIM_IA_DIA = 600;", 'faixa de consulta de shiny');
+  contem(fonte, "freioModo() === 'erro' ? freioBarra(emGemas(r), true, c.pes || 0, r.moeda !== 'orb') : ''", 'no freio em erro grosseiro, a compra que o freio barra de qualquer jeito não vai para a IA');
+});
+
 module.exports = { casos, pendentes };
