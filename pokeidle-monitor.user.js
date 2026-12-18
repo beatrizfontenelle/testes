@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.127.0
+// @version      2.128.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -5516,6 +5516,16 @@
     return 'começar a ' + fmt(comeco) + ' e descer ' + (pl.manual ? 'com o seu ok a cada passo (' + pl.manual + ')' : 'sozinho') + ': ' + partes.join(' → ') +
       ' (confiança do preço ' + Math.round((pl.conf || 0) * 100) + '%' + (pl.tabelado ? '; preço quase fixo, ' + pl.vendas + ' vendas reais' : '') + ')';
   }
+  /* 18/12/2026 11h24, decisão dela ("não precisa ficar me mandando ... porque eu nunca respondo quando tá válida a pergunta, e aí só tá atrasando a escadinha e a venda desses anúncios"; na pergunta que fiz em seguida ela escolheu "Desce sozinho"):
+     anúncio que chega ao piso e fica 6 h sem vender baixa 20% sozinho, e de novo a cada 12 h, mesmo com prejuízo, nas quatro contas. É o que o Sim dela fazia; a pergunta com botão ("está no piso de X há mais de 6 h", "chegou ao piso de X") saiu.
+     Ficam de fora: preço fixado por ela, preço que ela mudou à mão há menos de 6 h, shiny (tem a descida própria, até o zero a zero) e shiny ou lendário que não foi compra do bot (segue com o ok dela). Devolve o preço novo ou 0. */
+  const PISO_ESPERA_H = 6, PISO_INTERVALO_H = 12, PISO_CORTE = 0.2;
+  function descidaNoPiso(preco, piso, ultimaMudanca, ultimoCorte, agora) {
+    if (!(preco > 1) || !(piso > 0) || preco > piso) return 0;
+    if (agora - (ultimaMudanca || agora) < PISO_ESPERA_H * 3600e3 || agora - (ultimoCorte || 0) < PISO_INTERVALO_H * 3600e3) return 0;
+    return Math.max(1, Math.round(preco * (1 - PISO_CORTE)));
+  }
+  const motivoNoPiso = (piso, custo) => 'no piso de ' + piso + ' há mais de ' + PISO_ESPERA_H + ' h sem vender' + (custo ? ' (custou ' + dec(custo) + ')' : '') + ': baixa ' + Math.round(PISO_CORTE * 100) + '% a cada ' + PISO_INTERVALO_H + ' h, sem perguntar';
   /* plano guardado antes de 18/12 com a trava de TM ou refino: a trava sai na primeira revisão */
   const soltarTravaTm = (pl) => { if (pl && /TM ou refino/.test(String(pl.manual || ''))) { pl.manual = ''; return true; } return false; };
   function proximoPreco(pl, r, agora) {
@@ -5660,13 +5670,9 @@
             pl.avisouQueima = true; salvarPlanos(); // 2.9.6 (pedido dela em 16/11): sem aviso no Telegram; fica no relatório
             relatorio.push([Date.now(), nomeAnuncio(r), 'não vendeu a ' + fmt(pl.saida || pl.piso) + ': começa a baixar 5% a cada ' + QUEIMA_H + ' h até ' + fmt(pl.piso)]); salvar('relatorio', relatorio);
           }
-          if (!n) { // etapa 7: no fundo há 6 h sem vender: pergunta se pode ir abaixo (no máximo uma pergunta a cada 12 h)
-            if (!pl.manual && r.preco <= pl.piso && r.preco > 1 && agora - (pl.ultimaMudanca || agora) >= 6 * 3600e3 && agora >= (pl.inicio || agora) + ((pl.prazoH || 0) + esperaDe(pl)) * 3600e3 &&
-                agora - (pl.ultimaProposta || 0) >= 12 * 3600e3 && !perguntaAberta() && !(pl.seguraAte > agora)) {
-              pl.ultimaProposta = agora; salvarPlanos();
-              mudarPreco(r, Math.max(1, Math.round(r.preco * 0.8)), '🧊 O ' + nomeAnuncio(r) + ' está no piso de ' + fmt(pl.piso) + ' há mais de 6 h sem vender' + (pl.custo ? ' (custou ' + dec(pl.custo) + ')' : '') + '.');
-              break;
-            }
+          if (!n) { /* etapa 7: no piso há 6 h sem vender: baixa 20% sozinho, no máximo uma vez a cada 12 h (18/12: sem pergunta) */
+            const np = !pl.manual && !(pl.seguraAte > agora) && agora >= (pl.inicio || agora) + ((pl.prazoH || 0) + esperaDe(pl)) * 3600e3 ? descidaNoPiso(r.preco, pl.piso, pl.ultimaMudanca, pl.cortePisoEm, agora) : 0;
+            if (np) { pl.cortePisoEm = agora; mudarAuto(r, { novo: np, motivo: motivoNoPiso(pl.piso, pl.custo) }, pl); if (++mudancas >= 10) break; }
             continue;
           }
           if (!pl.manual) { const espera = mudancas++ * 8000; if (espera) { pl.ultimaMudanca = agora; setTimeout(() => mudarAuto(r, n, pl), espera); } else mudarAuto(r, n, pl); if (mudancas >= 10) break; continue; } // 2.9.2: todos os vencidos na mesma volta, um a cada 8 s
@@ -6455,18 +6461,14 @@
           if (!x.sbInicio) x.sbInicio = a.preco;
           const custoSb = custoExtra(x.pid) || 0, pisoSb = x.sbPisoDela > 0 ? x.sbPisoDela : Math.max(custoSb > 0 ? precoParaLiquido(custoSb) : 1, Math.round(x.sbInicio * 0.5)), novoSb = Math.max(pisoSb, Math.round(a.preco * (1 - sbPasso)));
           if (novoSb < a.preco) n = { novo: novoSb, motivo: 'sem vendas parecidas: baixa ' + Math.round(sbPasso * 100) + '% a cada ' + sbH + ' h; piso ' + pisoSb + ' (metade do preço inicial ou o zero a zero)' };
-          else if (!x.sbAvisou) { x.sbAvisou = true; mudou = true;
-            /* 3/12 09h53, pedido dela: no piso o bot pergunta com botão, sem ela ter de escrever comando. Cada "sim" baixa um degrau (o mesmo da escada) e esse preço vira o piso novo; no intervalo seguinte, sem venda, pergunta de novo. */
-            const degrau = Math.max(1, Math.round(a.preco * (1 - sbPasso))), pidSb = x.pid, tplSb = tpl, liqSb = Math.round(liquido(degrau));
-            if (degrau < a.preco) propor('📨 ' + nick + ': ' + x.nome + ' (#' + x.pid + ') chegou ao piso de ' + fmt(pisoSb) + ' Gemas sem vender' + (custoSb > 0 ? ' (custou ' + dec(custoSb) + ')' : ' (captura)') + '.\nBaixo para ' + fmt(degrau) + ' (você recebe ~' + fmt(liqSb) + (custoSb > 0 ? '; ' + (liqSb >= custoSb ? 'lucro ~' + fmt(Math.round(liqSb - custoSb)) : 'prejuízo ~' + fmt(Math.round(custoSb - liqSb))) : '') + ')?',
-              () => { const y = planosExtras[pidSb]; if (!y) return; publicarComando(nick, { a: 'mudar', pid: pidSb, p: degrau, tpl: tplSb, auto: 1 }); Object.assign(y, { pedido: { p: degrau, em: Date.now() }, ultimaMudanca: Date.now(), sbPisoDela: degrau, sbAvisou: false }); salvarPlanosExtras();
-                relatorio.push([Date.now(), nick + ': ' + y.nome, 'preço → ' + degrau + ' abaixo do piso, com o sim dela no botão']); salvar('relatorio', relatorio); },
-              { rotulos: ['✅ Baixar', '❌ Manter'] }); }
+          else { const np = descidaNoPiso(a.preco, pisoSb, x.ultimaMudanca, x.cortePisoEm, agora); /* 18/12: no piso, baixa sozinho e o preço novo vira o piso (o que o Sim dela fazia) */
+            if (np) { x.cortePisoEm = agora; x.sbPisoDela = np; n = { novo: np, motivo: motivoNoPiso(pisoSb, custoSb) }; } }
           if (!n) continue;
         } else {
         if (soltarTravaTm(x.pl)) mudou = true;
         if (!x.pl || x.pl.manual) continue;
         n = proximoPreco(Object.assign({}, x.pl, { inicio: x.inicio, ultimaMudanca: x.ultimaMudanca, seguraAte: x.seguraAte }), { preco: a.preco }, agora);
+        if (!n && !(x.seguraAte > agora) && agora >= (x.inicio || agora) + ((x.pl.prazoH || 0) + esperaDe(x.pl)) * 3600e3) { const np = descidaNoPiso(a.preco, x.pl.piso, x.ultimaMudanca, x.cortePisoEm, agora); if (np) { x.cortePisoEm = agora; n = { novo: np, motivo: motivoNoPiso(x.pl.piso, x.pl.custo) }; } }
         }
       } else {
         const ref = refItemMoeda(a.item, a.moeda === 'gold' ? 'gold' : 'orb'), h = (agora - x.inicio) / 3600e3;
@@ -9353,5 +9355,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

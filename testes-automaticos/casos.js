@@ -561,11 +561,11 @@ caso('3/12 09h39, print dela: o Bastiodon shiny comprado a 2.300 pela trilha de 
   contem(extra, "'✅ Anunciar a ' + fmt(preco)", 'o botão de anunciar o shiny segue na mensagem da extra');
 });
 
-caso('3/12 09h53, pedido dela: anúncio de extra que chega ao piso pergunta com botão se baixa mais um degrau; ela não precisa escrever "mudar #código PREÇO"', () => {
+caso('3/12 09h53, pedido dela: anúncio de extra que chega ao piso pergunta com botão se baixa mais um degrau; ela não precisa escrever "mudar #código PREÇO" (18/12 11h24, decisão dela: a pergunta saiu e o anúncio baixa sozinho no piso; o preço novo continua virando o piso)', () => {
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   igual(fonte.indexOf('Para baixar mais: "'), -1, 'a mensagem que pedia o comando saiu');
-  contem(fonte, "{ rotulos: ['✅ Baixar', '❌ Manter'] }", 'a pergunta do piso tem botão');
-  contem(fonte, "sbPisoDela: degrau, sbAvisou: false", 'cada sim baixa um degrau e esse preço vira o piso; depois pergunta de novo');
+  igual(fonte.indexOf("rotulos: ['✅ Baixar', '❌ Manter']"), -1, 'a pergunta do piso com botão saiu em 18/12');
+  contem(fonte, "x.cortePisoEm = agora; x.sbPisoDela = np;", 'cada descida no piso vira o piso novo, sem pergunta');
 });
 
 caso('3/12 13h24, pedido dela: shiny anunciado bem abaixo do que o Fragmento de Ovo Shiny paga é comprado para o altar, com folga grande porque o fragmento está caindo (700 em 02/12, 598 em 03/12). O Silcoon shiny a 200 de 03/12 01h21, que a trilha recusou, entra; o Infernape a 390 não', () => {
@@ -1064,7 +1064,7 @@ caso('7/12, auditoria D14: a marca de pergunta com botão vale 15 min; antes nun
   relogio.t += 2 * 60e3; igual(T.perguntaAberta(), false, '16 min depois a escada manual volta a propor (antes só voltava com F5)');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   contem(fonte, 'if (perguntaAberta() || agora - (pl.ultimaProposta || 0) < VENDA_DEGRAU_H * 3600e3) continue;', 'o degrau do anúncio manual olha o prazo da pergunta');
-  contem(fonte, '&& !perguntaAberta() && !(pl.seguraAte > agora)', 'a pergunta de ir abaixo do piso também');
+  igual(fonte.indexOf('&& !perguntaAberta() && !(pl.seguraAte > agora)'), -1, 'a pergunta de ir abaixo do piso saiu em 18/12 (decisão dela: desce sozinho)');
   igual(fonte.indexOf('pendente = {'), -1, 'a marca sem prazo saiu do código');
 });
 
@@ -2021,6 +2021,20 @@ caso('18/12, lista do assistente: aviso de bônus só com o que fazer (16/12 00h
   guardado.set('propostasGuardadas', [{ id: 'abc', acao: 'depotENpc', dados: { ids: [1] }, expira: t + h }, { id: 'velha', acao: 'depotENpc', dados: { ids: [2] }, expira: t - h }]);
   igual(!!T.propostaGuardada('abc'), true, 'pergunta guardada vale depois da recarga da aba'); igual(T.propostaGuardada('abc'), null, 'e só uma vez');
   igual(T.propostaGuardada('velha'), null, 'a que passou do prazo não vale');
+});
+
+caso('18/12 11h24, decisão dela (escolheu "Desce sozinho"): no piso há 6 h sem vender, o anúncio baixa 20% sozinho e de novo a cada 12 h, nas quatro contas; a pergunta com botão do piso saiu ("eu nunca respondo quando tá válida a pergunta, e aí só tá atrasando a escadinha e a venda")', () => {
+  const { T } = principal(10438, {}), t = Date.now(), h = 3600e3;
+  igual(T.descidaNoPiso(44, 44, t - 7 * h, 0, t), 35, 'Sceptile no piso de 44 há 7 h: baixa para 35 sem perguntar');
+  igual(T.descidaNoPiso(44, 44, t - 5 * h, 0, t), 0, 'com menos de 6 h no piso, espera');
+  igual(T.descidaNoPiso(35, 44, t - 7 * h, t - 7 * h, t), 0, 'depois de um corte, o seguinte só em 12 h');
+  igual(T.descidaNoPiso(35, 44, t - 13 * h, t - 13 * h, t), 28, '12 h depois, baixa de novo');
+  igual(T.descidaNoPiso(60, 44, t - 30 * h, 0, t), 0, 'acima do piso quem manda é a escada normal');
+  igual(T.descidaNoPiso(1, 44, t - 30 * h, 0, t), 0, 'a 1 Gema não há o que baixar');
+  const mon = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  igual(mon.indexOf("está no piso de ' + fmt(pl.piso) + ' há mais de 6 h sem vender"), -1, 'a pergunta do piso da principal saiu');
+  igual(mon.indexOf("chegou ao piso de ' + fmt(pisoSb)"), -1, 'a pergunta do piso das extras saiu');
+  contem(mon, "const np = !pl.manual && !(pl.seguraAte > agora)", 'shiny ou lendário com o ok dela e preço que ela mexeu há pouco ficam de fora');
 });
 
 module.exports = { casos, pendentes };
