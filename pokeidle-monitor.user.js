@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.126.0
+// @version      2.127.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -293,7 +293,8 @@
   const LENDARIOS = /\b(articuno|zapdos|moltres|mewtwo|mew|raikou|entei|suicune|lugia|ho-oh|celebi|regirock|regice|registeel|latias|latios|kyogre|groudon|rayquaza|jirachi|deoxys|uxie|mesprit|azelf|dialga|palkia|heatran|regigigas|giratina|cresselia|phione|manaphy|darkrai|shaymin|arceus)\b/i;
   // 2.4.4: capturas. Avalia shiny, lendário, P4+ ou nota 4+ (o resto do Auto Coleção, como qualidade alta sozinha, quase nunca vale).
   const CAPTURA_GANHO_MIN = 100;      // 2.5 (pedido dela): avisa e sobe só se, depois da taxa e do custo da subida, sobrarem 100+ Gemas
-  const CAPTURA_NOTA_MIN = 4;
+  /* 18/12/2026, pedido dela de 17/12 21h05 ("era para ter sido avisado ... eu consegui evoluir ... e vender ... é para avisar nesses casos sim"): o Pupitar #383585670 (Nv 40, P3, nota 3,59) foi capturado, caiu na Coleção e não teve mensagem nem registro. O corte do aviso de captura desce de 4 para 3,5, a nota mínima do Mercado: é o que dá para subir até o Nv 50 e vender. */
+  const CAPTURA_NOTA_MIN = 3.5;
   // 2.5: itens com preço errado (escolhas dela em 14/11): lucro em Gemas (Coins a 5 milhões por Gema), não percentual
   const ITEM_LUCRO_MIN = 30;          // lucro mínimo, já com a taxa de 15% de item
   const ITEM_TAXA = 0.15;
@@ -1519,7 +1520,7 @@
   /* 1/12 12h02, pedido dela: vários comandos numa mensagem só, executados de cima para baixo (4 s entre eles). Só quando TODAS as linhas começam por um comando conhecido; texto livre de várias linhas segue como antes. */
   /* 8/12 10h39: "ativo venusaur" e "hunt mudkip" em linhas seguidas do mesmo bloco viram "ativo venusaur hunt mudkip" */
   const juntarAtivoEHunt = (ls) => ls.reduce((L, x) => { const ant = L[L.length - 1]; if (ant && /^\/?ativo\s+\S/i.test(ant) && !/\shunt\s/i.test(ant) && /^\/?hunt\s+\S/i.test(x)) L[L.length - 1] = ant + ' ' + x.replace(/^\//, ''); else L.push(x); return L; }, []);
-  const COMANDO_DE_LINHA = /^\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar)\b/; /* 7/12 19h18, print dela: duas buscas "mercado" coladas numa mensagem caíram na IA ("não reconheci"). Entraram mercado, freio, descida e comprar. */
+  const COMANDO_DE_LINHA = /^\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar|descer|desce|escoar|coach|prey|ia|depot)\b/; /* 18/12 (15/12 21h33: "descer #115685562" e "descer #20361939 32" numa mensagem só caíram na IA, que trocou por "mudar" e escreveu "Mudei" antes do Sim): entraram descer, escoar, coach, prey, ia e depot. */ /* 7/12 19h18, print dela: duas buscas "mercado" coladas numa mensagem caíram na IA ("não reconheci"). Entraram mercado, freio, descida e comprar. */
   function tgComando(texto, opc) {
     opc = opc || {};
     let t = String(texto || '').trim(), b = semAcento(t.toLowerCase());
@@ -1643,7 +1644,8 @@
   }
   const SISTEMA_COMANDO = 'Você traduz mensagens da Bia para comandos do bot dela no jogo PokeIdle. Comandos (texto exato): ' +
     '"anunciar #código" (o bot sugere o preço e anuncia), "anunciar #código PREÇO", "mudar #código PREÇO", "cancelar #código", "preço #código", "coleção", "resultados", ' +
-    '"relatório", "exportar" (manda o arquivo completo para o Claude aqui no chat), "análise", "hunt NOME", "ativo NOME", "subir #código até NÍVEL", "parar", "pausar", "retomar", "fixar #código", "soltar #código", "ajuda". ' +
+    '"relatório", "exportar" (manda o arquivo completo para o Claude aqui no chat), "análise", "hunt NOME", "ativo NOME", "subir #código até NÍVEL", "parar", "pausar", "retomar", "fixar #código", "soltar #código", "descer #código" e "descer #código PISO" (solta o anúncio para descer devagar abaixo do custo até o piso; não é o mesmo que "mudar", que pula o preço na hora), "ajuda". ' +
+    'Em "resposta" nunca escreva que algo já foi feito ("Mudei", "Anunciei"): quem executa é o bot, só depois de ela confirmar. Se a mensagem trouxer mais de um comando, devolva só o primeiro e diga a ela para mandar um por linha. ' +
     'Também existem, e você nunca deve dizer que não existem: "ordens" e "ordem" (ordens de reforço do PvP: "ordem tanque NOME 900", "ordem atirador NOME 1300", "ordem N cancelar", "ordem N opcoes", "ordem N ate 1200", "ordens teto 3500"), "chave" (estoque de fragmento de chave), "reforco". Se a mensagem parecer um desses e não tiver sido entendida, diga para mandar um comando por mensagem. ' +
     'O #código é o Identity do pokemon: use os pokemon da conta e os anúncios do contexto, e a mensagem que ela respondeu (respondendoA), se houver. ' +
     'Se ela fizer uma pergunta que não é comando, responda curto em "resposta" (português do Brasil, sem travessão), usando só o contexto. ' +
@@ -4387,6 +4389,16 @@
     if (fichaDaConta(p).extra || ctx.pvp.has(p.id) || ctx.fila.has(p.id) || ctx.pend.has(p.id) || ctx.ativo === p.id) return false;
     return (p.nota !== undefined && p.nota !== null && p.nota < 3.5) || ctx.semValor.has(p.id);
   }
+  /* 18/12/2026, pedido antigo dela atualizado em 17/12 (v1.563.6: até 5.000 pokemon no Depot e 5.000 na Coleção por conta): Depot cheio para a captura, shiny incluído; Coleção cheia recusa compra de pokemon no Mercado e lance no Leilão.
+     Aviso quando um dos dois passa de 90% do teto, no máximo um a cada 12 h por conta e por lugar, com o mesmo texto nas quatro contas. A contagem é a do estado da conta: sem vaga na equipe e fora da Coleção é Depot. */
+  const LOTACAO_TETO = 5000, LOTACAO_AVISO = 0.9;
+  function lotacaoAviso(conta, depot, colecao, A, t) {
+    const L = [];
+    for (const [k, n, txt] of [['depot', depot, 'o Depot está com ' + fmt(depot) + ' de ' + fmt(LOTACAO_TETO) + ' pokemon. Cheio, a conta para de capturar, shiny incluído. Venda o Depot ao NPC.'], ['colecao', colecao, 'a Coleção está com ' + fmt(colecao) + ' de ' + fmt(LOTACAO_TETO) + ' pokemon. Cheia, o jogo recusa compra de pokemon no Mercado e lance no Leilão. Mande para o Depot o que não vale guardar.']]) {
+      if (n >= LOTACAO_TETO * LOTACAO_AVISO && t - (A[k] || 0) >= 12 * 3600e3) { A[k] = t; L.push('📦 ' + conta + ': ' + txt); }
+    }
+    return L;
+  }
   function venderDepot(manual) {
     lerConta((c) => {
       if (!c || !c.e) { if (manual) enviar('Não consegui ler a conta para vender o Depot: dê F5 no jogo.'); return; }
@@ -4399,6 +4411,7 @@
       for (const p of (c.e.pokemons && c.e.pokemons.length ? c.e.pokemons : [...c.todos.values()])) if ((p.slot === null || p.slot === undefined) && !trav.has(p.id)) lista.set(p.id, p);
       for (const [id, cap] of depotCapturas) if (!lista.has(id) && !trav.has(id)) lista.set(id, fichaCapturaDepot(id, cap));
       const depot = [...lista.values()].filter((p) => !anunciados.has(p.id) && !vendidosNpc.has(p.id)).sort((a, z) => a.id - z.id);
+      { const A = est('lotacaoAvisada', {}) || {}, msgs = lotacaoAviso('Principal', depot.length, trav.size, A, Date.now()); if (msgs.length) { salvar('lotacaoAvisada', A); msgs.forEach((m) => enviar(m)); } }
       let ateId = 0, n = 0, travou = null;
       for (const p of depot) { if (!ehLixo(p, ctx)) { travou = p; break; } ateId = p.id; n++; }
       if (!n) {
@@ -4755,7 +4768,7 @@
         const serve = c ? reforcoServe(f0) : null;
         if (serve) { enviar(cab + '\n' + reforcoGuardar(f0, serve, custoEmGemas(p.id))); return fim('serve ao time de PvP: guardado, à espera dela'); }
         if (!(f0.potencia >= 5) && f0.nota < 3.5) {
-          propor(cab + '\nNota ' + dec3(f0.nota) + ': abaixo de 3,5 o Mercado não aceita. Destino: Depot e venda ao NPC. Posso mandar?', () => limparColecao([p.id]), { rotulos: ['🗑️ Depot e vender', '❌ Guardar'] });
+          propor(cab + '\nNota ' + dec3(f0.nota) + ': abaixo de 3,5 o Mercado não aceita. Destino: Depot e venda ao NPC. Posso mandar?', () => limparColecao([p.id]), { rotulos: ['🗑️ Depot e vender', '❌ Guardar'], guardar: { acao: 'depotENpc', dados: { ids: [p.id] } } });
           return fim('sem valor no Mercado (nota abaixo de 3,5); perguntei se vai ao NPC');
         }
         if (f0.extra) { enviar(cab + '\nTem TM ou refino, que as vendas comparadas não têm: não dou destino sozinho. Para ver o preço: "preço #' + p.id + '".'); return fim('tem TM ou refino; fica com você'); }
@@ -4772,7 +4785,7 @@
               return planoVenda(p, (pv) => {
                 if (!pv) { enviar(cab + '\n' + valeTxt + ' Destino: vender, mas não consegui montar o preço agora. Para anunciar: "anunciar #' + p.id + '".'); return fim('vender (sem plano)'); }
                 propor(cab + '\n' + valeTxt + ' Destino: vender. Posso anunciar a ' + fmt(pv.comeco) + ' (' + pv.porque + ')? Sem venda, desce devagar (5% a cada ' + QUEIMA_H + ' h) até ' + fmt(pv.piso) + '.',
-                  () => anunciarProposto(p.id, pv.comeco, pv.piso), { rotulos: ['✅ Anunciar', '❌ Guardar'], aoNegar: () => negarDepois(p.id) });
+                  () => anunciarProposto(p.id, pv.comeco, pv.piso), { rotulos: ['✅ Anunciar', '❌ Guardar'], aoNegar: () => negarDepois(p.id), guardar: { acao: 'anunciarCaptura', dados: { id: p.id, comeco: pv.comeco, piso: pv.piso } } });
                 fim('vender: perguntei se anuncio a ' + pv.comeco);
               }, true);
             }
@@ -5185,10 +5198,28 @@
   // 2.6: toda pergunta vem com botões ✅ e ❌ (ou responda "ok" em cima dela; "ok" solto vale para a última). Várias podem esperar ao mesmo tempo.
   const propostas = new Map(), msgPropostas = {};
   let propostaSeq = 0, ultimaProposta = null;
+  /* 18/12/2026, pedido dela de 15/12 21h31 ("ele sempre me pergunta e eu não dá tempo de eu responder. Quando eu respondo, ele já fala que a pergunta não é mais válida"): as perguntas viviam só na memória da aba, que recarrega de hora em hora.
+     Pergunta que diz o que fazer por um nome e dados simples (opc.guardar = { acao, dados }) fica guardada e vale as 24 h inteiras, também depois da recarga. As ações que podem ser guardadas estão em ACOES_GUARDADAS. */
+  const ACOES_GUARDADAS = {
+    anunciarCaptura: (d, sim) => (sim ? anunciarProposto(d.id, d.comeco, d.piso) : negarDepois(d.id)),
+    depotENpc: (d, sim) => { if (sim) limparColecao(d.ids); },
+  };
+  function proporGuardar(id, guardar, expira) {
+    const G = (est('propostasGuardadas', []) || []).filter((x) => x && x.expira > Date.now()).slice(-30);
+    G.push({ id, acao: guardar.acao, dados: guardar.dados, expira }); salvar('propostasGuardadas', G);
+  }
+  /* devolve a pergunta guardada (e tira da lista) ou null */
+  function propostaGuardada(id) {
+    const G = est('propostasGuardadas', []) || [], x = G.find((y) => y && y.id === id);
+    if (!x) return null;
+    salvar('propostasGuardadas', G.filter((y) => y !== x));
+    return x.expira > Date.now() && ACOES_GUARDADAS[x.acao] ? x : null;
+  }
   function propor(texto, executar, opc) {
     opc = opc || {};
     const id = Date.now().toString(36) + (propostaSeq++).toString(36);
     propostas.set(id, { executar, aoNegar: opc.aoNegar || null, expira: Date.now() + (opc.validade || 24 * 3600e3) });
+    if (opc.guardar && ACOES_GUARDADAS[opc.guardar.acao]) proporGuardar(id, opc.guardar, Date.now() + (opc.validade || 24 * 3600e3));
     ultimaProposta = id; perguntaAte = Date.now() + 15 * 60e3;
     const r = opc.rotulos || ['✅ Sim', '❌ Não'];
     enviar(texto, !!opc.silencioso, [[{ text: r[0], callback_data: 'ok:' + id }, { text: r[1], callback_data: 'nao:' + id }]], id);
@@ -5197,7 +5228,12 @@
   function responderProposta(id, sim, msgId, chat) {
     const p = propostas.get(id);
     if (msgId && chat) tgApi('editMessageReplyMarkup', { chat_id: chat, message_id: msgId, reply_markup: { inline_keyboard: [] } });
-    if (!p || p.expira < Date.now()) { propostas.delete(id); return enviar('Essa pergunta expirou (ou o monitor foi recarregado). Se ainda fizer sentido, eu pergunto de novo na próxima revisão.'); }
+    const g = propostaGuardada(id);
+    if (!p || p.expira < Date.now()) {
+      propostas.delete(id);
+      if (g) { if (!sim) enviar('Ok, não fiz nada.', true); return ACOES_GUARDADAS[g.acao](g.dados, sim); }
+      return enviar('Essa pergunta não vale mais: ela era de antes de o monitor recarregar ou passou do prazo. Não fiz nada. Se ainda fizer sentido, mande o comando direto (por exemplo "anunciar #código PREÇO" ou "mudar #código PREÇO").');
+    }
     propostas.delete(id); if (ultimaProposta === id) ultimaProposta = null;
     if (!sim) { if (p.aoNegar) p.aoNegar(); return enviar('Ok, não fiz nada.', true); }
     p.executar();
@@ -5236,6 +5272,8 @@
     delete planos[p.id]; salvarPlanos(); // 2.4.3: o plano é montado pelo ajuste automático, com o anúncio já no jogo
     { const ae = est('anunciadoEm', {}) || {}; ae[p.id] = Date.now(); for (const k of Object.keys(ae)) if (Date.now() - ae[k] > 30 * 864e5) delete ae[k]; salvar('anunciadoEm', ae); } // 2.11.20: quando o anúncio foi criado (o relógio do preço conta daqui)
   }
+  /* 18/12/2026, pedido dela ("chegou um monte de mensagem de anunciou ... é pra deixar com aquela setinha lá de reanúncio, fica mais claro, e escrevendo reanúncio"): uma mensagem só para o anúncio que venceu sem vender e voltou ao Mercado, igual nas quatro contas. "✅ anunciou" fica só para anúncio novo de verdade. */
+  const textoReanuncio = (conta, nomePk, pid, preco, vez, custoTxt) => '🔁 Reanúncio · ' + conta + ': ' + nomePk + ' (#' + pid + ') venceu sem vender e voltou ao Mercado a ' + fmt(preco) + ' Gemas' + (vez > 1 ? ' (' + vez + 'ª vez)' : '') + '.' + (custoTxt || '');
   const anunciadosVistos = new Set();
   const nomeDoAnuncio = (a) => (a.tipo === 'item' || !a.ficha || !a.ficha.level ? (a.qtd || 1) + '× ' + ((a.ficha && a.ficha.nome) || 'item') : nomeAnuncio(a));
   function recebeuCriado(j) {
@@ -5248,7 +5286,7 @@
     if (pid && a.expiraEm) { const oa = est('origemAuto', {}); if (oa[pid]) { oa[pid].expira = a.expiraEm; salvar('origemAuto', oa); } }
     if (extra && extra.auto) { relatorio.push([Date.now(), nomeDoAnuncio(a), 'anunciado sozinho por ' + a.preco + '.' + extra.t]); salvar('relatorio', relatorio);
       /* anúncio automático não manda mensagem; a exceção é o que venceu e voltou ao Mercado (1/12, pedido dela: dizer "reanunciou"), igual nas quatro contas */
-      if (pid && a.moeda === 'orb' && (est('origemAuto', {})[pid] || {}).venceu) enviar('🔁 Principal reanunciou ' + nomeDoAnuncio(a) + ' (#' + pid + ') por ' + fmt(a.preco) + ' Gemas: o anúncio anterior venceu.' + custoEnxuto(pid, a.preco), true);
+      if (pid && a.moeda === 'orb' && (est('origemAuto', {})[pid] || {}).venceu) enviar(textoReanuncio('Principal', nomeDoAnuncio(a), pid, a.preco, est('origemAuto', {})[pid].venceu, custoEnxuto(pid, a.preco)), true);
       return; }
     enviar('✅ Principal anunciou ' + nomeDoAnuncio(a) + (pid ? ' (#' + pid + ')' : '') + ' por ' + fmt(a.preco) + (a.moeda === 'orb' ? ' Gemas' : ' Coins') + '.' + (a.moeda === 'orb' ? custoEnxuto(pid, a.preco) : ''), false);
   }
@@ -5400,7 +5438,8 @@
     /* 2.12.63 (24/11, combinado com ela): a escada estava íngreme. As revendas medidas vendem em 20 h na mediana, 38 h no 3o quartil e 65 h no 9o decil, e as 4 que saíram na queima deram prejuízo (41% da mediana). Barato perde o prazo curto de 12 h; espera de 12 h na saída; queima de 5% a cada 8 h. */
     const prazoH = ruim ? 0 : giro ? GIRO_PRAZO_H : Math.round(prazoVenda(conf, justo0) * 10) / 10;
     const esperaH = esperaDe({ ruim }), queimaH = QUEIMA_H;
-    const manual = f.shiny || ehLendario(f.nome) ? 'shiny ou lendário' : f.extra && !(f.soRefino && (est('compradosPeloBot', {}) || {})[pokemonId]) ? 'tem TM ou refino, que as vendas comparadas não têm' : ''; /* 2.12.71: compra do bot só com refino desce sozinha */
+    /* 18/12/2026, pedido dela de 17/12 22h02 ("esses avisos aí de TM ou refino. Pode pedir pro Fable tirar também ... Não tem motivo ... quando eu olho a pergunta já expirou o prazo"): pokemon com TM ou refino desce a escada sozinho, como os outros, nas quatro contas. Só o shiny ou lendário que não foi compra do bot segue com o ok dela a cada passo (decisão de 7/12). */
+    const manual = f.shiny || ehLendario(f.nome) ? 'shiny ou lendário' : '';
     return { v: PLANO_V, sintetico: !!b.sintetico, mediana: b.mediana, modelo: b.modelo || null, justo, conf: Math.round(conf * 100) / 100, esperado: esp, alto: b.alto, vendas: b.vendas, ingenua: b.ingenua ? Math.round(b.ingenua.media) : 0,
       custo, zero, mercado, saida, piso: fundo, pisoCusto: zero, ruim, ancora, tabelado: tab, barato: false, prazoH, esperaH, queimaH, passo: Math.max(1, Math.ceil((justo - saida) / VENDA_DEGRAUS)), isca: 0, giro, manual, avaliadoEm: Date.now() };
   }
@@ -5477,6 +5516,8 @@
     return 'começar a ' + fmt(comeco) + ' e descer ' + (pl.manual ? 'com o seu ok a cada passo (' + pl.manual + ')' : 'sozinho') + ': ' + partes.join(' → ') +
       ' (confiança do preço ' + Math.round((pl.conf || 0) * 100) + '%' + (pl.tabelado ? '; preço quase fixo, ' + pl.vendas + ' vendas reais' : '') + ')';
   }
+  /* plano guardado antes de 18/12 com a trava de TM ou refino: a trava sai na primeira revisão */
+  const soltarTravaTm = (pl) => { if (pl && /TM ou refino/.test(String(pl.manual || ''))) { pl.manual = ''; return true; } return false; };
   function proximoPreco(pl, r, agora) {
     const p = r.preco, desde = pl.ultimaMudanca || pl.inicio || agora; // 2.9.6: sem mudança registrada, conta do anúncio (antes ficava travado para sempre)
     if (pl.seguraAte && pl.seguraAte > agora) return null;           // você subiu o preço à mão: fica 6 h
@@ -5613,6 +5654,7 @@
             }
           }
           if (pl.fixo || pl.semBase) continue;
+          if (soltarTravaTm(pl)) salvarPlanos();
           const n = proximoPreco(pl, r, agora);
           if (n && n.queima && !pl.avisouQueima && !pl.manual) { // etapa 5: avisa uma vez antes de descer abaixo da saída
             pl.avisouQueima = true; salvarPlanos(); // 2.9.6 (pedido dela em 16/11): sem aviso no Telegram; fica no relatório
@@ -5743,7 +5785,9 @@
         const it = itemDaLinha(l), emG = (x, m) => (m === 'orb' ? x : x / COINS_POR_GEMA);
         const cs = ((est('comprasItens', {}) || {})[it.nome] || []).filter((x) => x.em <= (l.em || Date.now()));
         // 2.11.36: o custo de compra vale só para as unidades que foram mesmo compradas e ainda não foram vendidas; o resto é drop
-        const usados = est('itensUsados', {}) || {}, qComprada = cs.reduce((a, x) => a + x.qtd, 0), qUsada = usados[it.nome] || 0;
+        const usados = est('itensUsados', {}) || {}, qComprada = cs.reduce((a, x) => a + x.qtd, 0), idIt = idDoItem(it.nome);
+        const emAnuncio = ((estadoConta.meus && estadoConta.meus.linhas) || []).filter((r) => r.tipo === 'item' && nomeItemDe(nomeDoAnuncio(r)) === it.nome).reduce((a, r) => a + (r.qtd || 1), 0);
+        const qUsada = (usados[it.nome] || 0) + itensGastos(qComprada, usados[it.nome] || 0, idIt ? estoqueTem(idIt) : null, it.qtd, emAnuncio);
         const qDeCompra = Math.max(0, Math.min(it.qtd, qComprada - qUsada));
         if (qDeCompra > 0) {
           const custo = custoFifoItem(cs, qUsada, qDeCompra, emG), unit = custo / qDeCompra, drop = it.qtd - qDeCompra;
@@ -5759,6 +5803,12 @@
     if (vendasVistas.length > 500) vendasVistas = vendasVistas.slice(-500);
     salvar('vendasVistas', vendasVistas);
   }
+  /* 18/12/2026 (15/12 21h40: "Principal vendeu 2× Key Fragment por 224 Gemas ... custo médio ~182 Gemas cada: prejuízo de ~174"; o custo real era 129 + 105 = 234 e o prejuízo ~44): o custo vinha das compras mais antigas, e os 9 fragmentos comprados antes tinham sido gastos na fabricação da casa.
+     Unidade comprada que não está mais na mochila nem em anúncio, e não foi vendida, foi gasta em fabricação: ela sai da conta antes, pela ordem das compras, e a venda fica com o custo das compras que sobraram. */
+  const itensGastos = (qComprada, qUsada, naMochila, vendidasAgora, emAnuncio) => (naMochila === null || naMochila === undefined ? 0 : Math.max(0, (qComprada - qUsada) - (naMochila + vendidasAgora + emAnuncio)));
+  function idDoItem(nome) { for (const o of [itemNomes, catalogo && catalogo.itens]) for (const k of Object.keys(o || {})) if (o[k] === nome) return Number(k); return 0; }
+  /* conserta uma vez a venda de 15/12 já registrada com o custo errado */
+  try { if (!est('conserto18dez', 0)) { const lv = est('vendasLog', []) || []; for (const v of lv) if (v && v.itemNome === 'Key Fragment' && v.qtdCompra === 2 && Math.round(v.custoG) === 364) v.custoG = 234; salvar('vendasLog', lv); salvar('conserto18dez', Date.now()); } } catch (e) {}
   // 2.11.36: custo das unidades vendidas pela ordem das compras (as primeiras compradas saem primeiro); pula as já vendidas
   function custoFifoItem(compras, jaUsadas, qtd, emG) {
     let pular = jaUsadas, falta = qtd, custo = 0;
@@ -6347,7 +6397,7 @@
       if (voltou && venceu && !x.fixo && (x.relistes || 0) < 6) {
         let p = shinyDaExtra(x, null) ? x.ultimoPreco : Math.max(1, Math.round(x.ultimoPreco * 0.95)); // 2.11.45: não vendeu neste preço: volta um degrau abaixo (shiny volta no mesmo preço)
         try { if (x.pl && !x.pl.manual && !shinyDaExtra(x, null)) { const alvo = precoAlvo(Object.assign({}, x.pl, { inicio: x.inicio }), agora); if (alvo > 0) p = Math.min(p, Math.round(alvo)); } } catch (e) {}
-        publicarComando(nick, { a: 'anunciar', pid: x.pid, p, d: 3, auto: 1 });
+        publicarComando(nick, { a: 'anunciar', pid: x.pid, p, d: 3, auto: 1, v: (x.relistes || 0) + 1 }); /* v: quantas vezes este anúncio já venceu; a extra escreve "Reanúncio" */
         Object.assign(x, { aid: null, criado: agora, ultimoPreco: p, ultimaMudanca: agora, pedido: { p, em: agora, criar: true }, expira: 0, sumiuEm: 0, relistes: (x.relistes || 0) + 1 });
         relatorio.push([agora, nick + ': ' + x.nome, 'venceu sem vender: anunciado de novo por ' + p + ' (a escada continua)']); salvar('relatorio', relatorio); mudou = true; continue;
       }
@@ -6355,7 +6405,7 @@
       if (voltou && x.pedido && x.pedido.criar && !x.fixo) {
         if (agora - x.pedido.em < esperaCriarMs(d)) continue; /* 2.41.0: com o estado rápido da extra (1.67) dá para saber em 3 minutos que o anúncio não entrou */
         if ((x.repetiuCriar || 0) < 3) {
-          publicarComando(nick, { a: 'anunciar', pid: x.pid, p: x.pedido.p, d: 3, auto: 1 });
+          publicarComando(nick, Object.assign({ a: 'anunciar', pid: x.pid, p: x.pedido.p, d: 3, auto: 1 }, x.relistes ? { v: x.relistes } : {}));
           Object.assign(x, { criado: agora, ultimaMudanca: agora, pedido: { p: x.pedido.p, em: agora, criar: true }, repetiuCriar: (x.repetiuCriar || 0) + 1 });
           relatorio.push([agora, nick + ': ' + x.nome, 'o anúncio pedido por ' + x.pedido.p + ' não apareceu: pedi de novo (' + x.repetiuCriar + ' de 3)']); salvar('relatorio', relatorio); mudou = true; continue;
         }
@@ -6414,6 +6464,7 @@
               { rotulos: ['✅ Baixar', '❌ Manter'] }); }
           if (!n) continue;
         } else {
+        if (soltarTravaTm(x.pl)) mudou = true;
         if (!x.pl || x.pl.manual) continue;
         n = proximoPreco(Object.assign({}, x.pl, { inicio: x.inicio, ultimaMudanca: x.ultimaMudanca, seguraAte: x.seguraAte }), { preco: a.preco }, agora);
         }
@@ -8268,6 +8319,16 @@
     if (horas > 0 && !jaPediu) twitchShiny(horas, 'Passe dia ' + r.degrau);
     if ((auto && bs.length) || r.quebrou || horas > 0) enviar('🎟️ Passe dia ' + r.degrau + ' resgatado' + (bs.length ? ': ' + bs.join(', ') + '.' : '.') + (horas > 0 ? (jaPediu ? ' O Shiny Boost da Twitch já tinha sido pedido antes.' : ' Pedi Shiny Boost de ' + horas + ' h na Twitch (o Capture da Twitch fica ligado direto).') : '') + (r.quebrou ? ' ⚠️ A sequência quebrou.' : ''), !r.quebrou);
   }
+  /* 18/12/2026, pedido dela de 16/12 07h40 ("temos várias mensagens dessa que estão antigas ... o Capture Boost tá ligado 100% do tempo"): o aviso de "falta menos de 1 hora" só sai para bônus que ela pode renovar e que ninguém renova por ela.
+     Ficam de fora: o XP da Twitch e da Kick (automático, 27/11), o Capture da Twitch (automático desde a lives 1.50), os bônus do Passe e da Loja (não se renovam por resgate) e o Shiny da Twitch que o próprio monitor pediu para o dia de Passe (feito para acabar com ele).
+     Em 16/12 00h05 e 00h45 saíram dois avisos assim, sem nada para ela fazer. */
+  function boostPedeAcao(nome, fim, pedidoDoPasse) {
+    const n = String(nome || '');
+    if (!/(twitch|kick)/i.test(n)) return false;
+    if (/xp/i.test(n) || (/twitch/i.test(n) && /capture/i.test(n))) return false;
+    if (/twitch/i.test(n) && /shiny/i.test(n) && pedidoDoPasse && pedidoDoPasse.t > 0 && fim > pedidoDoPasse.t && fim <= pedidoDoPasse.t + ((Number(pedidoDoPasse.horas) || 2) + 1.5) * 3600e3) return false;
+    return true;
+  }
   function twitchShiny(horas, motivo) { /* 2.121.0: em dia de boost do Passe só o Shiny Boost é pedido à Twitch; o Capture fica ligado direto pelas lives 1.50 (decisão dela de 15/12). Antes pedia Capture e depois Shiny (lives 1.21) */
     const quando = Date.now(), tipos = ['lure'], ids = {};
     const prox = (i) => {
@@ -9209,8 +9270,8 @@
         salvar('boostsAvisados', avisados);
         { // 2.11.15: para o XP da Twitch e da Kick, a linha final vem do script das lives (em que canal entrar e quantas horas resgatar); sem resposta, fica o texto de sempre
           /* 2.14.8 (27/11, pedido dela): o XP da Twitch e da Kick não gera mais o aviso de "falta menos de 1 hora" (o resgate é automático e, sem pontos, não há o que ela fazer). Os outros bônus seguem avisando. */
-          const outros = acabando.filter((x) => !(/(twitch|kick)/i.test(x.nome) && /xp/i.test(x.nome)));
-          if (outros.length) enviar('⏳ Falta menos de 1 hora para acabar: ' + outros.map((x) => x.nome + ' (às ' + hora(x.fim).slice(0, 5) + ')').join(', ') + '. Se quiser manter, resgate mais horas.', true);
+          const outros = acabando.filter((x) => boostPedeAcao(x.nome, x.fim, est('twitchPasse', null)));
+          if (outros.length) enviar('⏳ Falta menos de 1 hora para acabar: ' + outros.map((x) => x.nome + ' (às ' + hora(x.fim).slice(0, 5) + ')').join(', ') + '. Se quiser manter, resgate mais horas ("resgatar shiny 2h", por exemplo).', true);
         }
       }
     }
@@ -9292,5 +9353,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

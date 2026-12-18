@@ -387,11 +387,11 @@ caso('1/12 09h55, Vortek77: o anúncio do Larvitar venceu e ele foi reanunciado 
   igual(X.M.sumidos.length, 0, 'pendências depois da venda confirmada');
 });
 
-caso('1/12 11h14, pedido dela: anúncio que venceu e voltou ao Mercado diz "reanunciou", e venda, anúncio e custo saem no mesmo molde na principal e nas extras', () => {
+caso('1/12 11h14, pedido dela: anúncio que venceu e voltou ao Mercado diz "reanunciou", e venda, anúncio e custo saem no mesmo molde na principal e nas extras (18/12 11h24, decisão dela: a mensagem passa a ser "🔁 Reanúncio · CONTA: ... venceu sem vender e voltou ao Mercado", uma função só, igual nas quatro contas)', () => {
   const fs = require('fs'), mon = fs.readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8'), ext = fs.readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
   for (const [nome, txt] of [['monitor', mon], ['extra', ext]]) {
-    contem(txt, " reanunciou ", nome + ': mensagem de reanúncio');
-    contem(txt, "Gemas: o anúncio anterior venceu.", nome + ': motivo do reanúncio');
+    contem(txt, "'🔁 Reanúncio · ' + conta + ': ' + nomePk + ' (#' + pid + ') venceu sem vender e voltou ao Mercado a '", nome + ': mensagem de reanúncio');
+    igual(txt.indexOf(' reanunciou '), -1, nome + ': o texto antigo saiu');
     contem(txt, "' Captura desta conta, sem custo.'", nome + ': texto de captura');
     contem(txt, "capturou um SHINY: ", nome + ': captura de shiny');
   }
@@ -422,7 +422,7 @@ caso('1/12 11h56, print dela: seis comandos colados numa mensagem só são execu
   T.tgComando('ordens teto 3500\nordens esticado 3700\nordens tolerancia 5\nordens reserva 3300\nordens\nordens parar', {});
   igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar)\\b/', 'regra das várias linhas de comando (7/12 19h18: "mercado", "freio", "descida" e "comprar" entraram, ela mandou duas buscas numa mensagem e caíram na IA; 12h02: vale para os comandos em geral; 6/12: "giro" entrou com a regra de shiny por giro; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
+  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar|descer|desce|escoar|coach|prey|ia|depot)\\b/', 'regra das várias linhas de comando (18/12: "descer", "escoar", "coach", "prey", "ia" e "depot" entraram, dois "descer" numa mensagem caíram na IA em 15/12; 7/12 19h18: "mercado", "freio", "descida" e "comprar" entraram, ela mandou duas buscas numa mensagem e caíram na IA; 12h02: vale para os comandos em geral; 6/12: "giro" entrou com a regra de shiny por giro; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de ordem e chave');
 });
 
@@ -1974,6 +1974,53 @@ caso('18/12, pedido dela de 17/12 21h15 (ponto 2 da lista): a janela "Confirme q
   igual(T.humanoTexto('avisar', 'Vortek77'), X.humanoTexto('avisar', 'Vortek77'), 'mesma mensagem na principal e nas extras');
   contem(T.humanoTexto('avisar', 'Vortek77'), 'Vortek77: o jogo abriu a janela "Confirme que você é humano"', 'a mensagem diz qual conta');
   for (const arq of ['pokeidle-monitor.user.js', 'pokeidle-extra.user.js']) { const f = require('fs').readFileSync(path.join(RAIZ, arq), 'utf8'), a = f.indexOf('function humanoNaTela'), b = f.indexOf('setInterval(humanoVigia'); igual(/\.click\(|dispatchEvent|\.focus\(/.test(f.slice(a, b)), false, arq + ': a vigia da verificação de humano não clica em nada'); }
+});
+
+caso('18/12 11h24, pedido dela ("chegou um monte de mensagem de anunciou ... é pra deixar com aquela setinha lá de reanúncio ... e escrevendo reanúncio"): em 18/12 a principal mandou as extras anunciarem de novo quatro anúncios vencidos e saiu "✅ X anunciou", como se fosse anúncio novo', () => {
+  const { T } = principal(10438, {}), { X } = extra(5000);
+  const a = T.textoReanuncio('CoxinhaFria', 'Tyranitar Nv 1035 (P5, Q 1,166, nota 4,415)', 277225101, 300, 3, ' Custo 250, lucro ~20.');
+  igual(a, '🔁 Reanúncio · CoxinhaFria: Tyranitar Nv 1035 (P5, Q 1,166, nota 4,415) (#277225101) venceu sem vender e voltou ao Mercado a 300 Gemas (3ª vez). Custo 250, lucro ~20.', 'texto do reanúncio');
+  igual(X.textoReanuncio('CoxinhaFria', 'Tyranitar Nv 1035 (P5, Q 1,166, nota 4,415)', 277225101, 300, 3, ' Custo 250, lucro ~20.'), a, 'o mesmo texto na extra');
+  contem(T.textoReanuncio('Principal', 'Snorlax Nv 1258', 5, 125, 1, ''), 'voltou ao Mercado a 125 Gemas.', 'na primeira vez não escreve a contagem');
+  const mon = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8'), ext = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
+  contem(mon, "publicarComando(nick, { a: 'anunciar', pid: x.pid, p, d: 3, auto: 1, v: (x.relistes || 0) + 1 });", 'a principal diz à extra que o anúncio venceu e quantas vezes');
+  contem(ext, "voltou || vez ? textoReanuncio(nome, fichaTxt(p), pid, l.preco, vez, cu)", 'a extra escreve Reanúncio quando a principal avisa ou quando ela mesma viu vencer');
+  contem(ext, "que esperava na Coleção, voltou ao Mercado a ", 'estoque que esperava vaga não sai como anúncio novo');
+});
+
+caso('18/12, pedido dela de 17/12 22h02 ("esses avisos aí de TM ou refino. Pode pedir pro Fable tirar também ... quando eu olho a pergunta já expirou o prazo"): pokemon com TM ou refino desce a escada sozinho; só shiny ou lendário que não foi compra do bot segue com o ok dela (decisão de 7/12)', () => {
+  const { T } = principal(10438, {});
+  const pl = { manual: 'tem TM ou refino, que as vendas comparadas não têm', piso: 100 };
+  igual(T.soltarTravaTm(pl), true, 'plano guardado com a trava: a trava sai'); igual(pl.manual, '', 'e o plano passa a descer sozinho');
+  const sh = { manual: 'shiny ou lendário' }; igual(T.soltarTravaTm(sh), false, 'shiny ou lendário não muda'); igual(sh.manual, 'shiny ou lendário', 'segue com o ok dela');
+  const mon = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(mon, "const manual = f.shiny || ehLendario(f.nome) ? 'shiny ou lendário' : '';", 'plano novo não nasce mais com a trava de TM ou refino');
+});
+
+caso('18/12, lista do assistente: aviso de bônus só com o que fazer (16/12 00h05 e 00h45), captura de nota 3,5 (Pupitar de 17/12), Depot e Coleção perto de 5.000, custo do item vendido (Key Fragment de 15/12) e pergunta que sobrevive à recarga', () => {
+  const { T, guardado } = principal(10438, {}), { X } = extra(5000), t = Date.now(), h = 3600e3;
+  igual(T.boostPedeAcao('Capture Boost', t, null), false, 'Capture do Passe não se renova por resgate: sem aviso');
+  igual(T.boostPedeAcao('Twitch Capture Boost', t, null), false, 'Capture da Twitch é renovado sozinho: sem aviso');
+  igual(T.boostPedeAcao('Twitch XP', t, null), false, 'XP da Twitch: sem aviso (27/11)');
+  igual(T.boostPedeAcao('Twitch Shiny Boost', t + 2 * h, { t, horas: 2 }), false, 'Shiny da Twitch que o monitor pediu para o dia de Passe: sem aviso');
+  igual(T.boostPedeAcao('Twitch Shiny Boost', t + 2 * h, null), true, 'Shiny da Twitch que ela pediu: avisa, ela pode resgatar mais');
+  igual(T.boostPedeAcao('Twitch Shiny Boost', t + 30 * h, { t, horas: 2 }), true, 'pedido antigo do Passe não cala um Shiny de outro dia');
+  const mon = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(mon, 'const CAPTURA_NOTA_MIN = 3.5;', 'captura de nota 3,5 ou mais é avaliada e avisada');
+  for (const [quem, F] of [['principal', T], ['extra', X]]) {
+    const A = {};
+    igual(F.lotacaoAviso('Vortek77', 900, 1200, A, t).length, 0, quem + ': longe do teto, nada');
+    const m = F.lotacaoAviso('Vortek77', 4600, 1200, A, t); igual(m.length, 1, quem + ': Depot a 92% avisa'); contem(m[0], 'Vortek77: o Depot está com 4.600 de 5.000', quem + ': texto');
+    igual(F.lotacaoAviso('Vortek77', 4700, 1200, A, t + h).length, 0, quem + ': não repete antes de 12 h');
+    igual(F.lotacaoAviso('Vortek77', 4700, 4800, A, t + h).length, 1, quem + ': a Coleção tem aviso próprio');
+  }
+  igual(T.itensGastos(11, 0, 0, 2, 0), 9, 'Key Fragment: 11 comprados, nenhum vendido, 0 na mochila e 2 saindo agora: 9 foram gastos na casa');
+  igual(Math.round(T.custoFifoItem([{ em: 1, qtd: 9, bruto: 1638, moeda: 'orb' }, { em: 2, qtd: 1, bruto: 129, moeda: 'orb' }, { em: 3, qtd: 1, bruto: 105, moeda: 'orb' }], 9, 2, (x) => x)), 234, 'o custo das 2 vendidas é 129 + 105 = 234, não 364');
+  igual(T.itensGastos(11, 0, null, 2, 0), 0, 'sem a leitura da mochila não supõe nada');
+  igual(T.itensGastos(5, 1, 3, 1, 0), 0, 'tudo o que foi comprado ainda está na conta: nada gasto');
+  guardado.set('propostasGuardadas', [{ id: 'abc', acao: 'depotENpc', dados: { ids: [1] }, expira: t + h }, { id: 'velha', acao: 'depotENpc', dados: { ids: [2] }, expira: t - h }]);
+  igual(!!T.propostaGuardada('abc'), true, 'pergunta guardada vale depois da recarga da aba'); igual(T.propostaGuardada('abc'), null, 'e só uma vez');
+  igual(T.propostaGuardada('velha'), null, 'a que passou do prazo não vale');
 });
 
 module.exports = { casos, pendentes };

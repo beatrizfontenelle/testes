@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.85
+// @version      1.86
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.85';
+  const VERSAO = '1.86';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -180,9 +180,20 @@
     M.vencidos = fica; salvar();
   }
   function capturasSemResposta() { for (const c of (M.capPend || []).slice()) if (agora() - c.em > 3 * 60e3) capturaAvaliada(c.id, null); }
+  /* 18/12/2026, pedido antigo dela atualizado em 17/12 (v1.563.6: até 5.000 pokemon no Depot e 5.000 na Coleção por conta): Depot cheio para a captura, shiny incluído; Coleção cheia recusa compra de pokemon no Mercado e lance no Leilão.
+     Aviso quando um dos dois passa de 90% do teto, no máximo um a cada 12 h por conta e por lugar, com o mesmo texto nas quatro contas. A contagem é a do estado da conta: sem vaga na equipe e fora da Coleção é Depot. */
+  const LOTACAO_TETO = 5000, LOTACAO_AVISO = 0.9;
+  function lotacaoAviso(conta, depot, colecao, A, t) {
+    const L = [];
+    for (const [k, n, txt] of [['depot', depot, 'o Depot está com ' + fmt(depot) + ' de ' + fmt(LOTACAO_TETO) + ' pokemon. Cheio, a conta para de capturar, shiny incluído. Venda o Depot ao NPC.'], ['colecao', colecao, 'a Coleção está com ' + fmt(colecao) + ' de ' + fmt(LOTACAO_TETO) + ' pokemon. Cheia, o jogo recusa compra de pokemon no Mercado e lance no Leilão. Mande para o Depot o que não vale guardar.']]) {
+      if (n >= LOTACAO_TETO * LOTACAO_AVISO && t - (A[k] || 0) >= 12 * 3600e3) { A[k] = t; L.push('📦 ' + conta + ': ' + txt); }
+    }
+    return L;
+  }
   function conferirColecao(e) { // a Coleção é a lista automation.pokemonTravado do jogo: o que entra nela passou no filtro da própria conta
     const lista = e && e.automation && e.automation.pokemonTravado;
     if (!Array.isArray(lista) || !Array.isArray(e.pokemons)) return;
+    try { const naCol = new Set(lista), A = M.lotacao || (M.lotacao = {}), msgs = lotacaoAviso(S.nick || 'conta extra', e.pokemons.filter((p) => p && (p.slot === null || p.slot === undefined) && !naCol.has(p.id)).length, lista.length, A, agora()); if (msgs.length) { salvar(); msgs.forEach((m) => avisar(m)); } } catch (err) { /* nada */ }
     if (!Array.isArray(M.colecao)) { M.colecao = lista.slice(-400); salvar(); return; } // primeira vez: só anota o que já existe
     const antes = new Set(M.colecao), novos = lista.filter((id) => !antes.has(id));
     if (!novos.length) return;
@@ -765,6 +776,8 @@
   const sortTxt = (x) => (x && x.part ? ' (sorteio ' + Math.max(1, Number(x.fam) || 1) + '/' + x.part + ')' : '');
   /* 10/12 15h50, CapivaraZen: vendeu o Tyranitar Nv 2370 e, 30 s depois, o Charizard Nv 1797 que esperava vaga desde a véspera (comprado em 9/12 23h38) subiu com a mensagem "comprou e já anunciou". Ela leu como compra nova logo depois da venda. Uma função para a mensagem do anúncio de uma compra: quem já tinha sido avisado como "espera vaga" sai como subida da fila, com o dia da compra. */
   const quandoComprou = (t) => { const d = new Date(t), dois = (n) => String(n).padStart(2, '0'); return d.toDateString() === new Date(agora()).toDateString() ? 'hoje às ' + dois(d.getHours()) + ':' + dois(d.getMinutes()) : 'em ' + dois(d.getDate()) + '/' + dois(d.getMonth() + 1); };
+  /* 18/12/2026, pedido dela ("chegou um monte de mensagem de anunciou ... é pra deixar com aquela setinha lá de reanúncio, fica mais claro, e escrevendo reanúncio"): uma mensagem só para o anúncio que venceu sem vender e voltou ao Mercado, igual nas quatro contas. "✅ anunciou" fica só para anúncio novo de verdade. */
+  const textoReanuncio = (conta, nomePk, pid, preco, vez, custoTxt) => '🔁 Reanúncio · ' + conta + ': ' + nomePk + ' (#' + pid + ') venceu sem vender e voltou ao Mercado a ' + fmt(preco) + ' Gemas' + (vez > 1 ? ' (' + vez + 'ª vez)' : '') + '.' + (custoTxt || '');
   function textoCompraAnunciada(nick, nomePk, pid, pc, preco) {
     const rc = liquidoPk(preco), cg = typeof pc.custoG === 'number' ? pc.custoG : pc.preco, pago = pc.txt || fmt(pc.preco) + ' Gemas', res = '(' + (rc >= cg ? 'lucro ~' + fmt(Math.round(rc - cg)) : 'prejuízo ~' + fmt(Math.round(cg - rc))) + ')';
     if (pc.avisouFila) return '📦 ' + nick + ': abriu vaga e o ' + nomePk + ' (#' + pid + '), comprado ' + quandoComprou(pc.t) + ' por ' + pago + ', subiu da fila para anúncio a ' + fmt(preco) + ' Gemas ' + res + '. Não é compra nova.';
@@ -1016,7 +1029,11 @@
         if (pc) { M.pendCompras = M.pendCompras.filter((y) => y !== pc); salvar();
           fim('anunciado a ' + l.preco, textoCompraAnunciada(nome, nomeCompra(p), pid, pc, l.preco)); }
         else { const voltou = M.venceuEm && agora() - (M.venceuEm[pid] || 0) < 24 * 3600e3; if (voltou) { delete M.venceuEm[pid]; salvar(); } /* 1/12, pedido dela: anúncio que venceu e voltou diz "reanunciou" */
-          fim('anunciado a ' + l.preco, (voltou ? '🔁 ' + nome + ' reanunciou ' : '✅ ' + nome + ' anunciou ') + fichaTxt(p) + ' (#' + pid + ') por ' + fmt(l.preco) + (voltou ? ' Gemas: o anúncio anterior venceu.' : ' Gemas.') + origemExtra(pid, l.preco) + (s.nota ? ' ' + String(s.nota).slice(0, 700) : '')); }
+          /* 18/12: três casos, três textos. Venceu e voltou (a principal manda quantas vezes em s.v, ou a própria conta viu vencer): "Reanúncio". Pedido automático da principal sem vencimento (estoque que esperava vaga): "abriu vaga". Pedido dela: "anunciou". */
+          const vez = Number(s.v) || 0, cu = origemExtra(pid, l.preco) + (s.nota ? ' ' + String(s.nota).slice(0, 700) : '');
+          fim('anunciado a ' + l.preco, voltou || vez ? textoReanuncio(nome, fichaTxt(p), pid, l.preco, vez, cu)
+            : quieto ? '📦 ' + nome + ': abriu vaga e o ' + fichaTxt(p) + ' (#' + pid + '), que esperava na Coleção, voltou ao Mercado a ' + fmt(l.preco) + ' Gemas. Não é compra nova.' + cu
+            : '✅ ' + nome + ' anunciou ' + fichaTxt(p) + ' (#' + pid + ') por ' + fmt(l.preco) + ' Gemas.' + cu); }
         setTimeout(subirRelatorio, 1500); }
       else fim('o anúncio não apareceu' + textoJogo(), quieto ? false : '⚠️ ' + nome + ': pedi o anúncio de ' + fichaTxt(p) + ' por ' + fmt(preco) + ' Gemas, mas ele não apareceu nos anúncios da conta' + textoJogo() + '.');
     }), 3500);
@@ -1449,5 +1466,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();
