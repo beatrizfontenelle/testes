@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.128.0
+// @version      2.129.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -4930,10 +4930,11 @@
     return parte && custo <= saldo * parte ? { lucro, permitido: custo, uma: true, erro } : null;
   }
   /* Estoque de item para uso dela: manter o alvo na mochila, pagando até o teto de cada item. Só a principal, só em Gemas.
-     Bronze Boss Token (20/11): 3 para o boss semanal, teto fixo de 4. Key Fragment (1/12): 10 para fabricar a casa, teto que anda com o Mercado. */
+     Bronze Boss Token (19/12, decisão dela: "a regra é essa daí", para a Torre Eterna e o Raid semanal): 6 na mochila a até 6 Gemas; a 4 ou menos compra até ter 20.
+     Key Fragment (1/12): 10 para fabricar a casa, teto que anda com o Mercado. */
   const BOSS_TOKEN_ID = 70000, CHAVE_ID = 70011;
   const ESTOQUES = {
-    [BOSS_TOKEN_ID]: { nome: 'Bronze Boss Token', via: 'estoque do boss', alvo: 3, fixo: 4, para: 'o boss semanal', desliga: 'bossEstoqueOff' },
+    [BOSS_TOKEN_ID]: { nome: 'Bronze Boss Token', via: 'estoque do boss', alvo: 6, fixo: 6, barato: 4, alvoBarato: 20, para: 'a Torre Eterna e o Raid semanal', desliga: 'bossEstoqueOff' },
     [CHAVE_ID]: { nome: 'Key Fragment', via: 'estoque de chave', alvo: 10, desconto: 0.22, porDia: 2, para: 'fabricar a casa', desliga: 'chaveEstoqueOff' },
   };
   const estoqueCfg = (id) => { const e = ESTOQUES[id], c = est('estoqueCfg', {})[id] || {}; return e && Object.assign({}, e, e.fixo ? null : { desconto: c.desconto >= 0 ? c.desconto : e.desconto, porDia: c.porDia >= 0 ? c.porDia : e.porDia }); };
@@ -4948,38 +4949,38 @@
   function estoqueTem(id) { const o = (itensAoVivo && itensAoVivo.o) || (contaCache && contaCache.e && contaCache.e.items) || null; return o ? Number(o[id] || 0) : null; }
   function estoqueEmLance(via) { let n = 0; for (const L of lances.values()) if (L.via === via && !L.fim && (!L.enviado || Date.now() - L.enviadoEm < 3 * 60e3)) n += L.r.qtdCompra || 1; return n; }
   function estoqueCompradoNoDia(via) { return (est('comprasLog', []) || []).filter((c) => c.via === via && Date.now() - c.em < 864e5).reduce((n, c) => n + (c.qtd || 1), 0); }
-  function estoqueFalta(id) {
+  const alvoDoEstoque = (e, preco) => (e.barato && preco > 0 && preco <= e.barato ? e.alvoBarato : e.alvo);
+  function estoqueFalta(id, preco) {
     const e = estoqueCfg(id); if (!e || est(e.desliga, false) || est('lancePausado', false)) return 0;
     const t = estoqueTem(id); if (t === null) return 0;
     const noDia = e.porDia ? e.porDia - estoqueCompradoNoDia(e.via) - estoqueEmLance(e.via) : Infinity;
-    return Math.max(0, Math.min(e.alvo - t - estoqueEmLance(e.via), noDia));
+    return Math.max(0, Math.min(alvoDoEstoque(e, preco) - t - estoqueEmLance(e.via), noDia));
   }
   const estoquePedidoEm = {};
   function estoqueNoResumo(resumo) {
     for (const id of Object.keys(ESTOQUES)) {
-      const r = resumo && resumo[id]; if (!r || !r.minOrb || estoqueFalta(id) <= 0) continue;
+      const r = resumo && resumo[id]; if (!r || !r.minOrb || estoqueFalta(id, r.minOrb) <= 0) continue;
       if (r.minOrb > tetoDoEstoque(estoqueCfg(id), mediaEmGemas(id), []) || Date.now() - (estoquePedidoEm[id] || 0) < 60e3) continue;
       estoquePedidoEm[id] = Date.now(); pedirAoJogo({ t: 'market.item', itemId: Number(id), moeda: 'orb' });
     }
   }
   function estoqueNaLista(j) {
-    const id = Number(j.itemId), e = estoqueCfg(id); let resta = estoqueFalta(id); if (resta <= 0) return;
+    const id = Number(j.itemId), e = estoqueCfg(id); if (estoqueFalta(id, e && e.barato) <= 0) return;
     const s = ler(), abertos = (j.linhas || []).filter((x) => x.estado === 'aberto' && x.moeda === 'orb' && x.preco > 0 && !(s.nick && String(x.vendedor).toLowerCase() === s.nick.toLowerCase())).sort((a, z) => a.preco - z.preco);
     for (const L of abertos) {
-      if (resta <= 0) break;
+      const resta = estoqueFalta(id, L.preco); if (resta <= 0) break;
       const teto = tetoDoEstoque(e, mediaEmGemas(id), abertos.filter((x) => x !== L).map((x) => x.preco));
       if (L.preco > teto) break;
       if (lances.has(L.id)) continue;
       const n = Math.max(1, Math.min(L.qtd || 1, resta));
       const r = { id: L.id, tipo: 'item', itemId: id, ficha: { nome: e.nome }, preco: L.preco * n, precoUnit: L.preco, qtdCompra: n, moeda: L.moeda, compravelEm: L.compravelEm || 0 };
-      const motivo = e.nome + ' a ' + dec(Math.round(L.preco * 100) / 100) + ' Gemas cada (teto ' + fmt(teto) + '); estoque ' + estoqueTem(id) + ' de ' + e.alvo, depois = 'Fica na mochila para ' + e.para + '.';
+      const motivo = e.nome + ' a ' + dec(Math.round(L.preco * 100) / 100) + ' Gemas cada (teto ' + fmt(teto) + '); estoque ' + estoqueTem(id) + ' de ' + alvoDoEstoque(e, L.preco), depois = 'Fica na mochila para ' + e.para + '.';
       if (id === BOSS_TOKEN_ID) agendarLance(r, 'estoque do boss', motivo, depois, false, null); else agendarLance(r, 'estoque de chave', motivo, depois, false, null);
-      resta -= n;
     }
   }
   function textoEstoques() {
     return Object.keys(ESTOQUES).map((id) => { const e = estoqueCfg(id), t = estoqueTem(id), m = mediaEmGemas(id);
-      return e.nome + ': ' + (t === null ? '?' : t) + ' de ' + e.alvo + (est(e.desliga, false) ? ', desligado' : e.fixo ? ', a até ' + e.fixo + ' Gemas' :
+      return e.nome + ': ' + (t === null ? '?' : t) + ' de ' + e.alvo + (est(e.desliga, false) ? ', desligado' : e.fixo ? ', a até ' + e.fixo + ' Gemas' + (e.barato ? ' (a ' + e.barato + ' ou menos, até ter ' + e.alvoBarato + '); compradas em 48 h: ' + (est('comprasLog', []) || []).filter((c) => c.via === e.via && Date.now() - c.em < 2 * 864e5).reduce((n, c) => n + (c.qtd || 1), 0) : '') :
         ', a até ' + Math.round(e.desconto * 100) + '% abaixo do menor entre a média do Mercado e os anúncios mais baratos (pela média de hoje, teto ' + fmt(tetoDoEstoque(e, m, [])) + '), no máximo ' + e.porDia + ' por dia'); }).join('; ');
   }
   function recebeuResumoItens(j) {

@@ -734,7 +734,7 @@ caso('1/12 15h26, decisão dela: anúncio vencido de extra volta ao Mercado só 
 /* ---------- estoque de item para uso dela (token do boss de 20/11; fragmento de chave de 1/12) ---------- */
 caso('1/12 06h45, decisão dela: o teto do fragmento de chave anda com o Mercado (um desconto sobre o menor entre a média e os anúncios mais baratos); o do token do boss continua fixo em 4', () => {
   const { T } = principal(1156), chave = { desconto: 0.1 };
-  igual(T.tetoDoEstoque({ fixo: 4 }, 6, [5, 6]), 4, 'teto do token do boss');
+  igual(T.tetoDoEstoque({ fixo: 6 }, 7, [5, 6]), 6, 'teto do token do boss (19/12: ela subiu de 4 para 6, para a Torre)');
   igual(T.tetoDoEstoque(chave, 134, [149, 150, 155]), 120, 'teto com média 134 e anúncios a partir de 149');
   igual(T.tetoDoEstoque(chave, 134, [110, 112, 115, 118, 120, 149]), 103, 'teto com o Mercado caindo (anúncios típicos a 115)');
   igual(T.tetoDoEstoque(chave, 134, [180, 185, 190]), 120, 'teto com o Mercado subindo (a média segura)');
@@ -753,7 +753,7 @@ caso('1/12 07h21, ela pediu teto perto de 140 com o fragmento a 179 (desconto de
   igual(T.lances.size, 2, 'lances com promoções a 90, 100 e 103 (limite de 2 por dia)');
   igual([...T.lances.values()].map((L) => L.via + ' ' + L.r.preco).join(', '), 'estoque de chave 90, estoque de chave 100', 'quais lances');
   contem(T.textoEstoques(), 'Key Fragment: 1 de 10, a até 22% abaixo', 'linha do relatório');
-  contem(T.textoEstoques(), 'Bronze Boss Token: 0 de 3, a até 4 Gemas', 'linha do token no relatório');
+  contem(T.textoEstoques(), 'Bronze Boss Token: 0 de 6, a até 6 Gemas (a 4 ou menos, até ter 20); compradas em 48 h: 0', 'linha do token no relatório (regra de 19/12)');
 });
 
 /* ---------- versão nova entra sozinha (30/11, pedido dela para a viagem) ---------- */
@@ -2049,3 +2049,20 @@ caso('18/12 11h40, pedido dela ("é para avisar qualquer coisa que possa ser ven
 });
 
 module.exports = { casos, pendentes };
+
+caso('19/12 16h02, decisão dela ("a regra é essa daí"): Boss Token para a Torre: 6 na mochila a até 6 Gemas; a 4 ou menos compra até ter 20; a 7 não compra', () => {
+  const { T } = principal(1156);
+  const linha = (id, preco, qtd) => ({ id, estado: 'aberto', moeda: 'orb', preco, qtd: qtd || 1, vendedor: 'alguem' + id, compravelEm: 0 });
+  const soma = () => [...T.lances.values()].reduce((n, L) => n + (L.r.qtdCompra || 1), 0);
+  T.entrada(JSON.stringify({ t: 'estado', items: { 70000: 4 } }));
+  T.estoqueNaLista({ itemId: 70000, linhas: [linha(1, 7), linha(2, 8)] });
+  igual(T.lances.size, 0, 'a 7 e a 8 não compra');
+  T.estoqueNaLista({ itemId: 70000, linhas: [linha(3, 6), linha(4, 6), linha(5, 6), linha(6, 7)] });
+  igual(soma(), 2, 'com 4 na mochila, a 6 compra só as 2 que faltam para 6');
+  T.lances.clear();
+  T.entrada(JSON.stringify({ t: 'estado', items: { 70000: 6 } }));
+  T.estoqueNaLista({ itemId: 70000, linhas: [linha(7, 5), linha(8, 6)] });
+  igual(T.lances.size, 0, 'com 6 na mochila, a 5 não compra');
+  T.estoqueNaLista({ itemId: 70000, linhas: [linha(9, 4, 10), linha(10, 3, 10), linha(11, 5, 10)] });
+  igual(soma(), 14, 'com 6 na mochila, a 4 ou menos compra até ter 20 (10 a 3 e 4 a 4)');
+});
