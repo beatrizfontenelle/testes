@@ -422,7 +422,7 @@ caso('1/12 11h56, print dela: seis comandos colados numa mensagem só são execu
   T.tgComando('ordens teto 3500\nordens esticado 3700\nordens tolerancia 5\nordens reserva 3300\nordens\nordens parar', {});
   igual(pedidos.slice(antes).filter((x) => /api\.anthropic|openai|messages/.test(String(x.url || ''))).length, 0, 'consultas à IA para uma mensagem que é só comando');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
-  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar|descer|desce|escoar|coach|prey|ia|depot)\\b/', 'regra das várias linhas de comando (18/12: "descer", "escoar", "coach", "prey", "ia" e "depot" entraram, dois "descer" numa mensagem caíram na IA em 15/12; 7/12 19h18: "mercado", "freio", "descida" e "comprar" entraram, ela mandou duas buscas numa mensagem e caíram na IA; 12h02: vale para os comandos em geral; 6/12: "giro" entrou com a regra de shiny por giro; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
+  contem(fonte, 'const COMANDO_DE_LINHA = /^\\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar|descer|desce|escoar|coach|prey|torre|ia|depot)\\b/', 'regra das várias linhas de comando (19/12: "torre" entrou com a subida automática; 18/12: "descer", "escoar", "coach", "prey", "ia" e "depot" entraram, dois "descer" numa mensagem caíram na IA em 15/12; 7/12 19h18: "mercado", "freio", "descida" e "comprar" entraram, ela mandou duas buscas numa mensagem e caíram na IA; 12h02: vale para os comandos em geral; 6/12: "giro" entrou com a regra de shiny por giro; 3/12 05h51: "vigiar" entrou, ela mandou três "vigiar tirar" numa mensagem e o bot não entendeu)');
   contem(fonte, 'nunca deve dizer que não existem', 'aviso à IA sobre os comandos de ordem e chave');
 });
 
@@ -2065,4 +2065,79 @@ caso('19/12 16h02, decisão dela ("a regra é essa daí"): Boss Token para a Tor
   igual(T.lances.size, 0, 'com 6 na mochila, a 5 não compra');
   T.estoqueNaLista({ itemId: 70000, linhas: [linha(9, 4, 10), linha(10, 3, 10), linha(11, 5, 10)] });
   igual(soma(), 14, 'com 6 na mochila, a 4 ou menos compra até ter 20 (10 a 3 e 4 a 4)');
+});
+
+caso('19/12 22h34, pedido dela ("eu gostaria que ficasse automático, sim"; "vamos manter esses 30 milhões por agora"): roletada paga do Prey, a mesma decisão na principal e nas extras', () => {
+  const { T } = principal(1156);
+  const { X } = extraCheia([]);
+  const c = (lista, bonus, est, n) => ({ lista, pk: null, bonus, est, n: n || [0, 0, 0] });
+  for (const [nome, P] of [['monitor', T.preyPasso], ['extra', X.preyPasso]]) {
+    const passo = (cc, alvos, umGolpe, teto) => { const r = P(cc, alvos, umGolpe, teto || 30e6); return r.a === 'roletar' ? r.categoria + ':' + r.n + ':' + r.custo : r.a; };
+    igual(passo(c([1, 2, 3], 'spawn', 2), [9], true), 'pokemon:0:1000000', nome + ': sem a espécie e com spawn, roleta a lista');
+    igual(passo(c([1, 2, 3], 'spawn', 2, [3, 0, 0]), [9], true), 'escolher', nome + ': sem a espécie, para na terceira roletada da lista');
+    igual(passo(c([1, 2, 3], 'spawn', 3, [3, 0, 0]), [9], true), 'pokemon:3:8000000', nome + ': com spawn de 3 estrelas, a lista vai até a quarta');
+    igual(passo(c([1, 2, 3], 'defesa', 3, [2, 0, 0]), [9], true), 'escolher', nome + ': bônus que não rende, a lista para na segunda (o caso dela de 19/12: defesa de 3 estrelas)');
+    igual(passo(c([1, 9, 3], 'defesa', 3), [9], true), 'bonus:0:1000000', nome + ': com a espécie e defesa, roleta o bônus');
+    igual(passo(c([1, 9, 3], 'dano', 2, [0, 4, 0]), [9], true), 'escolher', nome + ': o bônus para na quarta roletada');
+    igual(passo(c([1, 9, 3], 'dano', 1), [9], false), 'estrelas:0:1000000', nome + ': dano rende em caça de mais de um golpe');
+    igual(passo(c([1, 9, 3], 'spawn', 1, [0, 0, 3]), [9], true), 'estrelas:3:8000000', nome + ': spawn de 1 estrela, as estrelas vão até a quarta');
+    igual(passo(c([1, 9, 3], 'captura', 1, [0, 0, 3]), [9], true), 'escolher', nome + ': captura de 1 estrela para na terceira');
+    igual(passo(c([1, 9, 3], 'spawn', 2), [9], true), 'estrelas:0:1000000', nome + ': spawn de 2 estrelas, uma roletada');
+    igual(passo(c([1, 9, 3], 'spawn', 2, [0, 0, 1]), [9], true), 'escolher', nome + ': spawn de 2 estrelas depois de uma roletada, para (o caso que ela perguntou)');
+    igual(passo(c([1, 9, 3], 'spawn', 3), [9], true), 'escolher', nome + ': spawn de 3 estrelas, não mexe');
+    igual(passo(c([1, 9, 3], 'captura', 2), [9], true), 'escolher', nome + ': captura de 2 estrelas, não mexe');
+    igual(passo(c([1, 2, 3], 'spawn', 2, [2, 0, 0]), [9], true, 6e6), 'escolher', nome + ': a roletada de 4 mi não cabe num teto de 6 mi com 3 mi já gastos');
+    igual(passo(c([1, 2, 3], 'spawn', 2, [2, 0, 0]), [9], true, 7e6), 'pokemon:2:4000000', nome + ': cabe no teto de 7 mi');
+  }
+  igual(T.preyGasto({ n: [3, 0, 0] }), 7e6, 'gasto de três roletadas da lista: 1 + 2 + 4 mi, como no clique dela de 19/12');
+  igual(X.preyGasto({ n: [4, 3, 3] }), 29e6, 'pior caso da regra: 15 + 7 + 7 mi');
+});
+
+caso('19/12 18h02, erro na Torre: a equipe montada tinha Slaking 2.365, Golem 2.351 e Camerupt 2.070 com a treinadora no 2.027; só o inicial e quem está até 5 níveis acima lutam', () => {
+  const { T } = principal(1156);
+  const blast = { id: 1, nome: 'Blastoise', level: 1981, starter: true, slot: 0, poder: 7755 }, tyr = { id: 2, nome: 'Tyranitar', level: 1902, slot: 3, poder: 8155 };
+  const cam = { id: 3, nome: 'Camerupt', level: 2070, slot: 1, poder: 8000 }, sla = { id: 4, nome: 'Slaking', level: 2365, slot: 2, poder: 9000 }, gol = { id: 5, nome: 'Golem', level: 2351, slot: 4, poder: 8800 };
+  const ven = { id: 6, nome: 'Venusaur', level: 2003, slot: null, poder: 7900 }, fraco = { id: 7, nome: 'Pidgey', level: 20, slot: null, poder: 10 }, naCasa = { id: 8, nome: 'Machamp', level: 2010, slot: null, poder: 9999 };
+  igual([blast, tyr, cam, sla, gol, ven].map((p) => T.torrePodeLutar(p, 2027)).join(','), 'true,true,false,false,false,true', 'quem pode lutar com a treinadora no 2.027');
+  igual(T.torrePodeLutar(Object.assign({}, cam, { level: 2032 }), 2027), true, 'no limite de 5 níveis, luta');
+  const tr = T.torreTrocas([blast, cam, sla, tyr, gol], [blast, tyr, cam, sla, gol, ven, fraco, naCasa], 2027, [8]);
+  igual(tr.map((t) => t.sai.nome + '>' + t.entra.nome + '@' + t.slot).join(','), 'Camerupt>Venusaur@1', 'troca um travado pelo Venusaur; o da casa e o de nível baixo ficam de fora');
+});
+
+caso('19/12 19h45 e 22h34, pedidos dela sobre a Torre: entrar sozinha uma vez por dia, defesa nos andares comuns, cura depois do chefe e troca de quem luta para chegar ao chefe com todos de pé', () => {
+  const { T } = principal(1156);
+  const info = { ligada: true, usadaHoje: false, ativa: false, tokens: 2 };
+  igual(T.torreEntra(info, { ligada: true, alvo: 20 }), '', 'com 2 tokens, entra no alvo 20');
+  contem(T.torreEntra(Object.assign({}, info, { tokens: 1 }), { ligada: true, alvo: 20 }), 'faltam Boss Tokens (tenho 1 e o alvo 20 custa 2)', 'sem token, não entra e diz quanto falta');
+  contem(T.torreEntra(Object.assign({}, info, { usadaHoje: true }), { ligada: true, alvo: 10 }), 'já foi usada', 'uma entrada por dia');
+  contem(T.torreEntra(info, { ligada: false, alvo: 10 }), 'desligada', 'desligada não entra');
+  igual(T.torreOpcao('comum') + ',' + T.torreOpcao('lendario'), 'defesa,cura', 'defesa no andar comum, cura depois do chefe');
+  const v = (id, hp) => ({ id, hp, max: 100 });
+  igual(T.torreQuemLuta([v(1, 80), v(2, 100)], 1), 1, 'com 80% de vida, fica');
+  igual(T.torreQuemLuta([v(1, 45), v(2, 100)], 1), 2, 'abaixo de metade e com outro inteiro, troca');
+  igual(T.torreQuemLuta([v(1, 45), v(2, 50)], 1), 1, 'o outro não está 15 pontos mais inteiro: fica');
+  igual(T.torreQuemLuta([v(1, 0), v(2, 30), v(3, 60)], 1), 3, 'quem caiu sai para o mais inteiro');
+  igual(T.torreQuemLuta([v(1, 0), v(2, 0)], 1), null, 'ninguém de pé');
+  igual(T.comandoTorre('torre alvo 15'), true, 'alvo que não existe é recusado com mensagem');
+  igual(T.comandoTorre('torre alvo 10'), true, 'alvo 10 aceito');
+  contem(T.torreTexto(), 'alvo 10 (1 Boss Token)', 'o relatório mostra o alvo novo');
+  igual(T.comandoTorre('torrefoo'), false, 'outro texto não é comando da Torre');
+});
+
+caso('19/12 18h02 a 18h27, subida dela à mão (alvo 30, caiu no 13): o monitor registra o andar a andar sem escolher nem trocar por ela', () => {
+  const { T } = principal(1156);
+  T.testePvp({ quando: Date.now(), e: { level: 2027, activeId: 1 }, todos: new Map(), time: [{ id: 1, nome: 'Blastoise', level: 1981, starter: true, slot: 0, maxHp: 52068 }, { id: 2, nome: 'Tyranitar', level: 1902, slot: 3, maxHp: 54924 }, { id: 4, nome: 'Slaking', level: 2365, slot: 2, maxHp: 97980 }] }, null);
+  const ev = (o) => T.torreLer(JSON.stringify({ t: 'batalha', ev: [o] }));
+  ev({ k: 'torreEntrou', alvo: 30, custo: 3, rotacao: 1, dia: '2026-12-20', andar: 1 });
+  igual(T.torreEstado().manual, true, 'subida à mão: só registro');
+  igual(T.torreEstado().vidas.map((x) => x.nome).join(','), 'Blastoise,Tyranitar', 'o Slaking travado não entra na conta de vida');
+  ev({ k: 'ataque', por: 'selvagem', slot: 1, golpe: 'Tackle', dano: 100, hpAlvo: 20000 });
+  ev({ k: 'morte', quem: 'selvagem', slot: 1, nome: 'Magcargo' });
+  T.torreLer('{"t":"estado","estado":{"torre":{"andar":1,"alvo":30,"restam":0,"total":50,"escolha":{"tipo":"comum","ate":1}}}}');
+  ev({ k: 'torreAndar', andar: 2, nivel: 40, tipo: 'comum', total: 50 });
+  ev({ k: 'torreFim', dia: '2026-12-20', alvo: 30, andarMax: 13, motivo: 'derrota', tempoMs: 1480234, vitoria: false, resumo: { xp: 204411674, abates: 570, capturas: 6, chefes: 1, drops: 0 } });
+  igual(T.torreEstado(), null, 'a subida fecha no torreFim');
+  contem(T.torreTexto(), 'alvo 30, andar 13, derrota, 25 min, XP 204.411.674, 6 capturas, 1 chefe(s), 0 drop(s)', 'o resumo vai para o relatório');
+  contem(T.torreDiarioTexto()[0], 'andar 1 (Nv 20, comum)', 'diário do andar 1');
+  contem(T.torreDiarioTexto()[0], 'Magcargo ×1; lutou: Blastoise; vida no fim: Blastoise 38%, Tyranitar 100%', 'espécie vista, quem lutou e a vida no fim do andar');
 });

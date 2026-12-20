@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.87
+// @version      1.88
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.87';
+  const VERSAO = '1.88';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -690,7 +690,7 @@
   }
   // 1.26: custo em Gemas do que esta conta comprou e ainda tem (anunciado ou não)
   function estoqueParado() { try { let t = 0; const C = M.custos || {}, an = new Set((S.meus || []).map(pidDe).filter(Boolean)); for (const pid of Object.keys(C)) { const c = C[pid]; if (c && c.moeda === 'orb' && c.v > 0 && ((S.pk && S.pk.has(Number(pid))) || an.has(Number(pid)))) t += c.v; } return t; } catch (err) { return 0; } }
-  try { if (!M.v3PreyFreio) { M.preyDesligado = true; M.v3PreyFreio = Date.now(); salvar(); } } catch (err) {} // 1.27: freio do Prey, uma vez
+  try { if (!M.preyPagoEm) { M.preyDesligado = false; M.preyPagoEm = Date.now(); salvar(); } } catch (err) {} /* 1.88: ela pediu o Prey automático de volta em 19/12; liga uma vez */
   function receberSinal(s) {
     if (!s || typeof s !== 'object' || !inteiro(s.n) || ehPrincipal()) return;
     if (M.sinais.some((x) => x[1] === s.n && x[2] === s.k && Math.abs(x[0] - agora()) < 6 * 3600e3)) return; // já vi
@@ -1006,7 +1006,7 @@
       }, espera);
       return;
     }
-    if (a === 'preyPk') { M.preyPedido = { dia: String(s.dia || ''), pk: Number(s.pk) || 0 }; salvar(); try { preyEscolher(); } catch (err) {} return fim('Prey: a principal pediu a espécie ' + s.pk, false); } // 1.31
+    if (a === 'preyPk') { M.preyPedido = { dia: String(s.dia || ''), pk: Number(s.pk) || 0 }; salvar(); try { preyAvancar(); } catch (err) {} return fim('Prey: a principal pediu a espécie ' + s.pk, false); } // 1.31
     if (a === 'hunt') return cmdHunt(s, fim, nome, ap);
     if (a === 'anunciar') return cmdAnunciar(s, fim, nome, linha);
     if (a === 'mudar') return cmdMudar(s, fim, nome);
@@ -1313,9 +1313,41 @@
     M.prey.cartelas[ev.cartela || 0] = ev.c; salvar();
     if (ev.k === 'preyRoletou') {
       registrar('Prey: roleta ' + (ev.custo ? 'com custo ' + fmt(ev.custo) : 'grátis') + ' (' + ev.dia + '): ' + preyBonusTxt(ev.c) + '; lista ' + (ev.c.lista || []).join(', '));
-      if (ev.custo > 0 && M.preyRolouDia === ev.dia && agora() - (M.preyRolouEm || 0) < 60e3) { M.preyDesligado = true; salvar(); avisar('⚠️ ' + S.nick + ': a roleta do Prey que o bot pediu veio com custo (' + fmt(ev.custo) + '). Desliguei a roleta automática nesta conta.'); }
-      if (M.preyRolouDia === ev.dia) setTimeout(preyEscolher, 3000); else preyVisto = { dia: ev.dia, t: agora() };
+      { const pg = M.preyPagoPedido || { em: 0 }, meu = agora() - pg.em < 60e3 && pg.dia === ev.dia && pg.categoria === ev.categoria, gratis = ev.categoria === 'tudo' && M.preyRolouDia === ev.dia && agora() - (M.preyRolouEm || 0) < 60e3;
+        if (ev.custo > (meu ? pg.custo : gratis ? 0 : Infinity)) { M.preyDesligado = true; salvar(); avisar('⚠️ ' + S.nick + ': a roleta do Prey que o bot pediu custou ' + fmt(ev.custo) + ' Coins, mais do que eu esperava (' + fmt(meu ? pg.custo : 0) + '). Desliguei o Prey automático nesta conta. Para religar: prey ligar.'); } }
+      if (M.preyRolouDia === ev.dia) setTimeout(preyAvancar, 3000); else preyVisto = { dia: ev.dia, t: agora() };
     } else registrar('Prey: escolhido ' + ev.c.pk + ' (' + preyBonusTxt(ev.c) + ')');
+  }
+  /* Roletada paga do Prey: a mesma decisão do monitor da principal (preyPasso), com o teto de 30 mi de Coins por dia.
+     19/12/2026, pedido dela: "eu gostaria que ficasse automático, sim" e "vamos manter esses 30 milhões por agora".
+     Só vale a espécie da caça de agora. Bônus que rende: spawn e captura; dano só em caça de mais de um golpe (menos de 900 abates por hora).
+     Sem a espécie, a lista até 3 vezes (4 com spawn de 3 estrelas ou mais, 2 com bônus que não rende); com a espécie e bônus que não rende,
+     o bônus até 4 vezes; com 1 estrela, as estrelas até 4 vezes (3 na captura); spawn ou dano de 2 estrelas, uma vez. */
+  const PREY_CUSTO = 1e6, PREY_TETO = 30e6, PREY_UM_GOLPE = 900, PREY_CATEGORIAS = ['pokemon', 'bonus', 'estrelas'];
+  const preyContagem = (c) => PREY_CATEGORIAS.map((x, i) => Math.max(0, Number(((c && c.n) || [])[i]) || 0));
+  const preyGasto = (c) => preyContagem(c).reduce((g, n) => g + PREY_CUSTO * (Math.pow(2, n) - 1), 0);
+  function preyPasso(c, alvos, umGolpe, teto) {
+    const n = preyContagem(c), b = String((c && c.bonus) || ''), e = Number(c && c.est) || 0, gasto = preyGasto(c);
+    const tem = ((c && c.lista) || []).map(Number).some((id) => (alvos || []).map(Number).includes(id));
+    const rende = b === 'spawn' || b === 'captura' || (b === 'dano' && !umGolpe);
+    const roletar = (i, limite) => (n[i] < limite && gasto + PREY_CUSTO * Math.pow(2, n[i]) <= teto ? { a: 'roletar', categoria: PREY_CATEGORIAS[i], n: n[i], custo: PREY_CUSTO * Math.pow(2, n[i]) } : null);
+    let passo = null;
+    if (!tem) passo = roletar(0, !rende ? 2 : b === 'spawn' && e >= 3 ? 4 : 3);
+    else if (!rende) passo = roletar(1, 4);
+    else if (e === 1) passo = roletar(2, b === 'captura' ? 3 : 4);
+    else if (e === 2 && b !== 'captura') passo = roletar(2, 1);
+    return passo || { a: 'escolher' };
+  }
+  const preyUmGolpe = () => { const f = M.farm || {}, h = (agora() - (f.desde || 0)) / 3600e3; return !(h >= 0.5) || (f.abates || 0) / h >= PREY_UM_GOLPE; };
+  function preyAvancar() {
+    const dia = diaPrey(), c = preyC0();
+    if (M.preyDesligado || !c || !Array.isArray(c.lista) || !c.lista.length || c.pk) return;
+    const h = huntDe(S.huntSlug) || huntDe(M.ultimaHunt), passo = preyPasso(c, (h && h.pk) || [], preyUmGolpe(), PREY_TETO);
+    if (passo.a !== 'roletar') return preyEscolher();
+    if (agora() - ((M.preyPagoPedido || {}).em || 0) < 45e3) return;
+    if (!mandar({ t: 'prey.roletar', cartela: 0, categoria: passo.categoria, dia, n: passo.n })) return;
+    M.preyPagoPedido = { em: agora(), dia, categoria: passo.categoria, custo: passo.custo }; salvar();
+    registrar('Prey: pedi a roleta de ' + passo.categoria + ' por ' + fmt(passo.custo) + ' Coins (gasto de hoje antes dela: ' + fmt(preyGasto(c)) + ')');
   }
   function preyEscolher() {
     const dia = diaPrey(), c = preyC0();
@@ -1337,9 +1369,9 @@
     const c = preyC0();
     if (c && Array.isArray(c.lista) && c.lista.length) {
       if (c.pk) return;
-      if (M.preyRolouDia === dia) return preyEscolher();
+      if (M.preyRolouDia === dia) return preyAvancar();
       if (!preyVisto || preyVisto.dia !== dia) preyVisto = { dia, t };
-      if (t - preyVisto.t > 15 * 60e3) preyEscolher();
+      if (t - preyVisto.t > 15 * 60e3) preyAvancar();
       return;
     }
     if (!M.prey || M.preyRolouDia === dia || M.prey.dia > dia) return;
@@ -1391,7 +1423,7 @@
       'trilha do inicial: ' + inicialTxt(),
       'farm ' + farmTxt(),
       'Pokedex: ' + dexTxt(),
-      'Prey: ' + (M.preyDesligado ? 'roleta automática DESLIGADA' : (() => { const c = preyC0(); return c && c.lista ? preyBonusTxt(c) + (c.pk ? ', escolhido ' + c.pk : ', sem escolha') : M.prey ? 'ainda não roletado hoje' : 'estado ainda não visto'; })()), // 1.21
+      'Prey: ' + (M.preyDesligado ? 'automático DESLIGADO' : (() => { const c = preyC0(); return 'automático ligado (roleta grátis, roletadas pagas até ' + fmt(PREY_TETO) + ' Coins por dia só para a espécie da caça, e escolha); ' + (c && c.lista ? preyBonusTxt(c) + (c.pk ? ', escolhido ' + c.pk : ', sem escolha') + ', gasto de hoje ' + fmt(preyGasto(c)) + ' Coins' : M.prey ? 'ainda não roletado hoje' : 'estado ainda não visto'); })()), // 1.21
       'passe: ' + (S.passe ? 'degrau ' + S.passe.degrau + ', último resgate ' + (Number(S.passe.ultimo) >= Math.floor((t - 3 * 3600e3) / 864e5) ? 'hoje' : 'no dia ' + S.passe.ultimo) + ' | resgate automático às 00:05' : 'ainda não lido'), // 1.19
       '',
       '## Ponte com a principal',
@@ -1483,5 +1515,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ preyPasso, preyGasto, capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();

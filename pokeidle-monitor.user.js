@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.129.0
+// @version      2.131.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1520,7 +1520,7 @@
   /* 1/12 12h02, pedido dela: vários comandos numa mensagem só, executados de cima para baixo (4 s entre eles). Só quando TODAS as linhas começam por um comando conhecido; texto livre de várias linhas segue como antes. */
   /* 8/12 10h39: "ativo venusaur" e "hunt mudkip" em linhas seguidas do mesmo bloco viram "ativo venusaur hunt mudkip" */
   const juntarAtivoEHunt = (ls) => ls.reduce((L, x) => { const ant = L[L.length - 1]; if (ant && /^\/?ativo\s+\S/i.test(ant) && !/\shunt\s/i.test(ant) && /^\/?hunt\s+\S/i.test(x)) L[L.length - 1] = ant + ' ' + x.replace(/^\//, ''); else L.push(x); return L; }, []);
-  const COMANDO_DE_LINHA = /^\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar|descer|desce|escoar|coach|prey|ia|depot)\b/; /* 18/12 (15/12 21h33: "descer #115685562" e "descer #20361939 32" numa mensagem só caíram na IA, que trocou por "mudar" e escreveu "Mudei" antes do Sim): entraram descer, escoar, coach, prey, ia e depot. */ /* 7/12 19h18, print dela: duas buscas "mercado" coladas numa mensagem caíram na IA ("não reconheci"). Entraram mercado, freio, descida e comprar. */
+  const COMANDO_DE_LINHA = /^\/?(ordem|ordens|vigiar|casa|cautela|chave|reforco|giro|mudar|anunciar|cancelar|preco|fixar|soltar|hunt|ativo|pausar|retomar|capivara|coxinha|vortek|mercado|freio|descida|comprar|descer|desce|escoar|coach|prey|torre|ia|depot)\b/; /* 18/12 (15/12 21h33: "descer #115685562" e "descer #20361939 32" numa mensagem só caíram na IA, que trocou por "mudar" e escreveu "Mudei" antes do Sim): entraram descer, escoar, coach, prey, ia e depot. */ /* 7/12 19h18, print dela: duas buscas "mercado" coladas numa mensagem caíram na IA ("não reconheci"). Entraram mercado, freio, descida e comprar. */
   function tgComando(texto, opc) {
     opc = opc || {};
     let t = String(texto || '').trim(), b = semAcento(t.toLowerCase());
@@ -2864,6 +2864,7 @@
       try { P.push('Estoque: ' + JSON.stringify(folgaEstoque()), 'Vagas: ' + JSON.stringify((() => { const v = vagas(); return { livres: v.livres, fraco: v.fraco ? { id: v.fraco.r.pokemonId, lucro: v.fraco.lucro } : null }; })()), 'Planos: ' + JSON.stringify(planos)); } catch (e) { P.push('(falhou: ' + e.message + ')'); }
       { const pb = est('preyBruto', null), pp = est('preyPedidos', {}); // 2.11.58
         const pc = est('preyBrutoConta', null);
+        P.push('', '## Torre Eterna: última subida, andar a andar', ...(torreDiarioTexto().length ? torreDiarioTexto() : ['nenhuma subida registrada']));
         P.push('', '## Prey: pedidos e estado (2.11.58)', 'estado (' + (pb ? new Date(pb.em).toLocaleString('pt-BR') : 'ainda não lido') + '): ' + JSON.stringify(pb ? { prey: pb.prey, outras: pb.outras } : null).slice(0, 4000),
           'conta inteira (' + (pc ? new Date(pc.em).toLocaleString('pt-BR') : 'ainda não lida') + '): ' + JSON.stringify(pc ? { prey: pc.prey, outras: pc.outras } : null).slice(0, 4000));
         for (const [k, x] of Object.entries(pp).sort((a, b) => b[1].em - a[1].em)) P.push(k + ' | ' + new Date(x.em).toLocaleString('pt-BR') + ' | ' + x.texto); }
@@ -7815,7 +7816,7 @@
     pedirAoJogo(v3Filtro(Object.assign({ busca }, f)));
     setTimeout(() => { if (v3Consulta && Date.now() - v3Consulta.quando >= 8000) { v3Consulta = null; enviar('🔎 O jogo não respondeu à busca. Tente de novo.', true); } }, 8500);
   }
-  try { if (!est('v3PreyFreio', 0)) { salvar('preyDesligado', true); salvar('v3PreyFreio', Date.now()); } } catch (e) {} // 2.12.10: freio do Prey, uma vez
+  try { if (!est('preyPagoEm', 0)) { salvar('preyDesligado', false); salvar('preyPagoEm', Date.now()); } } catch (e) {} /* 2.130.0: ela pediu o Prey automático de volta em 19/12; liga uma vez */
   // 2.12.13: solta um anúncio para descer abaixo do custo, até um piso novo (padrão: 75% do preço atual)
   function v3Descer(pid, pisoNovo, calado) {
     const pl = planos[pid]; if (!pl) { if (!calado) enviar('Não achei plano de venda para o #' + pid + '.', true); return false; }
@@ -7830,10 +7831,11 @@
   function v3Comando(b, cru) {
     { const md = String(b || '').match(/^\/?(?:descer|desce|baixar piso) #?(\d{5,})(?: (\d{1,6}))?$/);
       if (md) { v3Descer(Number(md[1]), md[2] ? Number(md[2]) : 0, false); return true; } }
+    if (comandoTorre(b)) return true;
     { const mp = String(b || '').match(/^\/?prey (ligar|liga|desligar|desliga|manual|auto(?:matico)?)$/);
       if (mp) { const on = /^(lig|auto)/.test(mp[1]); salvar('preyDesligado', !on);
         for (const n of listaFamilia()) { try { publicarComando(n, { a: 'prey', p: on ? 1 : 0 }); } catch (e) {} }
-        enviar(on ? '✅ Prey automático ligado nas 4 contas (roleta grátis às 18h e escolha da espécie).' : '⏸️ Prey automático desligado nas 4 contas. A roleta e a escolha ficam com você.', true); return true; } }
+        enviar(on ? '✅ Prey automático ligado nas 4 contas: roleta grátis às 18h, roletadas pagas em Coins só para a espécie da caça (até 20 mi por dia na principal e 30 mi em cada extra) e escolha da espécie.' : '⏸️ Prey automático desligado nas 4 contas. A roleta e a escolha ficam com você.', true); return true; } }
     { const me = String(b || '').match(/^\/?extras? anunci(?:ar|o)(?: sozinh[ao])? (ligar|desligar|liga|desliga)$/);
       if (me) { const on = /^lig/.test(me[1]); salvar('v3ExtrasAnunciar', on); enviar(on ? '✅ As extras anunciam sozinhas o que compram pelo bot.' : '⏸️ As extras não anunciam mais sozinhas. Para anunciar: "capivara anunciar #código".', true); return true; } }
     { const mx = String(b || '').match(/^\/?extras? (?:entram|entrar) (?:em )?(tudo|pouco)$/);
@@ -8055,6 +8057,7 @@
     try { lerPasseTexto(texto); } catch (e) {} // 2.11.28
     if (texto.includes('"k":"diaSazonal"')) { try { diaEvento(texto); } catch (e) {} } // 2.11.43
     if (texto.includes('"prey')) { try { preyLer(texto); } catch (e) {} } // 2.11.44
+    if (torreSub || texto.startsWith('{"t":"torre"') || texto.includes('"k":"torreEntrou"')) { try { torreLer(texto); } catch (e) { console.warn('[monitor] torre', e); } }
     try { guardarTorneio(texto); } catch (e) {}
     try { anotarCaptura(texto); } catch (e) {}
     try { lerEstadoConta(texto); contarBatalha(texto); lerPvp(texto); lerCampo(texto); if (subida && texto.includes('"pkMud"')) conferirSubida(); } catch (e) {}
@@ -8523,6 +8526,7 @@
     return e ? { tier: 100 + e[0], numero: e[0], nivel: e[1], mult: e[2] } : null;
   }
   function cuidarDaOutland() {
+    if (torreSub) return;
     const t = Date.now(), loot = Number(PB.boosts.loot) || 0, cap = ativo(PB.boosts.captura, t) || ativo(PB.boosts.shiny, t), mov = est('outlandLoot', null);
     if (!PB.hunt || !PB.hunts.length || t - PB.t > 6 * 3600e3) return;
     if (ehOutland(PB.hunt) && !(mov && mov.para === PB.hunt)) salvar('outlandPrincipal', PB.hunt); // a Outland que ela escolheu à mão
@@ -8806,10 +8810,46 @@
       preyEstado.cartelas[ev.cartela || 0] = ev.c; salvar('preyEstado', preyEstado);
       if (ev.k === 'preyRoletou') {
         preyLog('roleta ' + (ev.custo ? 'com custo ' + ev.custo : 'grátis') + ' (' + ev.dia + '): ' + preyBonusTexto(ev.c) + ' (' + ev.c.est + ' estrela(s)); lista ' + (ev.c.lista || []).join(', '));
-        if (ev.custo > 0 && est('preyRolouDia', '') === ev.dia && Date.now() - est('preyRolouEm', 0) < 60e3) { salvar('preyDesligado', true); enviar('⚠️ A roleta do Prey que o bot pediu veio com custo (' + fmt(ev.custo) + '). Desliguei a roleta automática; me avise.', true); }
-        if (est('preyRolouDia', '') === ev.dia) setTimeout(preyEscolher, 3000); else preyVisto = { dia: ev.dia, t: Date.now() };
+        { const pg = est('preyPagoPedido', { em: 0 }), meu = Date.now() - pg.em < 60e3 && pg.dia === ev.dia && pg.categoria === ev.categoria, gratis = ev.categoria === 'tudo' && est('preyRolouDia', '') === ev.dia && Date.now() - est('preyRolouEm', 0) < 60e3;
+          if (ev.custo > (meu ? pg.custo : gratis ? 0 : Infinity)) { salvar('preyDesligado', true); enviar('⚠️ A roleta do Prey que o bot pediu custou ' + fmt(ev.custo) + ' Coins, mais do que eu esperava (' + fmt(meu ? pg.custo : 0) + '). Desliguei o Prey automático na principal. Para religar: prey ligar.', true); } }
+        if (est('preyRolouDia', '') === ev.dia) setTimeout(preyAvancar, 3000); else preyVisto = { dia: ev.dia, t: Date.now() };
       } else { preyLog('escolhido ' + ev.c.pk + ' (' + preyBonusTexto(ev.c) + ')'); try { cons.cicloChave = ''; salvarCons(); } catch (e) {} }
     }
+  }
+  /* Roletada paga do Prey. Decide o próximo passo da cartela do dia: roletar uma das três roletas ou escolher a espécie.
+     19/12/2026, pedido dela: "eu gostaria que ficasse automático, sim" e "vamos manter esses 30 milhões por agora".
+     Pedido gravado no clique dela em 19/12 19h00: {"t":"prey.roletar","cartela":0,"categoria":"pokemon","dia":"2026-12-20","n":2}; o n é quantas
+     roletadas daquela roleta já foram feitas; cada roleta custa 1 mi de Coins e dobra (prey.mjs: pokemon, bonus, estrelas, nessa ordem).
+     Só vale a espécie da caça de agora (a troca de caça pelo Prey fica para a função da caça do dia). Bônus que rende: spawn e captura; dano só
+     em caça de mais de um golpe (menos de 900 abates por hora). Limites: sem a espécie, a lista até 3 vezes (4 com spawn de 3 estrelas ou mais,
+     2 com bônus que não rende); com a espécie e bônus que não rende, o bônus até 4 vezes; com 1 estrela, as estrelas até 4 vezes (3 na captura);
+     spawn ou dano de 2 estrelas, uma vez. Teto do dia por conta: 30 mi nas extras, 20 mi na principal, contando o que ela roletou à mão. */
+  const PREY_CUSTO = 1e6, PREY_TETO_PRINCIPAL = 20e6, PREY_UM_GOLPE = 900, PREY_CATEGORIAS = ['pokemon', 'bonus', 'estrelas'];
+  const preyContagem = (c) => PREY_CATEGORIAS.map((x, i) => Math.max(0, Number(((c && c.n) || [])[i]) || 0));
+  const preyGasto = (c) => preyContagem(c).reduce((g, n) => g + PREY_CUSTO * (Math.pow(2, n) - 1), 0);
+  function preyPasso(c, alvos, umGolpe, teto) {
+    const n = preyContagem(c), b = String((c && c.bonus) || ''), e = Number(c && c.est) || 0, gasto = preyGasto(c);
+    const tem = ((c && c.lista) || []).map(Number).some((id) => (alvos || []).map(Number).includes(id));
+    const rende = b === 'spawn' || b === 'captura' || (b === 'dano' && !umGolpe);
+    const roletar = (i, limite) => (n[i] < limite && gasto + PREY_CUSTO * Math.pow(2, n[i]) <= teto ? { a: 'roletar', categoria: PREY_CATEGORIAS[i], n: n[i], custo: PREY_CUSTO * Math.pow(2, n[i]) } : null);
+    let passo = null;
+    if (!tem) passo = roletar(0, !rende ? 2 : b === 'spawn' && e >= 3 ? 4 : 3);
+    else if (!rende) passo = roletar(1, 4);
+    else if (e === 1) passo = roletar(2, b === 'captura' ? 3 : 4);
+    else if (e === 2 && b !== 'captura') passo = roletar(2, 1);
+    return passo || { a: 'escolher' };
+  }
+  const preyUmGolpe = () => { const h = (Date.now() - (farm.desde || 0)) / 3600e3; return !(h >= 0.5) || (farm.abates || 0) / h >= PREY_UM_GOLPE; };
+  function preyAvancar() {
+    const dia = chaveDiaPrey(), c = preyCartela();
+    if (est('preyDesligado', false) || !c || !Array.isArray(c.lista) || !c.lista.length || c.pk) return;
+    if (torreSub || !huntAtual || /^(centro|torre_)/.test(huntAtual)) return; /* a espécie da caça só é conhecida com a conta caçando */
+    const passo = preyPasso(c, v3IdsHunt(huntAtual), preyUmGolpe(), PREY_TETO_PRINCIPAL);
+    if (passo.a !== 'roletar') return preyEscolher();
+    if (Date.now() - est('preyPagoPedido', { em: 0 }).em < 45e3) return;
+    salvar('preyPagoPedido', { em: Date.now(), dia, categoria: passo.categoria, custo: passo.custo });
+    pedirAoJogo({ t: 'prey.roletar', cartela: 0, categoria: passo.categoria, dia, n: passo.n });
+    preyLog('pedi a roleta de ' + passo.categoria + ' por ' + fmt(passo.custo) + ' Coins (gasto de hoje antes dela: ' + fmt(preyGasto(c)) + ')');
   }
   function preyEscolher() {
     const dia = chaveDiaPrey(), c = preyCartela();
@@ -8845,9 +8885,9 @@
     const c = preyCartela();
     if (c && Array.isArray(c.lista) && c.lista.length) {
       if (c.pk) return;
-      if (est('preyRolouDia', '') === dia) return preyEscolher();
-      if (!preyVisto || preyVisto.dia !== dia) preyVisto = { dia, t: agora }; // roleta à mão: escolho depois de 15 min, se você não escolher
-      if (agora - preyVisto.t > 15 * 60e3) preyEscolher();
+      if (est('preyRolouDia', '') === dia) return preyAvancar();
+      if (!preyVisto || preyVisto.dia !== dia) preyVisto = { dia, t: agora }; // roleta à mão: sigo depois de 15 min, se você não escolher
+      if (agora - preyVisto.t > 15 * 60e3) preyAvancar();
       return;
     }
     if (!preyEstado) return; // ainda não vi o estado do Prey: não arrisco pedir roleta paga
@@ -8858,6 +8898,169 @@
     preyLog('pedi a roleta grátis de ' + dia);
   }
   setInterval(() => { try { preyCuidar(); } catch (e) { console.warn('[monitor] prey', e); } }, 60e3);
+
+  /* ---------- Torre Eterna: subida diária sozinha na principal e registro por andar (19/12/2026) ----------
+     Pedido dela de 19/12 19h45 e 22h34: "amanhã você teste fazer sozinho com os 3", "vamos manter esse negócio de ficar fazendo a torre",
+     "chegar no nível 10 pra matar o boss já com nenhum Pokémon em baixa", "escolher qual Pokémon lutar em cada andar".
+     Pedidos gravados no clique dela em 19/12: {"t":"torre.info"}, {"t":"torre.entrar","alvo":30}, {"t":"torre.escolher","opcao":"dano"|"defesa"|"cura"}.
+     Eventos: torreEntrou, torreAndar (andar, nivel, tipo, total), torreEscolha, torreFim (andarMax, motivo, resumo). Regras (torre.mjs): uma entrada
+     por dia, custo alvo/10 em Boss Token, nada cura lá dentro, só luta quem está até 5 níveis acima da treinadora ou é o inicial (podeUsarPokemon).
+     O que decide: entra uma vez por dia, 12 minutos depois das 18h, se há token; no andar comum escolhe defesa (o padrão do jogo é dano) e depois
+     de chefe escolhe cura; troca quem luta quando a vida dele cai abaixo da metade e há outro mais inteiro, para a cura do chefe pegar todos de pé.
+     Alvo: 20 na primeira subida; se a equipe cair antes, passa a 10 (o chefe do 10 é o único ao alcance) até ela mandar "torre alvo N". */
+  const TORRE_ESPERA_MIN = 12, TORRE_TROCA_VIDA = 0.5, TORRE_TROCA_FOLGA = 0.15, TORRE_ALVOS = [10, 20, 30, 40, 50, 60, 100];
+  const torreCfg = () => Object.assign({ ligada: true, alvo: 20 }, est('torreCfg', null) || {});
+  let torreSub = est('torreSub', null);
+  const torreSalvar = () => salvar('torreSub', torreSub);
+  const torrePodeLutar = (p, nivelTr) => !!p && (!!p.starter || (Number(p.level) || 0) <= (Number(nivelTr) || 0) + 5);
+  function torreEntra(info, cfg) {
+    if (!cfg.ligada) return 'a Torre automática está desligada';
+    if (!info || !info.ligada) return 'o jogo diz que a Torre está fechada';
+    if (info.usadaHoje || info.ativa) return 'a entrada de hoje já foi usada';
+    const custo = cfg.alvo / 10;
+    if (!((Number(info.tokens) || 0) >= custo)) return 'faltam Boss Tokens (tenho ' + (Number(info.tokens) || 0) + ' e o alvo ' + cfg.alvo + ' custa ' + custo + ')';
+    return '';
+  }
+  const torreOpcao = (tipo) => (tipo === 'comum' ? 'defesa' : 'cura');
+  function torreQuemLuta(vidas, ativoId) {
+    const vivos = (vidas || []).filter((v) => v.hp > 0 && v.max > 0), parte = (v) => v.hp / v.max;
+    if (!vivos.length) return null;
+    const melhor = vivos.slice().sort((x, y) => parte(y) - parte(x))[0], a = vivos.find((v) => v.id === ativoId);
+    if (!a) return melhor.id;
+    return parte(a) < TORRE_TROCA_VIDA && parte(melhor) > parte(a) + TORRE_TROCA_FOLGA ? melhor.id : a.id;
+  }
+  function torreTrocas(time, todos, nivelTr, ocupados) {
+    const fora = (todos || []).filter((p) => (p.slot === null || p.slot === undefined) && torrePodeLutar(p, nivelTr) && (Number(p.level) || 0) >= 0.8 * nivelTr && !(ocupados || []).includes(p.id)).sort((x, y) => (y.poder || 0) - (x.poder || 0));
+    return (time || []).filter((p) => !torrePodeLutar(p, nivelTr)).sort((x, y) => x.slot - y.slot).map((p, i) => (fora[i] ? { sai: p, entra: fora[i], slot: p.slot } : null)).filter(Boolean);
+  }
+  function torreTexto() {
+    const c = torreCfg(), u = est('torreUltima', null);
+    return 'Torre Eterna automática ' + (c.ligada ? 'ligada: uma subida por dia na principal, ' + TORRE_ESPERA_MIN + ' min depois das 18h, alvo ' + c.alvo + ' (' + c.alvo / 10 + ' Boss Token), defesa nos andares comuns, cura depois do chefe, troca de quem luta abaixo de metade da vida' : 'desligada') +
+      '. ' + (u ? 'Última subida (' + quando(u.fim) + '): alvo ' + u.alvo + ', andar ' + u.andarMax + ', ' + u.motivo + ', ' + Math.round(u.tempoMs / 60e3) + ' min, XP ' + fmt(u.xp) + ', ' + u.capturas + ' capturas, ' + u.chefes + ' chefe(s), ' + u.drops + ' drop(s).' : 'Nenhuma subida registrada ainda.') + (est('torreNota', '') ? ' ' + est('torreNota', '') : '');
+  }
+  function torreDiarioTexto() {
+    const u = est('torreUltima', null); if (!u || !u.andares || !u.andares.length) return [];
+    return u.andares.map((a) => 'andar ' + a.andar + ' (Nv ' + a.nivel + ', ' + a.tipo + '): ' + Math.round(((a.fim || u.fim) - a.inicio) / 1e3) + ' s; selvagens: ' + (Object.keys(a.especies || {}).map((n) => n + ' ×' + a.especies[n]).join(', ') || 'nenhum visto') + '; lutou: ' + ((a.lutou || []).join(', ') || '?') + '; vida no fim: ' + (a.vidas || []).map((v) => v.nome + ' ' + Math.round(100 * v.hp / Math.max(1, v.max)) + '%').join(', ') + (a.opcao ? '; escolha: ' + a.opcao : ''));
+  }
+  function torreVoltar(motivo) {
+    const v = torreSub && torreSub.volta, desfazer = (torreSub && torreSub.desfazer) || []; torreSub = null; torreSalvar();
+    if (!v || !v.slug) return;
+    setTimeout(() => { /* devolve a equipe que ela montou e volta para a caça de antes */
+      if (huntAtual === v.slug && !desfazer.length) return;
+      const passos = [{ t: 'centro.ir' }];
+      for (const d of desfazer) passos.push({ t: 'team.move', pokemonId: d.sai, slot: null }, { t: 'team.move', pokemonId: d.entra, slot: d.slot });
+      executar(passos.concat(v.ativo ? [{ t: 'team.active', pokemonId: v.ativo }] : [], [{ t: 'hunt.select', slug: v.slug }]));
+      setTimeout(() => { if (huntAtual !== v.slug) enviar('⚠️ Torre: ' + motivo + ' e eu não consegui voltar para a caça ' + v.slug + ' (o jogo mostra ' + (huntAtual || '?') + '). Mande "hunt ' + v.slug.split('_')[0] + '".', true); }, 45e3 + desfazer.length * 5e3);
+    }, 15e3);
+  }
+  function torreComecar(info) {
+    lerConta((c) => {
+      const cfg = torreCfg(), e = c && c.e;
+      if (!e || !c.time || !c.time.length) { salvar('torreNota', 'Em ' + quando(Date.now()) + ' não entrei: não consegui ler a conta.'); return; }
+      const nivelTr = Number(e.level) || 0, casa = [].concat(...(((e.casa || {}).lista || []).map((x) => x.postos || [])));
+      const guardados = ((e.automation || (contaCache.e && contaCache.e.automation) || {}).pokemonTravado || []).map(Number); /* só entra na equipe quem ela travou (os que ela guarda) */
+      const trocas = torreTrocas(c.time, Array.from(c.todos.values()).filter((p) => guardados.includes(Number(p.id))), nivelTr, casa);
+      const equipe = c.time.filter((p) => torrePodeLutar(p, nivelTr)).concat(trocas.map((t) => t.entra)).sort((x, y) => (x.level || 0) - (y.level || 0));
+      if (!equipe.length) { salvar('torreNota', 'Em ' + quando(Date.now()) + ' não entrei: ninguém da equipe pode lutar (trava de 5 níveis).'); return; }
+      torreSub = { fase: 'entrando', em: Date.now(), alvo: cfg.alvo, volta: { slug: e.huntSlug || huntAtual, ativo: e.activeId || null }, ativo: equipe[0].id, trocaEm: 0, andares: [],
+        vidas: equipe.map((p) => ({ id: p.id, nome: p.nome, nivel: p.level, hp: Number(p.maxHp) || 1, max: Number(p.maxHp) || 1 })), trocas: trocas.map((t) => t.sai.nome + ' Nv ' + t.sai.level + ' por ' + t.entra.nome + ' Nv ' + t.entra.level),
+        desfazer: trocas.map((t) => ({ sai: t.entra.id, entra: t.sai.id, slot: t.slot })) };
+      torreSalvar();
+      const passos = [{ t: 'centro.ir' }];
+      for (const t of trocas) passos.push({ t: 'team.move', pokemonId: t.sai.id, slot: null }, { t: 'team.move', pokemonId: t.entra.id, slot: t.slot });
+      passos.push({ t: 'team.active', pokemonId: equipe[0].id }, { t: 'torre.entrar', alvo: cfg.alvo });
+      executar(passos);
+      setTimeout(() => { if (torreSub && torreSub.fase === 'entrando') { enviar('⚠️ Torre: pedi a entrada (alvo ' + cfg.alvo + ') e o jogo não confirmou em 1 minuto. Voltei para a caça; a entrada de hoje pode ainda estar livre.', true); torreVoltar('a entrada não foi confirmada'); } }, 60e3 + passos.length * 2500);
+    });
+  }
+  function torreAndarAtual() { return torreSub && torreSub.andares.length ? torreSub.andares[torreSub.andares.length - 1] : null; }
+  function torreFecharAndar(opcao) {
+    const a = torreAndarAtual(); if (!a || a.fim) return;
+    a.fim = Date.now(); a.vidas = torreSub.vidas.map((v) => ({ nome: v.nome, hp: v.hp, max: v.max })); if (opcao) a.opcao = opcao;
+  }
+  function torreTrocarSePreciso() {
+    if (!torreSub || torreSub.manual || torreSub.fase !== 'dentro' || Date.now() - torreSub.trocaEm < 15e3) return;
+    const quem = torreQuemLuta(torreSub.vidas, torreSub.ativo);
+    if (!quem || quem === torreSub.ativo) return;
+    torreSub.trocaEm = Date.now(); torreSub.ativo = quem; torreSalvar();
+    pedirAoJogo({ t: 'team.active', pokemonId: quem });
+  }
+  function torreLer(texto) {
+    if (texto.startsWith('{"t":"torre","info"')) {
+      const pend = est('torrePedido', 0); if (!(Date.now() - pend < 30e3)) return;
+      salvar('torrePedido', 0);
+      let j = null; try { j = JSON.parse(texto); } catch (e) { return; }
+      const motivo = torreEntra(j.info, torreCfg());
+      if (motivo) {
+        salvar('torreNota', 'Em ' + quando(Date.now()) + ' não entrei: ' + motivo + '.');
+        if (/Boss Token/.test(motivo)) { /* sem token: tenta de novo a cada 30 min e avisa uma vez no dia */
+          const dia = chaveDiaPrey(); salvar('torreDia', ''); salvar('torreTentarEm', Date.now() + 30 * 60e3);
+          if (est('torreAvisoDia', '') !== dia) { salvar('torreAvisoDia', dia); enviar('🗼 Torre: ainda não subi hoje, ' + motivo + '. A regra de estoque compra a até 6 Gemas e eu tento de novo a cada 30 minutos. Se quiser subir já, compre os tokens no Mercado.', true); }
+        }
+        return;
+      }
+      salvar('torreNota', ''); return torreComecar(j.info);
+    }
+    if (!torreSub && texto.includes('"k":"torreEntrou"') && contaCache && contaCache.e) { /* subida feita à mão: só registro, sem escolher nem trocar */
+      const nv = Number(contaCache.e.level) || 0;
+      torreSub = { fase: 'entrando', manual: true, em: Date.now(), alvo: 0, volta: null, ativo: contaCache.e.activeId || 0, trocaEm: 0, andares: [], trocas: [],
+        vidas: (contaCache.time || []).filter((p) => torrePodeLutar(p, nv)).map((p) => ({ id: p.id, nome: p.nome, nivel: p.level, hp: Number(p.maxHp) || 1, max: Number(p.maxHp) || 1 })) };
+    }
+    if (!torreSub) return;
+    if (texto.startsWith('{"t":"estado"')) {
+      const at = texto.match(/"activeId":(\d+)/); if (at && torreSub.fase === 'dentro') torreSub.ativo = Number(at[1]);
+      const esc = texto.match(/"escolha":\{"tipo":"([a-z]+)"/), an = texto.match(/"torre":\{"andar":(\d+)/);
+      if (esc && an && torreSub.fase === 'dentro' && torreSub.escolhido !== Number(an[1])) {
+        torreSub.escolhido = Number(an[1]); const opcao = torreSub.manual ? '' : torreOpcao(esc[1]); torreFecharAndar(opcao); torreSalvar();
+        if (opcao) setTimeout(() => pedirAoJogo({ t: 'torre.escolher', opcao }), 1500);
+      }
+      return;
+    }
+    if (!texto.startsWith('{"t":"batalha"')) return;
+    let j = null; try { j = JSON.parse(texto); } catch (e) { return; }
+    for (const ev of (j && j.ev) || []) {
+      if (!ev) continue;
+      if (ev.k === 'torreEntrou') { torreSub.fase = 'dentro'; torreSub.alvo = ev.alvo; torreSub.inicio = Date.now(); torreSub.andares.push({ andar: ev.andar || 1, nivel: 20, tipo: 'comum', inicio: Date.now(), especies: {}, lutou: [] }); torreSalvar(); }
+      else if (ev.k === 'torreAndar') { torreFecharAndar(); torreSub.andares.push({ andar: ev.andar, nivel: ev.nivel, tipo: ev.tipo, inicio: Date.now(), especies: {}, lutou: [] }); torreSalvar(); torreTrocarSePreciso(); }
+      else if (ev.k === 'torreEscolha' && ev.opcao === 'cura') { for (const v of torreSub.vidas) if (v.hp > 0) v.hp = Math.min(v.max, v.hp + 0.15 * v.max); torreSalvar(); }
+      else if (ev.k === 'ataque' && ev.por === 'selvagem' && torreSub.fase === 'dentro') {
+        const v = torreSub.vidas.find((x) => x.id === torreSub.ativo), a = torreAndarAtual();
+        if (v) { v.hp = Math.max(0, Number(ev.hpAlvo) || 0); if (a && !a.lutou.includes(v.nome)) a.lutou.push(v.nome); if (!v.hp) torreSub.trocaEm = 0; torreTrocarSePreciso(); }
+      }
+      else if (ev.k === 'morte' && ev.quem === 'selvagem' && torreSub.fase === 'dentro') { const a = torreAndarAtual(); if (a && ev.nome) a.especies[ev.nome] = (a.especies[ev.nome] || 0) + 1; }
+      else if (ev.k === 'torreFim') {
+        torreFecharAndar(); const r = ev.resumo || {}, alvo = ev.alvo || torreSub.alvo;
+        const u = { fim: Date.now(), alvo, andarMax: ev.andarMax || 0, motivo: ev.vitoria ? 'vitória' : String(ev.motivo || 'fim'), tempoMs: ev.tempoMs || 0, xp: r.xp || 0, abates: r.abates || 0, capturas: r.capturas || 0, chefes: r.chefes || 0, drops: r.drops || 0, andares: torreSub.andares, trocas: torreSub.trocas || [] };
+        salvar('torreUltima', u);
+        let nota = '';
+        if (!torreSub.manual && !ev.vitoria && alvo > 10 && u.andarMax < alvo) { const c = torreCfg(); c.alvo = 10; salvar('torreCfg', c); nota = ' A equipe caiu antes do ' + alvo + ', então as próximas subidas vão com alvo 10 (1 token). Para mudar: torre alvo 20.'; }
+        const a10 = u.andares.find((x) => x.andar === 9) || u.andares[u.andares.length - 1];
+        if (!torreSub.manual) enviar('🗼 Torre: subi com alvo ' + alvo + ' e parei no andar ' + u.andarMax + ' (' + u.motivo + ') em ' + Math.round(u.tempoMs / 60e3) + ' min. XP ' + fmt(u.xp) + ', ' + u.abates + ' abates, ' + u.capturas + ' capturas, ' + u.chefes + ' chefe(s), ' + u.drops + ' drop(s).' +
+          (u.trocas.length ? ' Só para a subida, troquei na equipe ' + u.trocas.join('; ') + ' (quem saiu está acima do limite de nível); já devolvi.' : '') + (a10 && a10.vidas ? ' Vida no fim do andar ' + a10.andar + ': ' + a10.vidas.map((v) => v.nome + ' ' + Math.round(100 * v.hp / Math.max(1, v.max)) + '%').join(', ') + '.' : '') + nota + ' O andar a andar está no relatório.', true);
+        torreVoltar('a subida acabou');
+      }
+    }
+  }
+  function torreCuidar(forcar) {
+    const cfg = torreCfg(), agora = Date.now(), dia = chaveDiaPrey(agora);
+    if (torreSub && agora - torreSub.em > 3 * 3600e3) { torreSub = null; torreSalvar(); }
+    if (torreSub || subida || !cfg.ligada && !forcar) return;
+    if (!forcar && (agora < est('torreTentarEm', 0) || est('torreDia', '') === dia || dia !== chaveDiaPrey(agora - TORRE_ESPERA_MIN * 60e3) || agora - preyInicio < 3 * 60e3 || agora < transicaoAte)) return;
+    if (!huntAtual || /^(centro|torre_)/.test(huntAtual)) return;
+    if (!forcar && !est('preyDesligado', false) && !((preyCartela() || {}).pk) && dia !== chaveDiaPrey(agora - 45 * 60e3)) return; /* primeiro o Prey do dia, que usa a caça de agora; no máximo 45 min de espera */
+    salvar('torreDia', dia); salvar('torrePedido', agora);
+    pedirAoJogo({ t: 'torre.info' });
+  }
+  setInterval(() => { try { torreCuidar(); } catch (e) { console.warn('[monitor] torre', e); } }, 60e3);
+  function comandoTorre(b) {
+    const m = String(b || '').match(/^\/?torre(?: (ligar|liga|desligar|desliga|agora|alvo (\d+)))?$/); if (!m) return false;
+    const c = torreCfg();
+    if (/^lig/.test(m[1] || '')) { c.ligada = true; salvar('torreCfg', c); }
+    else if (/^deslig/.test(m[1] || '')) { c.ligada = false; salvar('torreCfg', c); }
+    else if (m[2]) { const n = Number(m[2]); if (!TORRE_ALVOS.includes(n)) { enviar('O alvo da Torre tem de ser um destes: ' + TORRE_ALVOS.join(', ') + '.', true); return true; } c.alvo = n; salvar('torreCfg', c); }
+    else if (m[1] === 'agora') { if (torreSub) enviar('Já tem uma subida em andamento.', true); else { enviar('🗼 Pedindo a Torre agora (alvo ' + c.alvo + ')...', true); torreCuidar(true); } return true; }
+    enviar('🗼 ' + torreTexto(), true); return true;
+  }
 
   // ---------- 2.11.43: conselheiro de hunt (pedido dela em 20/11, com teste automático sem perguntar) ----------
   // O jogo leva ~3,5 s por abate (hunt-analyser.mjs): nenhuma hunt passa de ~1.000 abates/h e o caçador só precisa matar num golpe.
@@ -9145,7 +9348,8 @@
     const L = [];
     L.push('🎯 Conselheiro de hunt: ' + (!cons.on ? 'desligado ("conselheiro retomar")' : Date.now() < cons.pausaAte ? 'parado até ' + z(cons.pausaAte) : cons.estado === 'livre' ? 'ligado' : cons.estado === 'testando' ? 'testando ' + nomeOp(cons.alvo) : cons.estado === 'ficando' ? 'ficando em ' + nomeOp(cons.alvo) + ' até ' + horaMin(cons.alvo.ate || fimDoDiaCons()) : 'voltando para a base') + '.');
     L.push('Base: ' + (cons.base ? nomeOp(cons.base) : 'ainda não definida (10 min parado na mesma caça)') + (cons.baseMed ? ' (' + Math.round(cons.baseMed.kph) + ' abates/h, bola ' + pctBr(chanceDe(cons.baseMed, bolaRef(cons.baseMed))) + ', XP ' + dec(cons.baseMed.xpH / 1e6) + ' mi/h)' : '') + '.');
-    { const pc = preyCartela(); L.push('Prey de hoje: ' + (pc && pc.lista ? preyBonusTexto(pc) + ' (' + pc.est + ' estrela(s))' + (pc.pk ? ', escolhido ' + pc.pk : ', ainda sem escolha') : est('preyDesligado', false) ? 'roleta automática desligada' : 'ainda não roletado') + '.'); }
+    L.push(torreTexto());
+    { const pc = preyCartela(); L.push('Prey de hoje: ' + (pc && pc.lista ? preyBonusTexto(pc) + ' (' + pc.est + ' estrela(s))' + (pc.pk ? ', escolhido ' + pc.pk : ', ainda sem escolha') : est('preyDesligado', false) ? 'roleta automática desligada' : 'ainda não roletado') + '. Prey automático ' + (est('preyDesligado', false) ? 'desligado' : 'ligado: roleta grátis às 18h, roletadas pagas em Coins só para a espécie da caça (teto de ' + fmt(PREY_TETO_PRINCIPAL) + ' por dia na principal e 30.000.000 em cada extra) e escolha da espécie') + (pc ? '; gasto de hoje em roletadas: ' + fmt(preyGasto(pc)) + ' Coins' : '') + '.'); }
     L.push('Tipo do dia: ' + ((dia && dia.tipo) || '?') + '. Shield do Novato: ' + (alvoA ? (nv < alvoA ? 'ligado (você no Nv ' + nv + ', vale até o ' + alvoA + ')' : 'acabou (mediana dos veteranos: Nv ' + alvoA + ')') : '?') + '.');
     if (cons.cand && cons.cand.length) L.push('Candidatas (' + z(cons.candEm || 0) + '): ' + cons.cand.slice(0, curto ? 4 : 8).map((o) => nomeOp(o) + ' (' + vezesBr(o.eff) + ' de tipo, shiny ~' + o.valor + ', ' + vezesBr(o.rel) + ' da base, ' + o.giro + '/semana)').join('; ') + '.');
     const rs = Object.entries(cons.res).sort((a, b) => b[1].t - a[1].t).slice(0, curto ? 4 : 12);
@@ -9356,5 +9560,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
