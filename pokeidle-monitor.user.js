@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.133.0
+// @version      2.134.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -4244,6 +4244,9 @@
       if (fam.length) reg[6] = fam;
       if (L) { if (totalAgora) L.totalMax = Math.max(L.totalMax || 0, totalAgora); if (fam.length) L.familia = fam; }
       if (ev.fase === 'fim') reg[4] = ev.perdeu ? 'perdeu' : ev.ok ? 'ganhou' : String(ev.msg || 'terminou');
+      if (ev.fase === 'fim' && ev.perdeu && L && estoquePorVia(L.via)) { /* 20/12 16h09, pedido dela: sorteio perdido de item de estoque (Boss Token barato) não ocupa a lista dos 200; vira uma contagem do dia */
+        lista.splice(lista.indexOf(reg), 1); salvar('estoqueSorteios', estoqueSorteioPerdido(est('estoqueSorteios', null), L.via, reg[2] || 0, Date.now()));
+      }
       while (lista.length > 200) lista.shift();
       salvar('sorteios', lista);
       if (!L) continue;
@@ -4951,6 +4954,13 @@
   function estoqueTem(id) { const o = (itensAoVivo && itensAoVivo.o) || (contaCache && contaCache.e && contaCache.e.items) || null; return o ? Number(o[id] || 0) : null; }
   function estoqueEmLance(via) { let n = 0; for (const L of lances.values()) if (L.via === via && !L.fim && (!L.enviado || Date.now() - L.enviadoEm < 3 * 60e3)) n += L.r.qtdCompra || 1; return n; }
   function estoqueCompradoNoDia(via) { return (est('comprasLog', []) || []).filter((c) => c.via === via && Date.now() - c.em < 864e5).reduce((n, c) => n + (c.qtd || 1), 0); }
+  const estoquePorVia = (via) => Object.values(ESTOQUES).find((e) => e.via === via) || null;
+  function estoqueSorteioPerdido(antes, via, participantes, agora) {
+    const dia = new Date(agora - 3 * 3600e3).toISOString().slice(0, 10), o = antes && antes.dia === dia ? Object.assign({}, antes) : { dia, vias: {} };
+    const v = Object.assign({ n: 0, min: 0, max: 0 }, (o.vias || {})[via]);
+    v.n += 1; if (participantes > 0) { v.min = v.min ? Math.min(v.min, participantes) : participantes; v.max = Math.max(v.max, participantes); }
+    o.vias = Object.assign({}, o.vias, { [via]: v }); return o;
+  }
   const alvoDoEstoque = (e, preco) => (e.barato && preco > 0 && preco <= e.barato ? e.alvoBarato : e.alvo);
   function estoqueFalta(id, preco) {
     const e = estoqueCfg(id); if (!e || est(e.desliga, false) || est('lancePausado', false)) return 0;
@@ -4982,7 +4992,7 @@
   }
   function textoEstoques() {
     return Object.keys(ESTOQUES).map((id) => { const e = estoqueCfg(id), t = estoqueTem(id), m = mediaEmGemas(id);
-      return e.nome + ': ' + (t === null ? '?' : t) + ' de ' + e.alvo + (est(e.desliga, false) ? ', desligado' : e.fixo ? ', a até ' + e.fixo + ' Gemas' + (e.barato ? ' (a ' + e.barato + ' ou menos, até ter ' + e.alvoBarato + '); compradas em 48 h: ' + (est('comprasLog', []) || []).filter((c) => c.via === e.via && Date.now() - c.em < 2 * 864e5).reduce((n, c) => n + (c.qtd || 1), 0) : '') :
+      return e.nome + ': ' + (t === null ? '?' : t) + ' de ' + e.alvo + (est(e.desliga, false) ? ', desligado' : e.fixo ? ', a até ' + e.fixo + ' Gemas' + (e.barato ? ' (a ' + e.barato + ' ou menos, até ter ' + e.alvoBarato + '); compradas em 48 h: ' + (est('comprasLog', []) || []).filter((c) => c.via === e.via && Date.now() - c.em < 2 * 864e5).reduce((n, c) => n + (c.qtd || 1), 0) + (() => { const x = ((est('estoqueSorteios', null) || {}).vias || {})[e.via]; return x ? '; sorteios perdidos hoje: ' + x.n + (x.max ? ' (de ' + fmt(x.min) + ' a ' + fmt(x.max) + ' participantes)' : '') : ''; })() : '') :
         ', a até ' + Math.round(e.desconto * 100) + '% abaixo do menor entre a média do Mercado e os anúncios mais baratos (pela média de hoje, teto ' + fmt(tetoDoEstoque(e, m, [])) + '), no máximo ' + e.porDia + ' por dia'); }).join('; ');
   }
   function recebeuResumoItens(j) {
@@ -9561,5 +9571,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { estoqueSorteioPerdido, lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

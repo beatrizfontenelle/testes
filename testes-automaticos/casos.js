@@ -2151,3 +2151,13 @@ caso('20/12 09h02, reclamação dela: com a semana do PvP virada e ela em Platin
   T.lerPvp(rank('platina', 'II', 120, 5100));
   igual(T.v3Painel().pvp.semana, 'Platina II, 5.100º', 'depois da virada, com menos de 300 pontos, o painel já mostra Platina');
 });
+
+caso('20/12 16h09, reclamação dela: uns 45 sorteios perdidos de Boss Token barato num dia encheram a lista dos 200 sorteios; passam a ser só uma contagem do dia', () => {
+  const { T } = principal(1156);
+  const t = Date.parse('2026-12-20T15:00:00-03:00');
+  let o = T.estoqueSorteioPerdido(null, 'estoque do boss', 1156, t);
+  o = T.estoqueSorteioPerdido(o, 'estoque do boss', 543, t + 60e3);
+  o = T.estoqueSorteioPerdido(o, 'estoque do boss', 0, t + 120e3);
+  igual(JSON.stringify(o.vias['estoque do boss']), '{"n":3,"min":543,"max":1156}', 'conta os perdidos e guarda a faixa de participantes');
+  igual(T.estoqueSorteioPerdido(o, 'estoque do boss', 800, t + 864e5).vias['estoque do boss'].n, 1, 'no dia seguinte a contagem recomeça');
+});
