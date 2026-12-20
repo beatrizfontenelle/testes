@@ -2161,3 +2161,24 @@ caso('20/12 16h09, reclamação dela: uns 45 sorteios perdidos de Boss Token bar
   igual(JSON.stringify(o.vias['estoque do boss']), '{"n":3,"min":543,"max":1156}', 'conta os perdidos e guarda a faixa de participantes');
   igual(T.estoqueSorteioPerdido(o, 'estoque do boss', 800, t + 864e5).vias['estoque do boss'].n, 1, 'no dia seguinte a contagem recomeça');
 });
+
+caso('20/12 16h21, pedido dela ("o do boss a gente sabe até antes de começar o dia"; "qual que é o melhor Pokémon contra cada um"): no andar de chefe luta quem tem a melhor troca de tipo, pesada pela vida', () => {
+  const { T } = principal(1156);
+  igual(T.torreChefes(2, 10).map((c) => c[0]).join(), 'Regirock', 'rotação 2 (Hoenn), andar 10: Regirock');
+  igual(T.torreChefes(2, 20).map((c) => c[0]).join(), 'Regice', 'rotação 2, andar 20: Regice');
+  igual(T.torreChefes(1, 10).map((c) => c[0]).join() + '/' + T.torreChefes(1, 20).map((c) => c[0]).join(), 'Articuno/Zapdos', 'rotação 1 (Kanto e Johto), a da subida dela de 19/12');
+  igual(T.torreChefes(5, 10).map((c) => c[0]).join(' e '), 'Tapu Koko e Zeraora', 'andar com dois chefes');
+  igual(T.torreChefes(2, 7).length + T.torreChefes(9, 10).length, 0, 'andar comum ou rotação desconhecida: sem chefe');
+  const rock = T.torreChefes(2, 10), gelo = T.torreChefes(2, 20);
+  igual([['WATER'], ['GRASS', 'POISON'], ['ROCK', 'DARK']].map((t) => T.torreTroca(t, rock)).join(), '2,2,1', 'contra o Regirock: Blastoise 2, Venusaur 2 (Pedra bate normal em Planta e em Veneno), Tyranitar 1');
+  igual([['WATER'], ['GRASS', 'POISON'], ['ROCK', 'DARK']].map((t) => T.torreTroca(t, gelo)).join(), '2,0.5,2', 'contra o Regice: Blastoise 2 (Gelo bate pela metade em Água), Venusaur 0,5, Tyranitar 2');
+  const v = (id, tipos, hp) => ({ id, tipos, hp, max: 100 });
+  const eq = [v(1, ['WATER'], 70), v(2, ['GRASS', 'POISON'], 70), v(3, ['ROCK', 'DARK'], 70)];
+  igual(T.torreQuemLuta(eq, 3, rock), 1, 'Regirock com os três iguais de vida: sai o Tyranitar e entra o Blastoise (empatado com o Venusaur)');
+  igual(T.torreQuemLuta(eq, 2, gelo), 1, 'Regice: sai o Venusaur, que apanha em dobro, e entra o Blastoise (empatado com o Tyranitar)');
+  igual(T.torreQuemLuta([v(1, ['WATER'], 20), v(2, ['GRASS', 'POISON'], 70), v(3, ['ROCK', 'DARK'], 70)], 3, rock), 2, 'Blastoise com 20% de vida: vai o Venusaur');
+  igual(T.torreQuemLuta([v(1, ['WATER'], 55), v(2, ['GRASS', 'POISON'], 50), v(3, ['ROCK', 'DARK'], 100)], 3, rock), 3, 'ganho menor que 15% (2 × 55% contra 1 × 100%) não tira o ativo');
+  igual(T.torreQuemLuta([v(1, ['WATER'], 0), v(2, ['GRASS', 'POISON'], 0), v(3, ['ROCK', 'DARK'], 5)], 1, rock), 3, 'só um de pé: é ele');
+  igual(T.torreQuemLuta(eq, 3, []), 3, 'andar comum: vale a regra da vida');
+  igual(T.torreQuemLuta([v(1, [], 70), v(2, undefined, 80)], 1, rock), 1, 'sem tipos lidos, a troca vale 1 para todos e decide a vida com a folga de 15%');
+});
