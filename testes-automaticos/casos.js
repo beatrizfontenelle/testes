@@ -2142,3 +2142,12 @@ caso('19/12 18h02 a 18h27, subida dela à mão (alvo 30, caiu no 13): o monitor 
   contem(T.torreDiarioTexto()[0], 'andar 1 (Nv 20, comum)', 'diário do andar 1');
   contem(T.torreDiarioTexto()[0], 'Magcargo ×1; lutou: Blastoise; vida no fim: Blastoise 38%, Tyranitar 100%', 'espécie vista, quem lutou e a vida no fim do andar');
 });
+
+caso('20/12 09h02, reclamação dela: com a semana do PvP virada e ela em Platina, o painel seguia dizendo "Diamante III"; o painel mostra a liga que o jogo mandou por último', () => {
+  const { T } = principal(1156);
+  const rank = (tier, div, pontos, pos) => '{"t":"pvp","rank":{"tierId":"' + tier + '","divisaoNum":"' + div + '","pontos":' + pontos + ',"posicao":' + pos + ',"pico":' + pontos + ',"vitorias":1,"derrotas":1,"sequencia":0,"totalClassificados":9000}}';
+  T.lerPvp(rank('diamante', 'III', 2400, 2597));
+  igual(T.v3Painel().pvp.semana, 'Diamante III, 2.597º', 'semana fechada em Diamante III');
+  T.lerPvp(rank('platina', 'II', 120, 5100));
+  igual(T.v3Painel().pvp.semana, 'Platina II, 5.100º', 'depois da virada, com menos de 300 pontos, o painel já mostra Platina');
+});
