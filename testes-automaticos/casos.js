@@ -2168,6 +2168,17 @@ caso('20/12 18h12 a 18h52, primeira subida sozinha (andar 17) e pedido dela das 
   contem(T.torreDiarioTexto()[1], 'tipos lidos: Doduo NORMAL/FLYING, Dodrio NORMAL/FLYING; lutou: Venusaur', 'o diário mostra os tipos lidos e quem lutou');
 });
 
+caso('20/12 20h56, pedido dela ("pode deixar esse comando também para as equipes nas extras"): o Marshtomp Nv 40 da CapivaraZen tinha de entrar na equipe à mão; "capivara equipe #código" põe no primeiro lugar livre e "equipe tirar #código" tira', () => {
+  const { X } = extra(5000);
+  igual(X.equipeVaga([{ slot: 0 }, { slot: 1 }, { slot: 3 }]), 2, 'primeiro lugar livre da equipe');
+  igual(X.equipeVaga([{ slot: 0 }, { slot: 1 }, { slot: 2 }, { slot: 3 }, { slot: 4 }]), -1, 'equipe cheia: não tira ninguém sozinho');
+  igual(X.equipeVaga([]), 0, 'equipe vazia: lugar 0');
+  const fs = require('fs'), mon = fs.readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8'), ext = fs.readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
+  contem(mon, "publicarComando(nick, { a: 'equipe', pid: Number(me[2]), tirar: me[1] ? 1 : 0 });", 'a principal repassa o comando de equipe à extra');
+  contem(ext, "if (a === 'equipe') return cmdEquipe(s, fim, nome, ap);", 'a extra atende o comando de equipe');
+  contem(ext, "if (pid === Number(S.activeId)) return fim('não tiro o pokemon que está lutando'", 'quem está lutando não sai da equipe por comando');
+});
+
 caso('20/12 09h02, reclamação dela: com a semana do PvP virada e ela em Platina, o painel seguia dizendo "Diamante III"; o painel mostra a liga que o jogo mandou por último', () => {
   const { T } = principal(1156);
   const rank = (tier, div, pontos, pos) => '{"t":"pvp","rank":{"tierId":"' + tier + '","divisaoNum":"' + div + '","pontos":' + pontos + ',"posicao":' + pos + ',"pico":' + pontos + ',"vitorias":1,"derrotas":1,"sequencia":0,"totalClassificados":9000}}';

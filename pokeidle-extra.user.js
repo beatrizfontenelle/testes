@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.88
+// @version      1.89
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.88';
+  const VERSAO = '1.89';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -1008,6 +1008,7 @@
     }
     if (a === 'preyPk') { M.preyPedido = { dia: String(s.dia || ''), pk: Number(s.pk) || 0 }; salvar(); try { preyAvancar(); } catch (err) {} return fim('Prey: a principal pediu a espécie ' + s.pk, false); } // 1.31
     if (a === 'hunt') return cmdHunt(s, fim, nome, ap);
+    if (a === 'equipe') return cmdEquipe(s, fim, nome, ap);
     if (a === 'anunciar') return cmdAnunciar(s, fim, nome, linha);
     if (a === 'mudar') return cmdMudar(s, fim, nome);
     if (a === 'cancelar') return cmdCancelar(s, fim, nome);
@@ -1024,6 +1025,34 @@
     M.huntFixa = h.slug; M.boa = h.slug; M.huntFixaEm = agora(); teste = null; salvar();
     if (S.huntSlug !== h.slug && !trocando) trocarPara(h.slug, 'hunt fixa pedida por você: ' + nomeHunt(h.slug));
     fim('hunt fixa: ' + nomeHunt(h.slug), '🎯 ' + nome + ' vai para ' + nomeHunt(h.slug) + ' e fica lá. Para o script voltar a escolher sozinho: "' + ap + ' hunt auto".');
+  }
+  /* Equipe por comando (20/12/2026 20h56, pedido dela: "pode deixar esse comando também para as equipes nas extras"; o caso foi o Marshtomp Nv 40 da CapivaraZen, que precisava
+     entrar na equipe para ganhar os 5% de XP e chegar ao Nv 50 do Mercado). O que decide: "equipe #código" põe o pokemon no primeiro lugar livre da equipe; com a equipe cheia não tira
+     ninguém e diz quem está nela; "equipe tirar #código" tira, menos o pokemon que está lutando. Pedido do jogo: {"t":"team.move","pokemonId":N,"slot":N|null}. Confere o lugar depois e diz o que o jogo fez. */
+  const EQUIPE_LUGARES = 5;
+  function equipeVaga(pks) { const usados = new Set((pks || []).map((p) => p.slot).filter((x) => x !== null && x !== undefined)); for (let i = 0; i < EQUIPE_LUGARES; i++) if (!usados.has(i)) return i; return -1; }
+  function cmdEquipe(s, fim, nome, ap) {
+    const pid = Number(s.pid), p = S.pk && S.pk.get(pid), naEquipe = (x) => x && x.slot !== null && x.slot !== undefined;
+    if (!p) return fim('não achei #' + pid, '⚠️ ' + nome + ': não achei o pokemon #' + pid + ' nesta conta (se acabou de entrar, mande de novo em 1 minuto).');
+    const time = [...S.pk.values()].filter(naEquipe), lista = time.sort((x, y) => x.slot - y.slot).map((x) => fichaTxt(x) + ' (#' + x.id + ')').join('; ');
+    let slot = null;
+    if (s.tirar) {
+      if (!naEquipe(p)) return fim('já está fora da equipe', 'ℹ️ ' + nome + ': o ' + fichaTxt(p) + ' já está fora da equipe.');
+      if (pid === Number(S.activeId)) return fim('não tiro o pokemon que está lutando', '⚠️ ' + nome + ': o ' + fichaTxt(p) + ' é quem está lutando. Não tirei.');
+    } else {
+      if (naEquipe(p)) return fim('já está na equipe', 'ℹ️ ' + nome + ': o ' + fichaTxt(p) + ' já está na equipe.');
+      if ((S.meus || []).some((l) => pidDe(l) === pid)) return fim('está anunciado', '⚠️ ' + nome + ': o ' + fichaTxt(p) + ' está anunciado no Mercado. Cancele o anúncio antes.');
+      slot = equipeVaga(time);
+      if (slot < 0) return fim('equipe cheia', '⚠️ ' + nome + ': a equipe está cheia (' + lista + '). Para abrir lugar: "' + ap + ' equipe tirar #código".');
+    }
+    respostaJogo(6000);
+    if (!mandar({ t: 'team.move', pokemonId: pid, slot })) return fim('não consegui mandar ao jogo', '⚠️ ' + nome + ': não consegui mandar o pedido ao jogo agora. Mande de novo em 1 minuto.');
+    setTimeout(() => {
+      const d = S.pk && S.pk.get(pid), ok = d && naEquipe(d) === !s.tirar;
+      fim((ok ? '' : 'pedi e não vi mudar: ') + (s.tirar ? 'tirar da equipe' : 'pôr na equipe') + ' #' + pid + (ok ? '' : textoJogo()),
+        ok ? '✅ ' + nome + ': o ' + fichaTxt(p) + ' (#' + pid + ') ' + (s.tirar ? 'saiu da equipe.' : 'entrou na equipe. Ele ganha 5% do XP de quem luta.')
+          : '⚠️ ' + nome + ': pedi para ' + (s.tirar ? 'tirar da equipe' : 'pôr na equipe') + ' o ' + fichaTxt(p) + ', mas a conta não mostra a mudança' + textoJogo() + '. Confira pela tela.');
+    }, 6000);
   }
   function cmdAnunciar(s, fim, nome, linha) {
     const pid = Number(s.pid), preco = Math.round(Number(s.p)), dias = Math.max(1, Math.min(30, Math.round(Number(s.d) || 3))), quieto = !!s.auto;
@@ -1515,5 +1544,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ preyPasso, preyGasto, capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ equipeVaga, preyPasso, preyGasto, capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();

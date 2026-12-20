@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.137.0
+// @version      2.138.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -6157,7 +6157,7 @@
   }
   const AJUDA_EXTRAS = 'Nas extras, com o nome da conta na frente (ou respondendo em cima de uma mensagem dela): "capivara anunciar #código" (eu calculo o preço e a escada), "capivara anunciar #código 580", ' +
     '"capivara mudar #código 500", "capivara cancelar #código", "capivara preço #código", "capivara fixar #código" e "soltar #código", "capivara coleção", "capivara status", "capivara relatório", ' +
-    '"capivara pausar" e "retomar" (os sorteios dela), "capivara hunt larvitar" e "hunt auto". Vale para coxinha e vortek. Só o nome ("vortek") mostra o status. ' +
+    '"capivara pausar" e "retomar" (os sorteios dela), "capivara hunt larvitar" e "hunt auto", "capivara equipe #código" e "equipe tirar #código". Vale para coxinha e vortek. Só o nome ("vortek") mostra o status. ' +
     'Os anúncios das extras descem sozinhos como os da principal (shiny e lendário esperam o seu ok).';
   function comandoExtra(nick, resto, opc) {
     opc = opc || {};
@@ -6194,6 +6194,9 @@
     if (/^pausar\b/.test(b)) { publicarComando(nick, { a: 'pausar' }); return enviar(quem + 'pedi para desligar os sorteios dela.', true); }
     if (/^retomar\b/.test(b)) { publicarComando(nick, { a: 'retomar' }); return enviar(quem + 'pedi para ligar os sorteios dela de novo.', true); }
     { const mh = b.match(/^hunt\s+(.+)$/); if (mh) { const nm = mh[1].trim().slice(0, 40); publicarComando(nick, { a: 'hunt', nome: nm }); return enviar(quem + (/^auto/.test(nm) ? 'pedi para ela voltar a escolher a hunt sozinha.' : 'pedi a hunt ' + nm + '. A confirmação chega em alguns segundos.'), true); } }
+    { const me = b.match(/^equipe(?:\s+(tirar|tira))?\s+#?(\d{5,})$/); /* 20/12 20h56, pedido dela: pôr ou tirar um pokemon da equipe da extra por comando */
+      if (me) { publicarComando(nick, { a: 'equipe', pid: Number(me[2]), tirar: me[1] ? 1 : 0 }); return enviar(quem + 'pedi para ' + (me[1] ? 'tirar da equipe' : 'pôr na equipe') + ' o #' + me[2] + '. A confirmação chega em alguns segundos.', true); }
+      if (/^equipe\b/.test(b)) return enviar('Escreva assim: "' + ap + ' equipe #código" (põe na equipe) ou "' + ap + ' equipe tirar #código".', true); }
     if (/^(colecao|colec|cole|pokemons?)\b/.test(b)) return enviar(textoColecaoExtra(nick, d, ap));
     if (/^anunciar\b/.test(b)) return anunciarNaExtra(nick, b, opc, d, ap);
     if (/^mudar\b/.test(b)) return mudarNaExtra(nick, b, d, ap);
