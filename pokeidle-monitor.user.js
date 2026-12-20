@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.135.0
+// @version      2.136.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -8972,7 +8972,10 @@
   }
   function torreDiarioTexto() {
     const u = est('torreUltima', null); if (!u || !u.andares || !u.andares.length) return [];
-    return u.andares.map((a) => 'andar ' + a.andar + ' (Nv ' + a.nivel + ', ' + a.tipo + (a.chefes ? ': ' + a.chefes : '') + '): ' + Math.round(((a.fim || u.fim) - a.inicio) / 1e3) + ' s; selvagens: ' + (Object.keys(a.especies || {}).map((n) => n + ' ×' + a.especies[n]).join(', ') || 'nenhum visto') + '; lutou: ' + ((a.lutou || []).join(', ') || '?') + '; vida no fim: ' + (a.vidas || []).map((v) => v.nome + ' ' + Math.round(100 * v.hp / Math.max(1, v.max)) + '%').join(', ') + (a.opcao ? '; escolha: ' + a.opcao : ''));
+    return u.andares.map((a) => 'andar ' + a.andar + ' (Nv ' + a.nivel + ', ' + a.tipo + (a.chefes ? ': ' + a.chefes : '') + '): ' + Math.round(((a.fim || u.fim) - a.inicio) / 1e3) + ' s; selvagens: ' + (Object.keys(a.especies || {}).map((n) => n + ' ×' + a.especies[n]).join(', ') || 'nenhum visto') + '; lutou: ' + ((a.lutou || []).join(', ') || '?') + (a.trocas ? ' (' + a.trocas + ' troca(s) pedida(s))' : '') + (a.caiu && a.caiu.length ? '; caiu: ' + a.caiu.join(', ') : '') +
+      '; abates ' + Object.values(a.especies || {}).reduce((x, y) => x + y, 0) + (a.total ? ' de ' + a.total : '') + '; golpes dados ' + (a.dados || 0) + (a.dados ? ' (dano médio ' + fmt(Math.round((a.danoDado || 0) / a.dados)) + ')' : '') +
+      '; golpes sofridos ' + (a.sofridos || 0) + (a.sofridos ? ' (dano total ' + fmt(a.danoSofrido || 0) + ', médio ' + fmt(Math.round((a.danoSofrido || 0) / a.sofridos)) + ', maior ' + fmt(a.maiorGolpe || 0) + '; por pokemon: ' + Object.keys(a.danoPor || {}).map((n) => n + ' ' + fmt(a.danoPor[n])).join(', ') + ')' : '') +
+      (a.golpes ? '; golpes dos selvagens: ' + Object.keys(a.golpes).map((g) => g + ' ×' + a.golpes[g]).join(', ') : '') + (a.capturas ? '; capturas ' + a.capturas : '') + '; vida no fim: ' + (a.vidas || []).map((v) => v.nome + ' ' + Math.round(100 * v.hp / Math.max(1, v.max)) + '%').join(', ') + (a.opcao ? '; escolha: ' + a.opcao : ''));
   }
   function torreVoltar(motivo) {
     const v = torreSub && torreSub.volta, desfazer = (torreSub && torreSub.desfazer) || []; torreSub = null; torreSalvar();
@@ -9014,7 +9017,7 @@
     if (!torreSub || torreSub.manual || torreSub.fase !== 'dentro' || Date.now() - torreSub.trocaEm < 15e3) return;
     const a = torreAndarAtual(), quem = torreQuemLuta(torreSub.vidas, torreSub.ativo, a && a.tipo !== 'comum' ? torreChefes(torreSub.rotacao, a.andar) : []);
     if (!quem || quem === torreSub.ativo) return;
-    torreSub.trocaEm = Date.now(); torreSub.ativo = quem; torreSalvar();
+    torreSub.trocaEm = Date.now(); torreSub.ativo = quem; if (a) a.trocas = (a.trocas || 0) + 1; torreSalvar();
     pedirAoJogo({ t: 'team.active', pokemonId: quem });
   }
   function torreLer(texto) {
@@ -9055,15 +9058,23 @@
       if (ev.k === 'torreEntrou') { torreSub.fase = 'dentro'; torreSub.alvo = ev.alvo; torreSub.rotacao = Number(ev.rotacao) || 0; torreSub.inicio = Date.now(); torreSub.andares.push({ andar: ev.andar || 1, nivel: 20, tipo: 'comum', inicio: Date.now(), especies: {}, lutou: [] }); torreSalvar(); }
       else if (ev.k === 'torreAndar') {
         torreFecharAndar(); const chefes = ev.tipo !== 'comum' ? torreChefes(torreSub.rotacao, ev.andar) : [];
-        torreSub.andares.push({ andar: ev.andar, nivel: ev.nivel, tipo: ev.tipo, inicio: Date.now(), especies: {}, lutou: [], chefes: chefes.map((c) => c[0]).join(' e ') });
+        torreSub.andares.push({ andar: ev.andar, nivel: ev.nivel, tipo: ev.tipo, total: ev.total || 0, inicio: Date.now(), especies: {}, lutou: [], chefes: chefes.map((c) => c[0]).join(' e ') });
         if (chefes.length) torreSub.trocaEm = 0; /* chefe: a escolha por tipo vale na hora, sem esperar os 15 s */
         torreSalvar(); torreTrocarSePreciso();
       }
       else if (ev.k === 'torreEscolha' && ev.opcao === 'cura') { for (const v of torreSub.vidas) if (v.hp > 0) v.hp = Math.min(v.max, v.hp + 0.15 * v.max); torreSalvar(); }
       else if (ev.k === 'ataque' && ev.por === 'selvagem' && torreSub.fase === 'dentro') {
         const v = torreSub.vidas.find((x) => x.id === torreSub.ativo), a = torreAndarAtual();
-        if (v) { v.hp = Math.max(0, Number(ev.hpAlvo) || 0); if (a && !a.lutou.includes(v.nome)) a.lutou.push(v.nome); if (!v.hp) torreSub.trocaEm = 0; torreTrocarSePreciso(); }
+        if (a) { /* 20/12 16h29, pedido dela ("extrair o máximo de dados que der"): golpes e dano sofridos por andar e por pokemon, o maior golpe e os golpes dos selvagens */
+          const d = Number(ev.dano) || 0, nome = v ? v.nome : '?';
+          a.sofridos = (a.sofridos || 0) + 1; a.danoSofrido = (a.danoSofrido || 0) + d; a.maiorGolpe = Math.max(a.maiorGolpe || 0, d);
+          a.danoPor = a.danoPor || {}; a.danoPor[nome] = (a.danoPor[nome] || 0) + d;
+          if (ev.golpe) { a.golpes = a.golpes || {}; if (a.golpes[ev.golpe] || Object.keys(a.golpes).length < 12) a.golpes[ev.golpe] = (a.golpes[ev.golpe] || 0) + 1; }
+        }
+        if (v) { v.hp = Math.max(0, Number(ev.hpAlvo) || 0); if (a && !a.lutou.includes(v.nome)) a.lutou.push(v.nome); if (!v.hp) { torreSub.trocaEm = 0; if (a) a.caiu = (a.caiu || []).concat(v.nome); } torreTrocarSePreciso(); }
       }
+      else if (ev.k === 'ataque' && torreSub.fase === 'dentro') { const a = torreAndarAtual(); if (a) { a.dados = (a.dados || 0) + 1; a.danoDado = (a.danoDado || 0) + (Number(ev.dano) || 0); } }
+      else if (ev.k === 'capturado' && torreSub.fase === 'dentro') { const a = torreAndarAtual(); if (a) a.capturas = (a.capturas || 0) + 1; }
       else if (ev.k === 'morte' && ev.quem === 'selvagem' && torreSub.fase === 'dentro') { const a = torreAndarAtual(); if (a && ev.nome) a.especies[ev.nome] = (a.especies[ev.nome] || 0) + 1; }
       else if (ev.k === 'torreFim') {
         torreFecharAndar(); const r = ev.resumo || {}, alvo = ev.alvo || torreSub.alvo;

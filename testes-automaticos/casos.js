@@ -2140,7 +2140,7 @@ caso('19/12 18h02 a 18h27, subida dela à mão (alvo 30, caiu no 13): o monitor 
   igual(T.torreEstado(), null, 'a subida fecha no torreFim');
   contem(T.torreTexto(), 'alvo 30, andar 13, derrota, 25 min, XP 204.411.674, 6 capturas, 1 chefe(s), 0 drop(s)', 'o resumo vai para o relatório');
   contem(T.torreDiarioTexto()[0], 'andar 1 (Nv 20, comum)', 'diário do andar 1');
-  contem(T.torreDiarioTexto()[0], 'Magcargo ×1; lutou: Blastoise; vida no fim: Blastoise 38%, Tyranitar 100%', 'espécie vista, quem lutou e a vida no fim do andar');
+  contem(T.torreDiarioTexto()[0], 'Magcargo ×1; lutou: Blastoise; abates 1; golpes dados 0; golpes sofridos 1 (dano total 100, médio 100, maior 100; por pokemon: Blastoise 100); golpes dos selvagens: Tackle ×1; vida no fim: Blastoise 38%, Tyranitar 100%', 'espécie vista, quem lutou, os golpes e a vida no fim do andar (20/12 16h29: ela pediu o máximo de dados)');
 });
 
 caso('20/12 09h02, reclamação dela: com a semana do PvP virada e ela em Platina, o painel seguia dizendo "Diamante III"; o painel mostra a liga que o jogo mandou por último', () => {
