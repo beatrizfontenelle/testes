@@ -6,7 +6,7 @@
     "Compra feita por uma conta extra": ["compraDaExtra"],
     "Torre Eterna: entrar hoje ou não (uma vez por dia, com token; pedido dela de 19/12)": ["torreEntra", "torreCuidar"],
     "Torre Eterna: escolha do bônus entre andares (defesa no comum, cura depois do chefe)": ["torreOpcao"],
-    "Torre Eterna: quem luta (troca abaixo de metade da vida) e quem pode lutar (trava de 5 níveis)": ["torreQuemLuta", "torrePodeLutar", "torreTrocas"],
+    "Torre Eterna: quem luta (em todo andar, a melhor troca de tipo contra os selvagens dele, pesada pela vida; decisão dela de 20/12 19h14) e quem pode lutar (trava de 5 níveis)": ["torreQuemLuta", "torreInimigos", "torrePodeLutar", "torreTrocas"],
     "Prey: próximo passo da cartela do dia (roletada paga em Coins até 20 mi na principal, ou escolha; pedido dela de 19/12)": ["preyPasso", "preyAvancar"],
     "Trava da revenda (estoque, freio e teto de 2 da mesma espécie por conta)": ["travaRevenda", "contasCheiasDaEspecie"],
     "Quem fica fora de uma compra comum (teto da espécie e conta escoando o estoque)": ["foraDaCompraComum"],

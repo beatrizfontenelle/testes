@@ -2105,7 +2105,7 @@ caso('19/12 18h02, erro na Torre: a equipe montada tinha Slaking 2.365, Golem 2.
   igual(tr.map((t) => t.sai.nome + '>' + t.entra.nome + '@' + t.slot).join(','), 'Camerupt>Venusaur@1', 'troca um travado pelo Venusaur; o da casa e o de nível baixo ficam de fora');
 });
 
-caso('19/12 19h45 e 22h34, pedidos dela sobre a Torre: entrar sozinha uma vez por dia, defesa nos andares comuns, cura depois do chefe e troca de quem luta para chegar ao chefe com todos de pé', () => {
+caso('19/12 19h45 e 22h34, pedidos dela sobre a Torre: entrar sozinha uma vez por dia, defesa nos andares comuns e cura depois do chefe; a troca por vida saiu em 20/12 19h14 por decisão dela ("esse negócio do rodízio também, eu acho que não ajuda")', () => {
   const { T } = principal(1156);
   const info = { ligada: true, usadaHoje: false, ativa: false, tokens: 2 };
   igual(T.torreEntra(info, { ligada: true, alvo: 20 }), '', 'com 2 tokens, entra no alvo 20');
@@ -2115,8 +2115,8 @@ caso('19/12 19h45 e 22h34, pedidos dela sobre a Torre: entrar sozinha uma vez po
   igual(T.torreOpcao('comum') + ',' + T.torreOpcao('lendario'), 'defesa,cura', 'defesa no andar comum, cura depois do chefe');
   const v = (id, hp) => ({ id, hp, max: 100 });
   igual(T.torreQuemLuta([v(1, 80), v(2, 100)], 1), 1, 'com 80% de vida, fica');
-  igual(T.torreQuemLuta([v(1, 45), v(2, 100)], 1), 2, 'abaixo de metade e com outro inteiro, troca');
-  igual(T.torreQuemLuta([v(1, 45), v(2, 50)], 1), 1, 'o outro não está 15 pontos mais inteiro: fica');
+  igual(T.torreQuemLuta([v(1, 45), v(2, 100)], 1), 1, 'sem saber contra quem se luta, fica quem está, mesmo abaixo de metade (20/12 19h14: sem rodízio por vida)');
+  igual(T.torreQuemLuta([v(1, 45), v(2, 50)], 1), 1, 'fica quem está');
   igual(T.torreQuemLuta([v(1, 0), v(2, 30), v(3, 60)], 1), 3, 'quem caiu sai para o mais inteiro');
   igual(T.torreQuemLuta([v(1, 0), v(2, 0)], 1), null, 'ninguém de pé');
   igual(T.comandoTorre('torre alvo 15'), true, 'alvo que não existe é recusado com mensagem');
@@ -2141,6 +2141,31 @@ caso('19/12 18h02 a 18h27, subida dela à mão (alvo 30, caiu no 13): o monitor 
   contem(T.torreTexto(), 'alvo 30, andar 13, derrota, 25 min, XP 204.411.674, 6 capturas, 1 chefe(s), 0 drop(s)', 'o resumo vai para o relatório');
   contem(T.torreDiarioTexto()[0], 'andar 1 (Nv 20, comum)', 'diário do andar 1');
   contem(T.torreDiarioTexto()[0], 'Magcargo ×1; lutou: Blastoise; abates 1; golpes dados 0; golpes sofridos 1 (dano total 100, médio 100, maior 100; por pokemon: Blastoise 100); golpes dos selvagens: Tackle ×1; vida no fim: Blastoise 38%, Tyranitar 100%', 'espécie vista, quem lutou, os golpes e a vida no fim do andar (20/12 16h29: ela pediu o máximo de dados)');
+});
+
+caso('20/12 18h12 a 18h52, primeira subida sozinha (andar 17) e pedido dela das 19h14: em todo andar luta quem tem a melhor troca de tipo contra os selvagens dele, sem rodízio por vida; o alvo fica em 20', () => {
+  const { T } = principal(1156);
+  T.torreCatalogo(new Map([[84, { nome: 'Doduo', tipos: ['normal', 'flying'] }], [85, { nome: 'Dodrio', tipos: ['normal', 'flying'] }], [829, { nome: 'Gossifleur', tipos: ['grass'] }], [223, { nome: 'Remoraid', tipos: ['water'] }]]));
+  const v = (id, nome, tipos, hp) => ({ id, nome, tipos, hp, max: 100 });
+  const eq = (c, t, ve, b, ca) => [v(1, 'Charizard', ['FIRE', 'FLYING'], c), v(2, 'Tyranitar', ['ROCK', 'DARK'], t), v(3, 'Venusaur', ['GRASS', 'POISON'], ve), v(4, 'Blastoise', ['WATER'], b), v(5, 'Camerupt', ['FIRE', 'GROUND'], ca)];
+  igual(T.torreQuemLuta(eq(77, 100, 97, 100, 100), 3, [['Doduo', 'NORMAL', 'FLYING']]), 2, 'andar 11 (Doduo): sai o Venusaur, que perdeu 31.564 de vida ali, e entra o Tyranitar');
+  igual([1, 3].includes(T.torreQuemLuta(eq(48, 47, 49, 48, 50), 5, [['Gossifleur', 'GRASS']])), true, 'andar 16 (Planta), todos perto de metade: vai o Charizard ou o Venusaur, que apanham um quarto; nunca o Tyranitar, que levou 19.550 ali');
+  igual(T.torreQuemLuta(eq(48, 47, 49, 48, 50), 3, [['Gossifleur', 'GRASS']]), 3, 'e quem já é o melhor fica: sem rodízio');
+  igual(T.torreQuemLuta(eq(35, 11, 32, 31, 33), 1, [['Remoraid', 'WATER']]), 3, 'andar 17 (Água): vai o Venusaur, não o Camerupt nem o Charizard');
+  T.testePvp({ quando: Date.now(), e: { level: 2053, activeId: 3 }, todos: new Map(), time: [{ id: 3, nome: 'Venusaur', level: 2003, slot: 0, maxHp: 61500, tipos: ['GRASS', 'POISON'] }, { id: 2, nome: 'Tyranitar', level: 1908, slot: 3, maxHp: 55000, tipos: ['ROCK', 'DARK'] }] }, null);
+  const ev = (o) => T.torreLer(JSON.stringify({ t: 'batalha', ev: [o] }));
+  ev({ k: 'torreEntrou', alvo: 20, custo: 2, rotacao: 2, dia: '2026-12-21', andar: 1 });
+  igual(T.torreEstado().equipe.join(', '), 'Venusaur Nv 2003, Tyranitar Nv 1908', 'a equipe que subiu fica gravada');
+  ev({ k: 'torreAndar', andar: 11, nivel: 480, tipo: 'comum', total: 50 });
+  T.torreLer('{"t":"campo","seq":1,"mobs":[{"s":1,"n":"Doduo","nv":480,"sh":0},{"s":2,"n":"Dodrio","nv":480,"sh":0},{"s":3,"n":"Doduo","nv":480,"sh":0}]}');
+  igual(JSON.stringify(T.torreEstado().andares[1].inimigos), '[["Doduo","NORMAL","FLYING"],["Dodrio","NORMAL","FLYING"]]', 'as espécies do andar são lidas da primeira onda, com os tipos do catálogo');
+  ev({ k: 'ataque', por: 'jogador', slot: 1, golpe: 'Vine Whip', dano: 5000, hpAlvo: 0 });
+  igual(T.torreEstado().andares[1].lutou.join(), 'Venusaur', 'quem lutou fica gravado mesmo sem golpe sofrido (andares 4 e 5 de 20/12 saíram com "?")');
+  T.comandoTorre('torre alvo 20');
+  ev({ k: 'torreFim', dia: '2026-12-21', alvo: 20, andarMax: 17, motivo: 'derrota', tempoMs: 2340000, vitoria: false, resumo: { xp: 531722701, abates: 829, capturas: 8, chefes: 1, drops: 0 } });
+  contem(T.torreTexto(), 'alvo 20 (2 Boss Token)', 'depois da derrota o alvo continua 20 (em 20/12 o bot tinha baixado para 10 sozinho)');
+  contem(T.torreTexto(), 'Equipe: Venusaur Nv 2003, Tyranitar Nv 1908.', 'a equipe aparece no resumo');
+  contem(T.torreDiarioTexto()[1], 'tipos lidos: Doduo NORMAL/FLYING, Dodrio NORMAL/FLYING; lutou: Venusaur', 'o diário mostra os tipos lidos e quem lutou');
 });
 
 caso('20/12 09h02, reclamação dela: com a semana do PvP virada e ela em Platina, o painel seguia dizendo "Diamante III"; o painel mostra a liga que o jogo mandou por último', () => {
@@ -2179,6 +2204,6 @@ caso('20/12 16h21, pedido dela ("o do boss a gente sabe até antes de começar o
   igual(T.torreQuemLuta([v(1, ['WATER'], 20), v(2, ['GRASS', 'POISON'], 70), v(3, ['ROCK', 'DARK'], 70)], 3, rock), 2, 'Blastoise com 20% de vida: vai o Venusaur');
   igual(T.torreQuemLuta([v(1, ['WATER'], 55), v(2, ['GRASS', 'POISON'], 50), v(3, ['ROCK', 'DARK'], 100)], 3, rock), 3, 'ganho menor que 15% (2 × 55% contra 1 × 100%) não tira o ativo');
   igual(T.torreQuemLuta([v(1, ['WATER'], 0), v(2, ['GRASS', 'POISON'], 0), v(3, ['ROCK', 'DARK'], 5)], 1, rock), 3, 'só um de pé: é ele');
-  igual(T.torreQuemLuta(eq, 3, []), 3, 'andar comum: vale a regra da vida');
+  igual(T.torreQuemLuta(eq, 3, []), 3, 'sem espécie lida no andar: fica quem está');
   igual(T.torreQuemLuta([v(1, [], 70), v(2, undefined, 80)], 1, rock), 1, 'sem tipos lidos, a troca vale 1 para todos e decide a vida com a folga de 15%');
 });
