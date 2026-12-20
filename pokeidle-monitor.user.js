@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.131.0
+// @version      2.132.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -5519,13 +5519,13 @@
       ' (confiança do preço ' + Math.round((pl.conf || 0) * 100) + '%' + (pl.tabelado ? '; preço quase fixo, ' + pl.vendas + ' vendas reais' : '') + ')';
   }
   /* 18/12/2026 11h24, decisão dela ("não precisa ficar me mandando ... porque eu nunca respondo quando tá válida a pergunta, e aí só tá atrasando a escadinha e a venda desses anúncios"; na pergunta que fiz em seguida ela escolheu "Desce sozinho"):
-     anúncio que chega ao piso e fica 6 h sem vender baixa 20% sozinho, e de novo a cada 12 h, mesmo com prejuízo, nas quatro contas. É o que o Sim dela fazia; a pergunta com botão ("está no piso de X há mais de 6 h", "chegou ao piso de X") saiu.
+     anúncio que chega ao piso e fica 6 h sem vender baixa sozinho, mesmo com prejuízo, nas quatro contas. Em 20/12 08h58 ela trocou o degrau de 20% a cada 12 h por 10% a cada 6 h ("a ideia é que pode descer abaixo do piso, mas de forma gradual"): a mesma velocidade, sem queimar o preço. É o que o Sim dela fazia; a pergunta com botão ("está no piso de X há mais de 6 h", "chegou ao piso de X") saiu.
      Ficam de fora: preço fixado por ela, preço que ela mudou à mão há menos de 6 h, shiny (tem a descida própria, até o zero a zero) e shiny ou lendário que não foi compra do bot (segue com o ok dela). Devolve o preço novo ou 0. */
-  const PISO_ESPERA_H = 6, PISO_INTERVALO_H = 12, PISO_CORTE = 0.2;
+  const PISO_ESPERA_H = 6, PISO_INTERVALO_H = 6, PISO_CORTE = 0.1;
   function descidaNoPiso(preco, piso, ultimaMudanca, ultimoCorte, agora) {
     if (!(preco > 1) || !(piso > 0) || preco > piso) return 0;
     if (agora - (ultimaMudanca || agora) < PISO_ESPERA_H * 3600e3 || agora - (ultimoCorte || 0) < PISO_INTERVALO_H * 3600e3) return 0;
-    return Math.max(1, Math.round(preco * (1 - PISO_CORTE)));
+    return Math.max(1, Math.min(preco - 1, Math.round(preco * (1 - PISO_CORTE))));
   }
   const motivoNoPiso = (piso, custo) => 'no piso de ' + piso + ' há mais de ' + PISO_ESPERA_H + ' h sem vender' + (custo ? ' (custou ' + dec(custo) + ')' : '') + ': baixa ' + Math.round(PISO_CORTE * 100) + '% a cada ' + PISO_INTERVALO_H + ' h, sem perguntar';
   /* plano guardado antes de 18/12 com a trava de TM ou refino: a trava sai na primeira revisão */
@@ -5672,7 +5672,7 @@
             pl.avisouQueima = true; salvarPlanos(); // 2.9.6 (pedido dela em 16/11): sem aviso no Telegram; fica no relatório
             relatorio.push([Date.now(), nomeAnuncio(r), 'não vendeu a ' + fmt(pl.saida || pl.piso) + ': começa a baixar 5% a cada ' + QUEIMA_H + ' h até ' + fmt(pl.piso)]); salvar('relatorio', relatorio);
           }
-          if (!n) { /* etapa 7: no piso há 6 h sem vender: baixa 20% sozinho, no máximo uma vez a cada 12 h (18/12: sem pergunta) */
+          if (!n) { /* etapa 7: no piso há 6 h sem vender: baixa 10% sozinho, no máximo uma vez a cada 6 h (18/12: sem pergunta; 20/12: degrau menor) */
             const np = !pl.manual && !(pl.seguraAte > agora) && agora >= (pl.inicio || agora) + ((pl.prazoH || 0) + esperaDe(pl)) * 3600e3 ? descidaNoPiso(r.preco, pl.piso, pl.ultimaMudanca, pl.cortePisoEm, agora) : 0;
             if (np) { pl.cortePisoEm = agora; mudarAuto(r, { novo: np, motivo: motivoNoPiso(pl.piso, pl.custo) }, pl); if (++mudancas >= 10) break; }
             continue;

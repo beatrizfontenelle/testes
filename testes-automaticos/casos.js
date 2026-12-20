@@ -2023,12 +2023,13 @@ caso('18/12, lista do assistente: aviso de bônus só com o que fazer (16/12 00h
   igual(T.propostaGuardada('velha'), null, 'a que passou do prazo não vale');
 });
 
-caso('18/12 11h24, decisão dela (escolheu "Desce sozinho"): no piso há 6 h sem vender, o anúncio baixa 20% sozinho e de novo a cada 12 h, nas quatro contas; a pergunta com botão do piso saiu ("eu nunca respondo quando tá válida a pergunta, e aí só tá atrasando a escadinha e a venda")', () => {
+caso('18/12 11h24, decisão dela (escolheu "Desce sozinho"), mudada por ela em 20/12 08h58 para 10% a cada 6 h ("pode descer abaixo do piso, mas de forma gradual"): no piso há 6 h sem vender, o anúncio baixa sozinho, nas quatro contas; a pergunta com botão do piso saiu ("eu nunca respondo quando tá válida a pergunta, e aí só tá atrasando a escadinha e a venda")', () => {
   const { T } = principal(10438, {}), t = Date.now(), h = 3600e3;
-  igual(T.descidaNoPiso(44, 44, t - 7 * h, 0, t), 35, 'Sceptile no piso de 44 há 7 h: baixa para 35 sem perguntar');
+  igual(T.descidaNoPiso(44, 44, t - 7 * h, 0, t), 40, 'Sceptile no piso de 44 há 7 h: baixa 10%, para 40, sem perguntar');
   igual(T.descidaNoPiso(44, 44, t - 5 * h, 0, t), 0, 'com menos de 6 h no piso, espera');
-  igual(T.descidaNoPiso(35, 44, t - 7 * h, t - 7 * h, t), 0, 'depois de um corte, o seguinte só em 12 h');
-  igual(T.descidaNoPiso(35, 44, t - 13 * h, t - 13 * h, t), 28, '12 h depois, baixa de novo');
+  igual(T.descidaNoPiso(40, 44, t - 5 * h, t - 5 * h, t), 0, 'depois de um corte, o seguinte só em 6 h');
+  igual(T.descidaNoPiso(40, 44, t - 7 * h, t - 7 * h, t), 36, '6 h depois, baixa de novo');
+  igual(T.descidaNoPiso(4, 44, t - 7 * h, 0, t), 3, 'em preço pequeno o degrau é de pelo menos 1 Gema');
   igual(T.descidaNoPiso(60, 44, t - 30 * h, 0, t), 0, 'acima do piso quem manda é a escada normal');
   igual(T.descidaNoPiso(1, 44, t - 30 * h, 0, t), 0, 'a 1 Gema não há o que baixar');
   const mon = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');

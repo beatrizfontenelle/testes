@@ -51,7 +51,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Site pokeidleguide.io a cada 2 dias: guias com as imagens, calculadoras só quando mudam, e Mercado | `guiasLer` (7554), `guiasMudancas` (7534), `guiasMensagem` (7548), `espelhoLer` (7620) |
 | lives | Resgate automático de XP (Twitch e Kick) | `autoXp` (1930) |
 
-## pokeidle-monitor.user.js (versão 2.131.0, 9565 linhas, 59 seções)
+## pokeidle-monitor.user.js (versão 2.132.0, 9565 linhas, 59 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
