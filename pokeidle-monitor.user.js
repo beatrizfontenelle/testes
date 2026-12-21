@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.138.0
+// @version      2.139.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -9022,12 +9022,36 @@
         vidas: equipe.map((p) => ({ id: p.id, nome: p.nome, nivel: p.level, tipos: p.tipos || [], hp: Number(p.maxHp) || 1, max: Number(p.maxHp) || 1 })), trocas: trocas.map((t) => t.sai.nome + ' Nv ' + t.sai.level + ' por ' + t.entra.nome + ' Nv ' + t.entra.level),
         desfazer: trocas.map((t) => ({ sai: t.entra.id, entra: t.sai.id, slot: t.slot })) };
       torreSalvar(); carregarEspecies(torreCatalogo);
-      const passos = [{ t: 'centro.ir' }];
-      for (const t of trocas) passos.push({ t: 'team.move', pokemonId: t.sai.id, slot: null }, { t: 'team.move', pokemonId: t.entra.id, slot: t.slot });
-      passos.push({ t: 'team.active', pokemonId: equipe[0].id }, { t: 'torre.entrar', alvo: cfg.alvo });
-      executar(passos);
-      setTimeout(() => { if (torreSub && torreSub.fase === 'entrando') { enviar('⚠️ Torre: pedi a entrada (alvo ' + cfg.alvo + ') e o jogo não confirmou em 1 minuto. Voltei para a caça; a entrada de hoje pode ainda estar livre.', true); torreVoltar('a entrada não foi confirmada'); } }, 60e3 + passos.length * 2500);
+      torreEntrada(trocas, equipe[0].id, cfg.alvo);
     });
+  }
+  /* Entrada passo a passo, cada um só depois de o anterior valer (21/12/2026 18h14: a subida do dia não aconteceu. O jogo recusou a ida ao Centro com "em combate — espere 2.9s sem tomar
+     nem dar dano" e depois recusou a entrada com "torre.soDoCentro"; os passos saíam em fila, sem olhar a resposta, e em 20/12 só deu certo por sorte). O que decide: pede o Centro a
+     cada 2 s até o jogo mostrar o Centro; só então arruma a equipe e pede a entrada, repetindo a cada 15 s; desiste em 3 minutos, diz a resposta do jogo, e tenta de novo em 10 minutos, até 4 vezes no dia. */
+  const TORRE_ENTRADA_MS = 180e3, TORRE_TENTATIVAS = 4;
+  const torreNoCentro = () => /^centro/.test(String(huntAtual || ''));
+  function torreEntrada(trocas, ativoId, alvo) {
+    const inicio = Date.now(); let centroEm = 0, equipeAte = 0, entrarEm = 0;
+    const passo = () => {
+      if (!torreSub || torreSub.fase !== 'entrando') return;
+      const t = Date.now(); transicaoAte = t + 30e3;
+      if (t - inicio > TORRE_ENTRADA_MS) {
+        const dia = chaveDiaPrey(), n = est('torreFalhas', { dia: '', n: 0 }), vezes = (n.dia === dia ? n.n : 0) + 1, denovo = vezes < TORRE_TENTATIVAS;
+        salvar('torreFalhas', { dia, n: vezes });
+        if (denovo) { salvar('torreDia', ''); salvar('torreTentarEm', t + 10 * 60e3); }
+        enviar('⚠️ Torre: não consegui entrar em 3 minutos (' + (torreNoCentro() ? 'cheguei ao Centro, mas a entrada não foi aceita' : 'o jogo não me deixou ir ao Centro') + (torreSub.aviso ? '; resposta do jogo: "' + torreSub.aviso + '"' : '') + '). Voltei para a caça. ' + (denovo ? 'Tento de novo em 10 minutos (tentativa ' + vezes + ' de ' + TORRE_TENTATIVAS + ').' : 'Foram ' + TORRE_TENTATIVAS + ' tentativas hoje; para tentar de novo, mande "torre agora".'), true);
+        return torreVoltar('a entrada não foi confirmada');
+      }
+      if (!torreNoCentro()) { if (t - centroEm >= 2000) { centroEm = t; pedirAoJogo({ t: 'centro.ir' }); } }
+      else if (!equipeAte) {
+        let atraso = 0;
+        for (const x of trocas) { setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: x.sai.id, slot: null }), atraso); setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: x.entra.id, slot: x.slot }), atraso + 2500); atraso += 5000; }
+        setTimeout(() => pedirAoJogo({ t: 'team.active', pokemonId: ativoId }), atraso);
+        equipeAte = t + atraso + 2500;
+      } else if (t >= equipeAte && t - entrarEm >= 15e3) { entrarEm = t; pedirAoJogo({ t: 'torre.entrar', alvo }); }
+      setTimeout(passo, 1000);
+    };
+    passo();
   }
   function torreAndarAtual() { return torreSub && torreSub.andares.length ? torreSub.andares[torreSub.andares.length - 1] : null; }
   function torreFecharAndar(opcao) {
@@ -9042,6 +9066,7 @@
     pedirAoJogo({ t: 'team.active', pokemonId: quem });
   }
   function torreLer(texto) {
+    if (torreSub && torreSub.fase === 'entrando' && texto.includes('"k":"aviso"')) { const av = (texto.match(/"k":"aviso","msg":"([^"]{1,160})"/) || [])[1]; if (av) torreSub.aviso = av; }
     if (texto.startsWith('{"t":"torre","info"')) {
       const pend = est('torrePedido', 0); if (!(Date.now() - pend < 30e3)) return;
       salvar('torrePedido', 0);
@@ -9634,5 +9659,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { estoqueSorteioPerdido, lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreChefes, torreTroca, torreCatalogo, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { estoqueSorteioPerdido, lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreChefes, torreTroca, torreCatalogo, torreEntrada, torreNoCentro, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();

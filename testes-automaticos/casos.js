@@ -2184,6 +2184,19 @@ caso('20/12 20h56, pedido dela ("pode deixar esse comando também para as equipe
   contem(ext, "if (pid === Number(S.activeId)) return fim('não tiro o pokemon que está lutando'", 'quem está lutando não sai da equipe por comando');
 });
 
+caso('21/12 18h14, a Torre do dia não subiu: o jogo recusou o Centro com "em combate — espere 2.9s sem tomar nem dar dano" e a entrada com "torre.soDoCentro"; a entrada agora espera o Centro valer antes de pedir a Torre e tenta de novo', () => {
+  const fs = require('fs'), mon = fs.readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  const corpo = mon.slice(mon.indexOf('  function torreEntrada('), mon.indexOf('  function torreAndarAtual('));
+  contem(corpo, "if (!torreNoCentro()) { if (t - centroEm >= 2000) { centroEm = t; pedirAoJogo({ t: 'centro.ir' }); } }", 'fora do Centro, só pede o Centro, de 2 em 2 segundos');
+  igual(corpo.indexOf("t: 'torre.entrar'") > corpo.indexOf('else if (!equipeAte)'), true, 'a entrada na Torre só é pedida depois de o jogo mostrar o Centro e de a equipe estar arrumada');
+  contem(corpo, "salvar('torreDia', ''); salvar('torreTentarEm', t + 10 * 60e3);", 'a falha não gasta o dia: tenta de novo em 10 minutos');
+  contem(corpo, "resposta do jogo: \"' + torreSub.aviso", 'a mensagem de falha traz a resposta do jogo');
+  igual(mon.includes('não confirmou em 1 minuto'), false, 'a fila cega de passos e a mensagem antiga saíram');
+  const { T } = principal(1156);
+  igual(typeof T.torreEntrada, 'function', 'a entrada tem um lugar só');
+  igual(T.torreNoCentro(), false, 'sem o jogo mostrar o Centro, não está no Centro');
+});
+
 caso('20/12 09h02, reclamação dela: com a semana do PvP virada e ela em Platina, o painel seguia dizendo "Diamante III"; o painel mostra a liga que o jogo mandou por último', () => {
   const { T } = principal(1156);
   const rank = (tier, div, pontos, pos) => '{"t":"pvp","rank":{"tierId":"' + tier + '","divisaoNum":"' + div + '","pontos":' + pontos + ',"posicao":' + pos + ',"pico":' + pontos + ',"vitorias":1,"derrotas":1,"sequencia":0,"totalClassificados":9000}}';
