@@ -2168,10 +2168,15 @@ caso('20/12 18h12 a 18h52, primeira subida sozinha (andar 17) e pedido dela das 
   contem(T.torreDiarioTexto()[1], 'tipos lidos: Doduo NORMAL/FLYING, Dodrio NORMAL/FLYING; lutou: Venusaur', 'o diário mostra os tipos lidos e quem lutou');
 });
 
-caso('20/12 20h56, pedido dela ("pode deixar esse comando também para as equipes nas extras"): o Marshtomp Nv 40 da CapivaraZen tinha de entrar na equipe à mão; "capivara equipe #código" põe no primeiro lugar livre e "equipe tirar #código" tira', () => {
+caso('20/12 20h56, pedido dela ("pode deixar esse comando também para as equipes nas extras"), corrigido por ela às 21h00 ("a equipe nunca fica livre ... só trocar um dos 4 horríveis pelo que eu tô mandando upar"): "capivara equipe #código" põe no lugar livre ou no lugar do pior descartável da equipe', () => {
   const { X } = extra(5000);
   igual(X.equipeVaga([{ slot: 0 }, { slot: 1 }, { slot: 3 }]), 2, 'primeiro lugar livre da equipe');
-  igual(X.equipeVaga([{ slot: 0 }, { slot: 1 }, { slot: 2 }, { slot: 3 }, { slot: 4 }]), -1, 'equipe cheia: não tira ninguém sozinho');
+  igual(X.equipeVaga([{ slot: 0 }, { slot: 1 }, { slot: 2 }, { slot: 3 }, { slot: 4 }]), -1, 'equipe cheia: sem lugar livre');
+  X.S.activeId = 1;
+  const eq = [{ id: 1, nome: 'Venusaur', starter: true, slot: 0, nota: 3.7, level: 1778 }, { id: 2, nome: 'Marshtomp', slot: 1, nota: 2.1, level: 40 }, { id: 3, nome: 'Marshtomp', slot: 2, nota: 1.4, level: 40 }, { id: 4, nome: 'Marshtomp', slot: 3, nota: 3.6, level: 40 }, { id: 5, nome: 'Marshtomp', slot: 4, nota: 5.2, level: 40, shiny: true }];
+  igual(X.equipeSai(eq).id, 3, 'equipe cheia: sai o de menor nota entre os descartáveis; o inicial, o shiny e o de nota 3,5+ ficam');
+  igual(X.equipeSai([eq[0], eq[3], eq[4]]), null, 'sem descartável na equipe, não tira ninguém');
+  igual(X.equipeSai([{ id: 1, slot: 0, nota: 1.0, level: 40 }, { id: 9, slot: 1, nota: 2.0, level: 40 }]).id, 9, 'quem está lutando não sai, mesmo sendo o pior');
   igual(X.equipeVaga([]), 0, 'equipe vazia: lugar 0');
   const fs = require('fs'), mon = fs.readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8'), ext = fs.readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
   contem(mon, "publicarComando(nick, { a: 'equipe', pid: Number(me[2]), tirar: me[1] ? 1 : 0 });", 'a principal repassa o comando de equipe à extra');

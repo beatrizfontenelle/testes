@@ -135,7 +135,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 2344 a 2363 | MENU DO TAMPERMONKEY |  |
 | 2364 a 2380 | QUEM SOU EU |  |
 
-## pokeidle-extra.user.js (versão 1.89, 1549 linhas, 20 seções)
+## pokeidle-extra.user.js (versão 1.90, 1556 linhas, 20 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -149,16 +149,16 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 528 a 645 | 3) escada de hunts | degraus, brecha, trocarPara, passoTroca, passoTroca2, escada |
 | 646 a 650 | 4) 1.6: sorteios do Mercado a pedido da principal |  |
 | 651 a 883 | 1.84 (14/12/2026): farm e Pokedex no relatório das extras, como na principal. Pedido dela: "era para as secundárias terem sempre o mesmo tipo de infor | farmNovo, farmEvento, farmTxt, dexTxt, ehPrincipal, inteiro, reservaSorteio, estoqueParado, receberSinal, passoSorteio, anotarResposta, eventoMercado, sortTxt, quandoComprou, textoReanuncio, textoCompraAnunciada, paradoNaConta, outroEsperaVaga, anunciarNaHora, pendDe, comprasSemAnuncio, shinyDoSinal, precoShinyComprado, botaoAnunciarShiny, textoGanhou, amostrar |
-| 884 a 1149 | 5) 1.20: comandos da principal (os mesmos do Telegram da principal, com o nome desta conta na frente) | pidDe, semAcentoX, taxaPk, liquidoPk, nomeCompra, descAn, moedaTxt, guardarMeus, pedirMeus, sumiu, vendidoNaHora, conferirSumidos, vendasDaConta, respostaJogo, textoJogo, subirRelatorio, statusTexto, executarComando, cmdHunt, equipeVaga, cmdEquipe, cmdAnunciar, cmdMudar, cmdCancelar, subirEstado, dadosParaPrincipal |
-| 1150 a 1150 | 1.15: vigia da própria conta |  |
-| 1151 a 1208 | Verificação de humano do jogo (v1.555.4, 16/12/2026): avisa na hora, nunca clica | humanoNaTela, humanoPasso, humanoTexto, humanoVigia, vigiar |
-| 1209 a 1235 | relógio | cuidarDoPasse, tique |
-| 1236 a 1263 | 1.23: custo ou captura nas mensagens de anúncio (pedido dela em 20/11) | minhaCapturaExtra, ligarCustos, origemExtra |
-| 1264 a 1324 | 1.22: Depot ao NPC e mensagens de negociação | lixoExtra, venderDepotExtra, nomeDoAnuncioCom, avisarComercio, comercioEvento |
-| 1325 a 1411 | 1.21: Prey (atualização de 20/11) | diaPrey, preyC0, preyBonusTxt, preyDoEstado, preyEvento, preyContagem, preyGasto, preyPasso, preyUmGolpe, preyAvancar, preyEscolher, preyCuidar |
-| 1412 a 1431 | etiqueta na tela (clique abre o registro) | situacao, dh, ativoTxt |
-| 1432 a 1529 | 1.83 (14/12/2026): trilha de abates do inicial no relatório. Pedido dela: "Quero também o Ao2 das extras no relatório" (ela conferia à mão na ficha do | inicialTxt, nomeRelatorio, relatorio, baixarRelatorio, pintar |
-| 1530 a 1549 | ligação com a conexão do jogo (mesma técnica da ponte) | escutar |
+| 884 a 1156 | 5) 1.20: comandos da principal (os mesmos do Telegram da principal, com o nome desta conta na frente) | pidDe, semAcentoX, taxaPk, liquidoPk, nomeCompra, descAn, moedaTxt, guardarMeus, pedirMeus, sumiu, vendidoNaHora, conferirSumidos, vendasDaConta, respostaJogo, textoJogo, subirRelatorio, statusTexto, executarComando, cmdHunt, equipeVaga, equipeSai, cmdEquipe, cmdAnunciar, cmdMudar, cmdCancelar, subirEstado, dadosParaPrincipal |
+| 1157 a 1157 | 1.15: vigia da própria conta |  |
+| 1158 a 1215 | Verificação de humano do jogo (v1.555.4, 16/12/2026): avisa na hora, nunca clica | humanoNaTela, humanoPasso, humanoTexto, humanoVigia, vigiar |
+| 1216 a 1242 | relógio | cuidarDoPasse, tique |
+| 1243 a 1270 | 1.23: custo ou captura nas mensagens de anúncio (pedido dela em 20/11) | minhaCapturaExtra, ligarCustos, origemExtra |
+| 1271 a 1331 | 1.22: Depot ao NPC e mensagens de negociação | lixoExtra, venderDepotExtra, nomeDoAnuncioCom, avisarComercio, comercioEvento |
+| 1332 a 1418 | 1.21: Prey (atualização de 20/11) | diaPrey, preyC0, preyBonusTxt, preyDoEstado, preyEvento, preyContagem, preyGasto, preyPasso, preyUmGolpe, preyAvancar, preyEscolher, preyCuidar |
+| 1419 a 1438 | etiqueta na tela (clique abre o registro) | situacao, dh, ativoTxt |
+| 1439 a 1536 | 1.83 (14/12/2026): trilha de abates do inicial no relatório. Pedido dela: "Quero também o Ao2 das extras no relatório" (ela conferia à mão na ficha do | inicialTxt, nomeRelatorio, relatorio, baixarRelatorio, pintar |
+| 1537 a 1556 | ligação com a conexão do jogo (mesma técnica da ponte) | escutar |
 
 ## pokeidle-extra-ponte.user.js (versão 1.20, 356 linhas, 1 seções)
 

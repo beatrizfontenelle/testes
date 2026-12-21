@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.89
+// @version      1.90
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.89';
+  const VERSAO = '1.90';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -1027,15 +1027,19 @@
     fim('hunt fixa: ' + nomeHunt(h.slug), '🎯 ' + nome + ' vai para ' + nomeHunt(h.slug) + ' e fica lá. Para o script voltar a escolher sozinho: "' + ap + ' hunt auto".');
   }
   /* Equipe por comando (20/12/2026 20h56, pedido dela: "pode deixar esse comando também para as equipes nas extras"; o caso foi o Marshtomp Nv 40 da CapivaraZen, que precisava
-     entrar na equipe para ganhar os 5% de XP e chegar ao Nv 50 do Mercado). O que decide: "equipe #código" põe o pokemon no primeiro lugar livre da equipe; com a equipe cheia não tira
-     ninguém e diz quem está nela; "equipe tirar #código" tira, menos o pokemon que está lutando. Pedido do jogo: {"t":"team.move","pokemonId":N,"slot":N|null}. Confere o lugar depois e diz o que o jogo fez. */
+     entrar na equipe para ganhar os 5% de XP e chegar ao Nv 50 do Mercado). O que decide: "equipe #código" põe o pokemon no primeiro lugar livre da equipe; "equipe tirar #código"
+     tira, menos o pokemon que está lutando. Pedido do jogo: {"t":"team.move","pokemonId":N,"slot":N|null}. Confere o lugar depois e diz o que o jogo fez.
+     20/12 21h00, ela: "a equipe nunca fica livre", "os 4 primeiros que forem capturados, mesmo que sejam horríveis ... vão pra equipe", "só trocar um dos 4 horríveis pelo que eu tô mandando upar".
+     Com a equipe cheia, sai o pior descartável dela (a mesma medida da limpeza do Depot, lixoExtra: sem shiny, inicial, P5, TM ou refino, nota abaixo de 3,5 e fora de campo; a menor nota primeiro)
+     e o pedido entra no lugar dele. Sem descartável na equipe, não tira ninguém e diz quem está nela. */
   const EQUIPE_LUGARES = 5;
   function equipeVaga(pks) { const usados = new Set((pks || []).map((p) => p.slot).filter((x) => x !== null && x !== undefined)); for (let i = 0; i < EQUIPE_LUGARES; i++) if (!usados.has(i)) return i; return -1; }
+  const equipeSai = (time) => (time || []).filter(lixoExtra).sort((x, y) => x.nota - y.nota || (x.level || 0) - (y.level || 0))[0] || null;
   function cmdEquipe(s, fim, nome, ap) {
     const pid = Number(s.pid), p = S.pk && S.pk.get(pid), naEquipe = (x) => x && x.slot !== null && x.slot !== undefined;
     if (!p) return fim('não achei #' + pid, '⚠️ ' + nome + ': não achei o pokemon #' + pid + ' nesta conta (se acabou de entrar, mande de novo em 1 minuto).');
     const time = [...S.pk.values()].filter(naEquipe), lista = time.sort((x, y) => x.slot - y.slot).map((x) => fichaTxt(x) + ' (#' + x.id + ')').join('; ');
-    let slot = null;
+    let slot = null, sai = null;
     if (s.tirar) {
       if (!naEquipe(p)) return fim('já está fora da equipe', 'ℹ️ ' + nome + ': o ' + fichaTxt(p) + ' já está fora da equipe.');
       if (pid === Number(S.activeId)) return fim('não tiro o pokemon que está lutando', '⚠️ ' + nome + ': o ' + fichaTxt(p) + ' é quem está lutando. Não tirei.');
@@ -1043,16 +1047,19 @@
       if (naEquipe(p)) return fim('já está na equipe', 'ℹ️ ' + nome + ': o ' + fichaTxt(p) + ' já está na equipe.');
       if ((S.meus || []).some((l) => pidDe(l) === pid)) return fim('está anunciado', '⚠️ ' + nome + ': o ' + fichaTxt(p) + ' está anunciado no Mercado. Cancele o anúncio antes.');
       slot = equipeVaga(time);
-      if (slot < 0) return fim('equipe cheia', '⚠️ ' + nome + ': a equipe está cheia (' + lista + '). Para abrir lugar: "' + ap + ' equipe tirar #código".');
+      if (slot < 0) { sai = equipeSai(time); if (!sai) return fim('equipe cheia e sem descartável', '⚠️ ' + nome + ': a equipe está cheia e ninguém nela é descartável (' + lista + '). Para abrir lugar: "' + ap + ' equipe tirar #código".'); slot = sai.slot; }
     }
-    respostaJogo(6000);
-    if (!mandar({ t: 'team.move', pokemonId: pid, slot })) return fim('não consegui mandar ao jogo', '⚠️ ' + nome + ': não consegui mandar o pedido ao jogo agora. Mande de novo em 1 minuto.');
+    respostaJogo(9000);
+    if (sai && !mandar({ t: 'team.move', pokemonId: sai.id, slot: null })) return fim('não consegui mandar ao jogo', '⚠️ ' + nome + ': não consegui mandar o pedido ao jogo agora. Mande de novo em 1 minuto.');
     setTimeout(() => {
-      const d = S.pk && S.pk.get(pid), ok = d && naEquipe(d) === !s.tirar;
-      fim((ok ? '' : 'pedi e não vi mudar: ') + (s.tirar ? 'tirar da equipe' : 'pôr na equipe') + ' #' + pid + (ok ? '' : textoJogo()),
-        ok ? '✅ ' + nome + ': o ' + fichaTxt(p) + ' (#' + pid + ') ' + (s.tirar ? 'saiu da equipe.' : 'entrou na equipe. Ele ganha 5% do XP de quem luta.')
-          : '⚠️ ' + nome + ': pedi para ' + (s.tirar ? 'tirar da equipe' : 'pôr na equipe') + ' o ' + fichaTxt(p) + ', mas a conta não mostra a mudança' + textoJogo() + '. Confira pela tela.');
-    }, 6000);
+      if (!mandar({ t: 'team.move', pokemonId: pid, slot })) return fim('não consegui mandar ao jogo', '⚠️ ' + nome + ': não consegui mandar o pedido ao jogo agora. Mande de novo em 1 minuto.');
+      setTimeout(() => {
+        const d = S.pk && S.pk.get(pid), ok = d && naEquipe(d) === !s.tirar, saiu = sai ? ' No lugar do ' + fichaTxt(sai) + ', que foi para o Depot.' : '';
+        fim((ok ? '' : 'pedi e não vi mudar: ') + (s.tirar ? 'tirar da equipe' : 'pôr na equipe') + ' #' + pid + (sai ? ' no lugar de #' + sai.id : '') + (ok ? '' : textoJogo()),
+          ok ? '✅ ' + nome + ': o ' + fichaTxt(p) + ' (#' + pid + ') ' + (s.tirar ? 'saiu da equipe.' : 'entrou na equipe.' + saiu + ' Ele ganha 5% do XP de quem luta.')
+            : '⚠️ ' + nome + ': pedi para ' + (s.tirar ? 'tirar da equipe' : 'pôr na equipe') + ' o ' + fichaTxt(p) + (sai ? ' no lugar do ' + fichaTxt(sai) : '') + ', mas a conta não mostra a mudança' + textoJogo() + '. Confira pela tela.');
+      }, 6000);
+    }, sai ? 2500 : 0);
   }
   function cmdAnunciar(s, fim, nome, linha) {
     const pid = Number(s.pid), preco = Math.round(Number(s.p)), dias = Math.max(1, Math.min(30, Math.round(Number(s.d) || 3))), quieto = !!s.auto;
@@ -1544,5 +1551,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ equipeVaga, preyPasso, preyGasto, capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ equipeVaga, equipeSai, preyPasso, preyGasto, capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();
