@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.139.0
+// @version      2.140.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -9027,7 +9027,9 @@
   }
   /* Entrada passo a passo, cada um só depois de o anterior valer (21/12/2026 18h14: a subida do dia não aconteceu. O jogo recusou a ida ao Centro com "em combate — espere 2.9s sem tomar
      nem dar dano" e depois recusou a entrada com "torre.soDoCentro"; os passos saíam em fila, sem olhar a resposta, e em 20/12 só deu certo por sorte). O que decide: pede o Centro a
-     cada 2 s até o jogo mostrar o Centro; só então arruma a equipe e pede a entrada, repetindo a cada 15 s; desiste em 3 minutos, diz a resposta do jogo, e tenta de novo em 10 minutos, até 4 vezes no dia. */
+     cada 2 s até o jogo mostrar o Centro; só então arruma a equipe e pede a entrada, repetindo a cada 15 s; desiste em 3 minutos, diz a resposta do jogo, e tenta de novo em 10 minutos, até 4 vezes no dia.
+     21/12 21h00: com o pedido de 2 em 2 s a entrada falhou de novo na Gible ("em combate — espere 2.4s sem tomar nem dar dano" durante os 3 minutos): a brecha sem dano dura menos que o intervalo.
+     O aviso diz quanto falta; o pedido seguinte do Centro sai exatamente quando esse tempo acaba (mais 0,1 s), e nunca a menos de 0,4 s do anterior. */
   const TORRE_ENTRADA_MS = 180e3, TORRE_TENTATIVAS = 4;
   const torreNoCentro = () => /^centro/.test(String(huntAtual || ''));
   function torreEntrada(trocas, ativoId, alvo) {
@@ -9042,14 +9044,14 @@
         enviar('⚠️ Torre: não consegui entrar em 3 minutos (' + (torreNoCentro() ? 'cheguei ao Centro, mas a entrada não foi aceita' : 'o jogo não me deixou ir ao Centro') + (torreSub.aviso ? '; resposta do jogo: "' + torreSub.aviso + '"' : '') + '). Voltei para a caça. ' + (denovo ? 'Tento de novo em 10 minutos (tentativa ' + vezes + ' de ' + TORRE_TENTATIVAS + ').' : 'Foram ' + TORRE_TENTATIVAS + ' tentativas hoje; para tentar de novo, mande "torre agora".'), true);
         return torreVoltar('a entrada não foi confirmada');
       }
-      if (!torreNoCentro()) { if (t - centroEm >= 2000) { centroEm = t; pedirAoJogo({ t: 'centro.ir' }); } }
+      if (!torreNoCentro()) { if (t >= (torreSub.centroLivreEm || 0) && t - centroEm >= 400) { centroEm = t; torreSub.centroLivreEm = t + 2000; pedirAoJogo({ t: 'centro.ir' }); } }
       else if (!equipeAte) {
         let atraso = 0;
         for (const x of trocas) { setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: x.sai.id, slot: null }), atraso); setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: x.entra.id, slot: x.slot }), atraso + 2500); atraso += 5000; }
         setTimeout(() => pedirAoJogo({ t: 'team.active', pokemonId: ativoId }), atraso);
         equipeAte = t + atraso + 2500;
       } else if (t >= equipeAte && t - entrarEm >= 15e3) { entrarEm = t; pedirAoJogo({ t: 'torre.entrar', alvo }); }
-      setTimeout(passo, 1000);
+      setTimeout(passo, 100);
     };
     passo();
   }
@@ -9066,7 +9068,7 @@
     pedirAoJogo({ t: 'team.active', pokemonId: quem });
   }
   function torreLer(texto) {
-    if (torreSub && torreSub.fase === 'entrando' && texto.includes('"k":"aviso"')) { const av = (texto.match(/"k":"aviso","msg":"([^"]{1,160})"/) || [])[1]; if (av) torreSub.aviso = av; }
+    if (torreSub && torreSub.fase === 'entrando' && texto.includes('"k":"aviso"')) { const av = (texto.match(/"k":"aviso","msg":"([^"]{1,160})"/) || [])[1]; if (av) { torreSub.aviso = av; const falta = av.match(/espere ([\d.,]+) ?s/); if (falta) torreSub.centroLivreEm = Date.now() + Math.round(parseFloat(falta[1].replace(',', '.')) * 1000) + 100; } }
     if (texto.startsWith('{"t":"torre","info"')) {
       const pend = est('torrePedido', 0); if (!(Date.now() - pend < 30e3)) return;
       salvar('torrePedido', 0);
