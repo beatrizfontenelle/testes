@@ -498,7 +498,7 @@ caso('2/12 21h27, decisão dela: compra de revenda, de fora ou ovo (shiny ou com
   T.comandoOrdem('ordens guardar 90'); igual(T.reforcoCfg().guarda, 0.9, 'ela muda o mínimo por comando'); igual(T.reforcoServe(rh), null, 'com mínimo de 90% o Rhyperior não serve');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   for (const resto of ['melhorTroca', 'orcamentoPvp', 'v3Reforco', 'v3OlharReforco', 'v3Varrer', 'ALVOS_PVP', 'candidato ao time de PvP', 'tanquePvp', 'danoPvp', 'forcaPvpTipo', 'tiposPrioritarios', 'ganhoMinCompra', 'paraPvp: true', 'pvpNaoTrocar', 'ultimaTrocaPvp', 'perguntarTrocaTravada', 'ganhoMinTroca', 'tirarDaVitrine', 'PVP_TROCA_GANHO', 'PVP_TROCA_MUDA_FORMA', "'revisão: saiu da vitrine'", "trocarPvp(melhor"]) igual(fonte.indexOf(resto), -1, 'resto da troca solta (' + resto + ')');
-  igual((fonte.match(/trocarPvp\(/g) || []).length, 2, 'o time só é trocado pela ordem de reforço (a chamada e a própria função)');
+  igual((fonte.match(/trocarPvp\(/g) || []).length, 3, 'o time só é trocado pela ordem de reforço e, desde 22/12 09h21, pelo comando dela "pvp entra #código sai #código" (as duas chamadas e a própria função); nada entra sozinho');
 });
 
 caso('3/12 06h18, a tela da principal travou com a ordem de reforço aberta: a medida relia do armazenamento os times do ranking e as partidas a cada anúncio lido. Agora relê no máximo uma vez por minuto, guarda a nota de time já medido e não mede anúncio acima do teto da ordem', () => {
@@ -2212,6 +2212,15 @@ caso('22/12 09h14, a Vortek77 foi para a Outland com o seletor ainda na Outland 
   const fs = require('fs'), ext = fs.readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
   contem(ext, "if (!h || h.area !== 'outland' || !bom || !S.tier || bom.tier === S.tier || agora() - seletorEm < 60e3) return;", 'só mexe no seletor com a conta numa caça da Outland, e no máximo um pedido por minuto');
   contem(ext, "mandar({ t: 'outland.tier', tier: bom.tier });", 'o pedido é o mesmo da principal');
+});
+
+caso('22/12 09h21, pedido dela depois de comprar o Venusaur P5 de reforço ("manda os comandos aí pra já botar ele no time do PVP"; "eu não vou anunciar nenhum ainda dos que vão sair"): "pvp entra #código sai #código" troca no time e guarda quem sai, sem anúncio', () => {
+  const fs = require('fs'), mon = fs.readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(mon, "const mp = b.match(/^\\/?pvp entra #?(\\d{5,}) sai #?(\\d{5,})$/); if (mp) return comandoPvpTroca(Number(mp[1]), Number(mp[2]));", 'o comando existe');
+  contem(mon, "trocarPvp(p, s, c, 'comando', 'troca pedida por você', null, true);", 'usa a mesma função de troca do time, valendo mesmo com o time travado');
+  contem(mon, "if (origem === 'comando') return enviar(t + (ok && sai ? ' O ' + sai.nome + ' Nv ' + sai.level + ' fica guardado, sem anúncio.' : ''), true);", 'quem sai por comando não é anunciado');
+  const corpo = mon.slice(mon.indexOf('  function trocarPvpCom('), mon.indexOf('  function trocarPvpCom(') + 3000);
+  igual(corpo.indexOf("if (origem === 'comando')") < corpo.indexOf('planoVenda(sai'), true, 'a saída por comando para antes do plano de venda');
 });
 
 caso('20/12 09h02, reclamação dela: com a semana do PvP virada e ela em Platina, o painel seguia dizendo "Diamante III"; o painel mostra a liga que o jogo mandou por último', () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.142.0
+// @version      2.143.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -1559,6 +1559,7 @@
       return enviar('🎟️ Soltei: pedi Shiny Boost da Twitch por ' + Math.min(24, hs + 1) + ' h (o Capture da Twitch fica ligado direto). Resgato o Passe assim que eles aparecerem ativos (espero até 30 min) e te aviso do que aconteceu.', true);
     }
     if (/^\/?(passe|resgatar passe|resgata o passe|resgate o passe)$/.test(b)) { const r = cuidarDoPasse(true); return enviar(r === 'pedido' ? '🎟️ Pedi o resgate do Passe.' : '🎟️ ' + (r || 'Não deu para pedir agora.') + '.', true); } // 2.11.29
+    { const mp = b.match(/^\/?pvp entra #?(\d{5,}) sai #?(\d{5,})$/); if (mp) return comandoPvpTroca(Number(mp[1]), Number(mp[2])); }
     if (/^\/?(travar|trava|trave) (o )?time\b/.test(b)) return travarTime(true, 'comando');
     if (/^\/?(soltar|solta|solte|destravar|destrava) (o )?time\b/.test(b)) return travarTime(false, 'comando');
     { const mc = b.match(/^\/?chave(?:\s+(ligar|desligar)|\s+(\d+(?:[.,]\d+)?)\s*%?\s+(\d+))?$/);
@@ -3769,6 +3770,17 @@
     salvar('timeTravado', 0); relatorio.push([Date.now(), 'times', 'time do PvP solto (' + como + ')']); salvar('relatorio', relatorio);
     enviar('🔓 Voltei a montar o time do PvP pela força. A próxima revisão já pode trocar.', true);
   }
+  /* Troca no time do PvP por comando (22/12/2026 09h21, ela, depois de comprar o Venusaur P5 de reforço: "manda os comandos aí pra já botar ele no time do PVP" e "eu não vou anunciar
+     nenhum ainda dos que vão sair"). "pvp entra #código sai #código": o novo entra na vaga do que sai, com as posições pelo auto-place; quem sai fica guardado, sem anúncio. */
+  function comandoPvpTroca(entra, sai) {
+    lerConta((c) => {
+      const p = c && c.todos.get(entra), s = c && c.todos.get(sai), time = est('timePvp', []) || [];
+      if (!p) return enviar('Não achei o pokemon #' + entra + ' na conta. Se acabou de chegar, mande de novo em 1 minuto.', true);
+      if (time.includes(entra)) return enviar('O ' + p.nome + ' Nv ' + p.level + ' já está no time do PvP.', true);
+      if (!s || !time.includes(sai)) return enviar('O #' + sai + ' não está no time do PvP. O time hoje: ' + time.map((id) => { const x = c.todos.get(id); return (x ? x.nome + ' Nv ' + x.level : '?') + ' (#' + id + ')'; }).join(', ') + '.', true);
+      trocarPvp(p, s, c, 'comando', 'troca pedida por você', null, true);
+    });
+  }
   function trocarPvp(p, sai, c, origem, info, rel, forcar) {
     if (timeTravado() && !forcar) { relatorio.push([Date.now(), p.nome + ' Nv ' + p.level, 'não entrou no time de PvP: o time está travado por você']); salvar('relatorio', relatorio); return; }
     const ids = (est('timePvp', []) || []).slice();
@@ -3799,6 +3811,7 @@
       const t = '⚔️ ' + (rel ? 'PvP: entrou' : nomeCaptura(p) + ' (#' + p.id + ') entrou no PvP') + (sai ? ' no lugar do ' + sai.nome + ' Nv ' + sai.level : '') +
         ' (força ' + fmt(Math.round(forcaPvp(p))) + (sai ? ' contra ' + fmt(Math.round(forcaPvp(sai))) : '') + ').' + (ok ? '' : ' O jogo não confirmou: confira na tela de PvP.'); // 2.7.7: curto
       /* 2.52.0: reforço comprado por uma ordem. Destino de quem sai: guardado na Coleção, sem anunciar (decisão dela, 1/12 17h10). Quando ela mudar essa decisão, é aqui que muda. */
+      if (origem === 'comando') return enviar(t + (ok && sai ? ' O ' + sai.nome + ' Nv ' + sai.level + ' fica guardado, sem anúncio.' : ''), true);
       if (origem === 'ordem de reforço') return relatarMsg(rel, ok ? 'É o reforço da ordem de ' + info + ': entrou no time no lugar do ' + sai.nome + ' Nv ' + sai.level + ', que fica guardado na Coleção (não anunciei).' + (info === 'tanque' ? ' Para ele apanhar primeiro, ponha como o primeiro da ordem do time.' : '') : 'É o reforço da ordem de ' + info + ', mas o jogo não confirmou a entrada no time: confira na tela de PvP.');
       if (!sai || !ok) return relatarMsg(rel, t);
       const gV3 = v3GanhoTroca(p, sai, ids, c); // 2.12.4: ganho grande = anuncia sozinho quem saiu; ganho pequeno = reserva silenciosa
