@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.143.0
+// @version      2.144.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -8850,7 +8850,9 @@
      Só vale a espécie da caça de agora (a troca de caça pelo Prey fica para a função da caça do dia). Bônus que rende: spawn e captura; dano só
      em caça de mais de um golpe (menos de 900 abates por hora). Limites: sem a espécie, a lista até 3 vezes (4 com spawn de 3 estrelas ou mais,
      2 com bônus que não rende); com a espécie e bônus que não rende, o bônus até 4 vezes; com 1 estrela, as estrelas até 4 vezes (3 na captura);
-     spawn ou dano de 2 estrelas, uma vez. Teto do dia por conta: 30 mi nas extras, 20 mi na principal, contando o que ela roletou à mão. */
+     spawn ou dano de 2 estrelas, uma vez. Teto do dia por conta: 30 mi nas extras, 20 mi na principal, contando o que ela roletou à mão.
+     22/12/2026, depois do Prey das 18h (a Vortek77 gastou 3 mi atrás de espécie que não existe na cartela): pela wiki o Prey só vale nas
+     hunts do Mapa, então conta em caça da Outland não paga roletada nenhuma. */
   const PREY_CUSTO = 1e6, PREY_TETO_PRINCIPAL = 20e6, PREY_UM_GOLPE = 900, PREY_CATEGORIAS = ['pokemon', 'bonus', 'estrelas'];
   const preyContagem = (c) => PREY_CATEGORIAS.map((x, i) => Math.max(0, Number(((c && c.n) || [])[i]) || 0));
   const preyGasto = (c) => preyContagem(c).reduce((g, n) => g + PREY_CUSTO * (Math.pow(2, n) - 1), 0);
@@ -8860,6 +8862,7 @@
     const rende = b === 'spawn' || b === 'captura' || (b === 'dano' && !umGolpe);
     const roletar = (i, limite) => (n[i] < limite && gasto + PREY_CUSTO * Math.pow(2, n[i]) <= teto ? { a: 'roletar', categoria: PREY_CATEGORIAS[i], n: n[i], custo: PREY_CUSTO * Math.pow(2, n[i]) } : null);
     let passo = null;
+    if (!(alvos || []).length) return { a: 'escolher' };
     if (!tem) passo = roletar(0, !rende ? 2 : b === 'spawn' && e >= 3 ? 4 : 3);
     else if (!rende) passo = roletar(1, 4);
     else if (e === 1) passo = roletar(2, b === 'captura' ? 3 : 4);
@@ -8871,7 +8874,7 @@
     const dia = chaveDiaPrey(), c = preyCartela();
     if (est('preyDesligado', false) || !c || !Array.isArray(c.lista) || !c.lista.length || c.pk) return;
     if (torreSub || !huntAtual || /^(centro|torre_)/.test(huntAtual)) return; /* a espécie da caça só é conhecida com a conta caçando */
-    const passo = preyPasso(c, v3IdsHunt(huntAtual), preyUmGolpe(), PREY_TETO_PRINCIPAL);
+    const passo = preyPasso(c, ehOutland(huntAtual) ? [] : v3IdsHunt(huntAtual), preyUmGolpe(), PREY_TETO_PRINCIPAL);
     if (passo.a !== 'roletar') return preyEscolher();
     if (Date.now() - est('preyPagoPedido', { em: 0 }).em < 45e3) return;
     salvar('preyPagoPedido', { em: Date.now(), dia, categoria: passo.categoria, custo: passo.custo });

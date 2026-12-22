@@ -2088,6 +2088,7 @@ caso('19/12 22h34, pedido dela ("eu gostaria que ficasse automático, sim"; "vam
     igual(passo(c([1, 9, 3], 'spawn', 3), [9], true), 'escolher', nome + ': spawn de 3 estrelas, não mexe');
     igual(passo(c([1, 9, 3], 'captura', 2), [9], true), 'escolher', nome + ': captura de 2 estrelas, não mexe');
     igual(passo(c([1, 2, 3], 'spawn', 2, [2, 0, 0]), [9], true, 6e6), 'escolher', nome + ': a roletada de 4 mi não cabe num teto de 6 mi com 3 mi já gastos');
+    igual(passo(c([206, 162, 186], 'dano', 5), [], false), 'escolher', nome + ': 22/12 18h03, Vortek77 na Outland gastou 3 mi atrás de espécie que o Prey não tem; caça sem espécie no Prey não paga roletada');
     igual(passo(c([1, 2, 3], 'spawn', 2, [2, 0, 0]), [9], true, 7e6), 'pokemon:2:4000000', nome + ': cabe no teto de 7 mi');
   }
   igual(T.preyGasto({ n: [3, 0, 0] }), 7e6, 'gasto de três roletadas da lista: 1 + 2 + 4 mi, como no clique dela de 19/12');
