@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.140.0
+// @version      2.141.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -9001,13 +9001,13 @@
       if (falta.length && vez < 2) { executar(passos()); return setTimeout(() => conferir(vez + 1), 45e3 + desfazer.length * 5e3); }
       if (u && desfazer.length) { u.devolvida = !falta.length; salvar('torreUltima', u); }
       if (falta.length) enviar('⚠️ Torre: não consegui devolver à equipe ' + falta.length + ' pokemon que saiu só para a subida (tentei duas vezes). A equipe da caça ficou como subiu; se quiser, devolva pela tela.', true);
-      if (huntAtual !== v.slug) enviar('⚠️ Torre: ' + motivo + ' e eu não consegui voltar para a caça ' + v.slug + ' (o jogo mostra ' + (huntAtual || '?') + '). Mande "hunt ' + v.slug.split('_')[0] + '".', true);
+      if (huntAtual !== v.slug || (c && c.e && c.e.noCentro)) enviar('⚠️ Torre: ' + motivo + ' e eu não consegui voltar para a caça ' + v.slug + ' (o jogo mostra ' + (huntAtual || '?') + '). Mande "hunt ' + v.slug.split('_')[0] + '".', true);
     });
-    setTimeout(() => { /* devolve a equipe que ela montou e volta para a caça de antes */
-      if (huntAtual === v.slug && !desfazer.length) return;
+    setTimeout(() => lerConta((c) => { /* devolve a equipe que ela montou e volta para a caça de antes; parada no Centro também conta como fora da caça */
+      if (huntAtual === v.slug && !desfazer.length && !(c && c.e && c.e.noCentro)) return;
       executar(passos());
       setTimeout(() => conferir(1), 45e3 + desfazer.length * 5e3);
-    }, 15e3);
+    }), 15e3);
   }
   function torreComecar(info) {
     lerConta((c) => {
@@ -9018,7 +9018,7 @@
       const trocas = torreTrocas(c.time, Array.from(c.todos.values()).filter((p) => guardados.includes(Number(p.id))), nivelTr, casa);
       const equipe = c.time.filter((p) => torrePodeLutar(p, nivelTr)).concat(trocas.map((t) => t.entra)).sort((x, y) => (x.level || 0) - (y.level || 0));
       if (!equipe.length) { salvar('torreNota', 'Em ' + quando(Date.now()) + ' não entrei: ninguém da equipe pode lutar (trava de 5 níveis).'); return; }
-      torreSub = { fase: 'entrando', em: Date.now(), alvo: cfg.alvo, volta: { slug: e.huntSlug || huntAtual, ativo: e.activeId || null }, ativo: equipe[0].id, trocaEm: 0, andares: [], equipe: equipe.map((p) => p.nome + ' Nv ' + p.level),
+      torreSub = { fase: 'entrando', noCentro: !!e.noCentro, em: Date.now(), alvo: cfg.alvo, volta: { slug: e.huntSlug || huntAtual, ativo: e.activeId || null }, ativo: equipe[0].id, trocaEm: 0, andares: [], equipe: equipe.map((p) => p.nome + ' Nv ' + p.level),
         vidas: equipe.map((p) => ({ id: p.id, nome: p.nome, nivel: p.level, tipos: p.tipos || [], hp: Number(p.maxHp) || 1, max: Number(p.maxHp) || 1 })), trocas: trocas.map((t) => t.sai.nome + ' Nv ' + t.sai.level + ' por ' + t.entra.nome + ' Nv ' + t.entra.level),
         desfazer: trocas.map((t) => ({ sai: t.entra.id, entra: t.sai.id, slot: t.slot })) };
       torreSalvar(); carregarEspecies(torreCatalogo);
@@ -9031,7 +9031,9 @@
      21/12 21h00: com o pedido de 2 em 2 s a entrada falhou de novo na Gible ("em combate — espere 2.4s sem tomar nem dar dano" durante os 3 minutos): a brecha sem dano dura menos que o intervalo.
      O aviso diz quanto falta; o pedido seguinte do Centro sai exatamente quando esse tempo acaba (mais 0,1 s), e nunca a menos de 0,4 s do anterior. */
   const TORRE_ENTRADA_MS = 180e3, TORRE_TENTATIVAS = 4;
-  const torreNoCentro = () => /^centro/.test(String(huntAtual || ''));
+  /* 21/12 21h15, ela: "Q merda vc fez?". A conta ficou 15 minutos parada no Centro: o pedido do Centro tinha sido aceito às 20h59, mas eu olhava a caça atual, que no Centro continua
+     sendo a da hunt; o sinal certo é "noCentro" no estado do jogo (ou o evento "centro"). Sem ver o Centro, o bot não pediu a Torre, e a volta não pediu a caça porque a caça "já era" a Gible. */
+  const torreNoCentro = () => !!(torreSub && torreSub.noCentro);
   function torreEntrada(trocas, ativoId, alvo) {
     const inicio = Date.now(); let centroEm = 0, equipeAte = 0, entrarEm = 0;
     const passo = () => {
@@ -9068,6 +9070,7 @@
     pedirAoJogo({ t: 'team.active', pokemonId: quem });
   }
   function torreLer(texto) {
+    if (torreSub && torreSub.fase === 'entrando') { if (texto.includes('"noCentro":true') || texto.includes('"k":"centro"')) torreSub.noCentro = true; else if (texto.includes('"noCentro":false')) torreSub.noCentro = false; }
     if (torreSub && torreSub.fase === 'entrando' && texto.includes('"k":"aviso"')) { const av = (texto.match(/"k":"aviso","msg":"([^"]{1,160})"/) || [])[1]; if (av) { torreSub.aviso = av; const falta = av.match(/espere ([\d.,]+) ?s/); if (falta) torreSub.centroLivreEm = Date.now() + Math.round(parseFloat(falta[1].replace(',', '.')) * 1000) + 100; } }
     if (texto.startsWith('{"t":"torre","info"')) {
       const pend = est('torrePedido', 0); if (!(Date.now() - pend < 30e3)) return;

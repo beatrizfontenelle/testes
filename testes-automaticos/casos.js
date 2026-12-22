@@ -2196,6 +2196,8 @@ caso('21/12 18h14, a Torre do dia não subiu: o jogo recusou o Centro com "em co
   const { T } = principal(1156);
   igual(typeof T.torreEntrada, 'function', 'a entrada tem um lugar só');
   igual(T.torreNoCentro(), false, 'sem o jogo mostrar o Centro, não está no Centro');
+  contem(mon, "if (texto.includes('\"noCentro\":true') || texto.includes('\"k\":\"centro\"')) torreSub.noCentro = true;", '21/12 21h15 ("Q merda vc fez?"): a conta ficou 15 minutos parada no Centro porque o bot olhava a caça atual; o sinal do Centro é noCentro no estado do jogo ou o evento centro');
+  contem(mon, "if (huntAtual === v.slug && !desfazer.length && !(c && c.e && c.e.noCentro)) return;", 'a volta pede a caça de novo quando a conta está parada no Centro, mesmo com a caça marcada como a de antes');
 });
 
 caso('20/12 09h02, reclamação dela: com a semana do PvP virada e ela em Platina, o painel seguia dizendo "Diamante III"; o painel mostra a liga que o jogo mandou por último', () => {
