@@ -2203,6 +2203,17 @@ caso('21/12 18h14, a Torre do dia não subiu: o jogo recusou o Centro com "em co
   contem(mon, "if (huntAtual === v.slug && !desfazer.length && !(c && c.e && c.e.noCentro) && ", 'a volta pede a caça de novo quando a conta está parada no Centro, mesmo com a caça marcada como a de antes');
 });
 
+caso('22/12 09h14, a Vortek77 foi para a Outland com o seletor ainda na Outland 1 e ela teve de mudar à mão ("tudo que tem na principal é pra ter na porra das secundárias"): a extra põe o seletor na Outland mais alta que o nível libera', () => {
+  const { X } = extra(5000);
+  const tiers = [{ tier: 101, numero: 1, nivel: 150, mult: 1 }, { tier: 106, numero: 6, nivel: 1500, mult: 1.5 }, { tier: 107, numero: 7, nivel: 1800, mult: 1.65 }, { tier: 108, numero: 8, nivel: 2000, mult: 1.85 }];
+  igual(X.outlandTierBom(tiers, 1619).numero, 6, 'Vortek77 no nível 1.619: Outland 6 (×1,5)');
+  igual(X.outlandTierBom(tiers, 1800).numero, 7, 'ao chegar no 1.800 passa sozinha para a Outland 7');
+  igual(X.outlandTierBom(tiers, 100), null, 'abaixo do nível 150 não há Outland');
+  const fs = require('fs'), ext = fs.readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
+  contem(ext, "if (!h || h.area !== 'outland' || !bom || !S.tier || bom.tier === S.tier || agora() - seletorEm < 60e3) return;", 'só mexe no seletor com a conta numa caça da Outland, e no máximo um pedido por minuto');
+  contem(ext, "mandar({ t: 'outland.tier', tier: bom.tier });", 'o pedido é o mesmo da principal');
+});
+
 caso('20/12 09h02, reclamação dela: com a semana do PvP virada e ela em Platina, o painel seguia dizendo "Diamante III"; o painel mostra a liga que o jogo mandou por último', () => {
   const { T } = principal(1156);
   const rank = (tier, div, pontos, pos) => '{"t":"pvp","rank":{"tierId":"' + tier + '","divisaoNum":"' + div + '","pontos":' + pontos + ',"posicao":' + pos + ',"pico":' + pontos + ',"vitorias":1,"derrotas":1,"sequencia":0,"totalClassificados":9000}}';

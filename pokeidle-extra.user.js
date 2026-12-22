@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.90
+// @version      1.91
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.90';
+  const VERSAO = '1.91';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -116,6 +116,19 @@
   // 1.16 (pedido dela em 18/11): conta fixa na Outland, pelos drops. Nick em minúsculas -> nome da hunt. Vale a partir do nível 150 da treinadora.
   const OUTLAND_FIXA = { coxinhafria: 'Furious Scizor' }, OUTLAND_NIVEL = 150, OUTLAND_TENTA_MS = 15 * 60e3;
   let outlandEm = 0;
+  /* Seletor da Outland nas extras (22/12/2026 09h14, ela, com a Vortek77 na Outland e o seletor ainda na Outland 1: "tudo que tem na principal é pra ter na porra das secundárias", "eu preciso
+     ter certeza que está automático", "quando eu chegar no nível 1800 ... já é para mudar automático"). O que decide, igual à principal: com a conta numa caça da Outland, o seletor fica na
+     Outland mais alta que o nível da treinadora libera. Pela wiki, todas as Outlands têm o mesmo mapa e o mesmo nível 150; o degrau só multiplica a chance dos cinco drops raros.
+     Pedido do jogo: {"t":"outland.tier","tier":N}. Os degraus vêm na entrada do jogo (outlandTiers) e o atual no estado (outlandTier). */
+  let seletorEm = 0;
+  const outlandTierBom = (tiers, nivel) => (tiers || []).filter((x) => x && x.nivel <= nivel).sort((x, y) => y.nivel - x.nivel)[0] || null;
+  function outlandSeletor() {
+    const h = S.hunts && S.hunts.find((x) => x.slug === S.huntSlug), bom = outlandTierBom(M.tiers, S.level);
+    if (!h || h.area !== 'outland' || !bom || !S.tier || bom.tier === S.tier || agora() - seletorEm < 60e3) return;
+    seletorEm = agora();
+    registrar('Outland: seletor de ' + S.tier + ' para ' + bom.tier + ' (Outland ' + bom.numero + ', ×' + String(bom.mult).replace('.', ',') + ', a mais alta para o nível ' + S.level + ')');
+    mandar({ t: 'outland.tier', tier: bom.tier });
+  }
   function outlandAlvo() {
     const nome = OUTLAND_FIXA[String(S.nick || '').toLowerCase()];
     if (!nome || !S.hunts || !(S.level >= OUTLAND_NIVEL)) return null;
@@ -228,6 +241,7 @@
     if (!e || typeof e !== 'object') return;
     if (e.nick) S.nick = e.nick;
     if (typeof e.level === 'number') S.level = e.level;
+    if (Number(e.outlandTier) > 0) S.tier = Number(e.outlandTier);
     if (typeof e.gold === 'number') S.gold = e.gold;
     if (typeof e.orbs === 'number') S.orbs = e.orbs; // Gemas
     if (e.passe && typeof e.passe === 'object') { S.passe = Object.assign({}, S.passe || {}, e.passe); S.passeT = agora(); } // 1.19
@@ -257,6 +271,7 @@
     }
     if (typeof e.huntSlug === 'string') { if (e.huntSlug !== 'centro' && M.farm && M.farm.hunt !== e.huntSlug) M.farm = farmNovo(e.huntSlug); /* 1.84: hunt nova, contagem nova */
       if (e.huntSlug !== S.huntSlug && e.huntSlug !== 'centro') { desdeHunt = agora(); mortes.length = 0; } S.huntSlug = e.huntSlug; }
+    outlandSeletor();
     if (!desdeHunt && S.huntSlug) desdeHunt = agora();
     if (Array.isArray(e.pokemons)) { const a = e.pokemons.find((p) => p.id === S.activeId) || e.pokemons.find((p) => p.starter); if (a) { S.tipo = (a.tipos || [])[0] || S.tipo; S.nivelPk = a.level || S.nivelPk; S.ativo = a; } }
     if (!S.noCentro && S.huntSlug && S.huntSlug !== 'centro' && huntDe(S.huntSlug) && M.ultimaHunt !== S.huntSlug) { M.ultimaHunt = S.huntSlug; salvar(); }
@@ -323,6 +338,7 @@
       if (txt.startsWith('{"t":"passe"')) { try { const r = JSON.parse(txt).resgate; if (r) registrar('Passe: dia ' + r.degrau + ' resgatado' + (agora() - (M.passeTentou || 0) < 2 * 60e3 ? ' (automático)' : '') + (r.quebrou ? '; a sequência quebrou' : '') + ': ' + (r.premios || []).map((x) => x.tipo === 'boost' ? x.boost + ' ' + x.horas + ' h' : x.tipo === 'coins' ? fmt(x.qtd) + ' Coins' : (x.qtd || '') + ' ' + (x.nome || x.tipo)).join(', ')); } catch (e) {} return; }
       if (txt.startsWith('{"t":"welcome"')) {
         const w = JSON.parse(txt);
+        if (Array.isArray(w.outlandTiers)) { M.tiers = w.outlandTiers.map((x) => ({ tier: x.tier, numero: x.numero, nivel: x.nivel, mult: x.mult })); salvar(); }
         if (Array.isArray(w.hunts)) { S.hunts = w.hunts.map((h) => ({ slug: h.slug, nome: h.nome, nivel: h.nivel, area: h.area, pk: (h.especies || []).map((e) => e && e.pokeId).filter(Boolean) })); M.hunts = S.hunts; salvar(); } // 1.15: guarda; 1.21: espécies
         try { // 1.6: nomes dos itens que o Mercado aceita (pedras e o catálogo da vitrine), para o relatório
           for (const k of Object.keys(w.pedrasEvolucao || {})) { const x = w.pedrasEvolucao[k]; if (x && x.itemId) S.nomesItem[x.itemId] = x.nome; }
@@ -1454,7 +1470,7 @@
     const P = [
       'PokeIdle conta extra ' + VERSAO + ' | ' + (S.nick || '?') + ' | ' + new Date().toLocaleString('pt-BR'),
       situacao(),
-      'tipo do inicial: ' + (S.tipo || '?') + ' | tipo do dia: ' + (M.diaTipo || '?') + ' | ouro ' + fmt(S.gold) + ' | Gemas ' + (S.orbs === null ? '?' : fmt(S.orbs)) + ' | gasto de poção: ' + (gastoPocaoH === null ? 'ainda não medido' : fmt(gastoPocaoH) + ' por hora') + ' | loja: ' + JSON.stringify(M.loja) + ' | reprovadas: ' + JSON.stringify(M.bloqueio),
+      'tipo do inicial: ' + (S.tipo || '?') + ' | seletor da Outland: ' + (S.tier ? (((M.tiers || []).find((x) => x.tier === S.tier) || {}).numero || S.tier) + ' (automático quando a caça é da Outland)' : '?') + ' | tipo do dia: ' + (M.diaTipo || '?') + ' | ouro ' + fmt(S.gold) + ' | Gemas ' + (S.orbs === null ? '?' : fmt(S.orbs)) + ' | gasto de poção: ' + (gastoPocaoH === null ? 'ainda não medido' : fmt(gastoPocaoH) + ' por hora') + ' | loja: ' + JSON.stringify(M.loja) + ' | reprovadas: ' + JSON.stringify(M.bloqueio),
       'pokemon ativo: ' + ativoTxt(), // 1.14
       'trilha do inicial: ' + inicialTxt(),
       'farm ' + farmTxt(),
@@ -1551,5 +1567,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ equipeVaga, equipeSai, preyPasso, preyGasto, capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ outlandTierBom, equipeVaga, equipeSai, preyPasso, preyGasto, capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();
