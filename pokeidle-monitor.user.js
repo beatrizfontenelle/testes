@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.144.0
+// @version      2.145.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -9009,10 +9009,12 @@
   }
   /* Volta da Torre para a caça, passo a passo, cada um só depois de o anterior valer (22/12/2026 18h48: "quem está caçando não é o inicial (pedi a troca duas vezes e o jogo não fez)";
      ela, 22h20: "por que o comando pelo Telegram funciona e o código não?"). A volta mandava Centro, equipe, ativo e caça em fila, sem olhar a resposta, duas vezes; o comando dela faz a
-     mesma fila três vezes e acertou a brecha do combate. Agora é igual à entrada: pede o Centro na hora que o aviso do jogo indicar até o jogo mostrar o Centro, só então devolve a equipe
-     que ela montou e põe o inicial em campo, relê a conta, e só com os dois certos pede a caça de antes. Insiste por 3 minutos e, se não der, diz a resposta do jogo.
+     mesma fila três vezes. Ela, 22h25: "quando acaba a torre, ele já volta direto para caça"; "para inverter qual é o Pokémon ativo, não precisa ir pro centro"; "o negócio é quando
+     precisa trocar um dos 5 do time". O que decide: com a equipe inteira, só pede o inicial em campo, direto, e confere por quem o jogo mostra lutando (não pela conta inteira, que o
+     jogo só manda de 5 em 5 minutos e podia estar velha na conferência de 22/12). O Centro só entra quando falta devolver à equipe quem saiu para a subida, pedido como na entrada.
+     Com a equipe e o inicial certos, pede a caça de antes se a conta não estiver nela. Insiste por 3 minutos e, se não der, diz a resposta do jogo.
      20/12 19h14, ela: "o Slack não tá na equipe" depois da subida, e a mensagem dizia "já devolvi": a devolução é conferida na conta e dita como foi. */
-  const torreVoltaPasso = (s) => (s.equipeOk && s.ativoOk ? (s.cacaOk ? 'feito' : 'caca') : s.noCentro ? 'equipe' : 'centro');
+  const torreVoltaPasso = (s) => (!s.equipeOk ? (s.noCentro ? 'equipe' : 'centro') : !s.ativoOk ? 'ativo' : s.cacaOk ? 'feito' : 'caca');
   function torrePedirCentro(t) { if (t >= (torreSub.centroLivreEm || 0) && t - (torreSub.centroEm || 0) >= 400) { torreSub.centroEm = t; torreSub.centroLivreEm = t + 2000; pedirAoJogo({ t: 'centro.ir' }); } }
   function torreVoltar(motivo) {
     const v = torreSub && torreSub.volta, desfazer = (torreSub && torreSub.desfazer) || [];
@@ -9021,7 +9023,7 @@
     torreSub.fase = 'voltando'; torreSub.aviso = '';
     const inicio = Date.now(); let conta = null, esperaAte = Infinity;
     const falta = () => desfazer.filter((d) => !((conta && conta.time) || []).some((p) => p.id === d.entra));
-    const outro = () => !!(v.ativo && !(conta && conta.e && Number(conta.e.activeId) === Number(v.ativo)));
+    const outro = () => !!(v.ativo && !(estadoConta.ativo && estadoConta.ativo.id === Number(v.ativo)));
     const reler = () => lerConta((c) => { if (!torreSub || torreSub.fase !== 'voltando') return; conta = c; if (c && c.e && esperaAte === Infinity) torreSub.noCentro = !!c.e.noCentro; esperaAte = Date.now(); });
     const fechar = () => {
       const f = falta(), u = est('torreUltima', null), resp = torreSub.aviso ? ' Resposta do jogo: "' + torreSub.aviso + '".' : '', noCentro = torreNoCentro();
@@ -9039,11 +9041,11 @@
         const a = torreVoltaPasso({ noCentro: torreNoCentro(), equipeOk: !falta().length, ativoOk: !outro(), cacaOk: huntAtual === v.slug && !torreNoCentro() });
         if (a === 'feito') return fechar();
         if (a === 'centro') torrePedirCentro(t);
+        else if (a === 'ativo') { pedirAoJogo({ t: 'team.active', pokemonId: v.ativo }); esperaAte = t + 5000; }
         else if (a === 'caca') { pedirAoJogo({ t: 'hunt.select', slug: v.slug }); esperaAte = t + 5000; }
         else {
           let atraso = 0;
           for (const d of falta()) { setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: d.sai, slot: null }), atraso); setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: d.entra, slot: d.slot }), atraso + 2500); atraso += 5000; }
-          if (v.ativo) setTimeout(() => pedirAoJogo({ t: 'team.active', pokemonId: v.ativo }), atraso);
           esperaAte = t + atraso + 10e3; setTimeout(reler, atraso + 2500);
         }
       }

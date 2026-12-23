@@ -2205,16 +2205,16 @@ caso('21/12 18h14, a Torre do dia não subiu: o jogo recusou o Centro com "em co
 
 caso('22/12 18h48, depois da Torre o Blastoise não voltou a campo ("pedi a troca duas vezes e o jogo não fez"); ela, 22h20: "por que o comando pelo Telegram funciona e o código não?". A volta deixa de ser fila cega e vai passo a passo, como a entrada', () => {
   const { T } = principal(1156), P = T.torreVoltaPasso;
-  igual(P({ noCentro: false, equipeOk: true, ativoOk: false, cacaOk: true }), 'centro', 'o caso de 22/12: caçando a Gible com outro pokemon em campo, primeiro o Centro');
-  igual(P({ noCentro: true, equipeOk: true, ativoOk: false, cacaOk: false }), 'equipe', 'só com o jogo mostrando o Centro pede o inicial em campo');
-  igual(P({ noCentro: true, equipeOk: false, ativoOk: true, cacaOk: false }), 'equipe', 'pokemon que saiu só para a subida é devolvido no Centro (20/12: o Slaking não voltou)');
-  igual(P({ noCentro: true, equipeOk: true, ativoOk: true, cacaOk: false }), 'caca', 'a caça só é pedida com a equipe e o inicial conferidos na conta; parada no Centro conta como fora da caça (21/12 21h15)');
-  igual(P({ noCentro: false, equipeOk: true, ativoOk: true, cacaOk: false }), 'caca', 'equipe certa em outra caça: pede a caça de antes');
+  igual(P({ noCentro: false, equipeOk: true, ativoOk: false, cacaOk: true }), 'ativo', 'o caso de 22/12, corrigido por ela às 22h25 ("para inverter qual é o Pokémon ativo, não precisa ir pro centro"): de volta à Gible com outro em campo, só pede o inicial, sem Centro');
+  igual(P({ noCentro: false, equipeOk: false, ativoOk: true, cacaOk: true }), 'centro', 'o Centro só entra quando falta devolver à equipe quem saiu para a subida ("o negócio é quando precisa trocar um dos 5 do time")');
+  igual(P({ noCentro: true, equipeOk: false, ativoOk: false, cacaOk: false }), 'equipe', 'no Centro, primeiro devolve a equipe (20/12: o Slaking não voltou)');
+  igual(P({ noCentro: true, equipeOk: true, ativoOk: true, cacaOk: false }), 'caca', 'parada no Centro conta como fora da caça (21/12 21h15): pede a caça de antes');
   igual(P({ noCentro: false, equipeOk: true, ativoOk: true, cacaOk: true }), 'feito', 'só se dá por feita com o inicial em campo na caça de antes (21/12 21h30)');
   const fs = require('fs'), mon = fs.readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   const corpo = mon.slice(mon.indexOf('  function torreVoltar('), mon.indexOf('  function torreComecar('));
   igual(corpo.includes('executar('), false, 'a fila cega saiu da volta');
   contem(corpo, "if (a === 'centro') torrePedirCentro(t);", 'o Centro da volta é pedido pela mesma função da entrada');
+  contem(corpo, "const outro = () => !!(v.ativo && !(estadoConta.ativo && estadoConta.ativo.id === Number(v.ativo)));", 'quem está em campo é conferido pelo que o jogo mostra lutando, o mesmo sinal do comando "ativo", e não pela conta inteira, que chega de 5 em 5 minutos');
   contem(corpo, "Resposta do jogo: \"' + torreSub.aviso", 'a mensagem de falha traz a resposta do jogo');
   contem(mon, "if (torreSub && torreSub.fase !== 'dentro' && texto.includes('\"k\":\"aviso\"'))", 'o aviso do jogo é lido também durante a volta');
 });
