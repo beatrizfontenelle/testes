@@ -2223,6 +2223,11 @@ caso('23/12 10h40, ela: "eu marquei na principal já. E pode fazer isso nas secu
   igual(JSON.stringify(R('kalos', ['hoenn', 'kalos'])), '["kalos","alola"]', 'caça de Kalos: a segunda é Alola (86), a menor depois de Kalos');
   igual(R('outland', ['johto', 'hoenn']), null, 'Vortek77 na Outland: não tem espécie no Prey, não mexe nas regiões');
   igual(R(undefined, ['johto', 'hoenn']), null, 'sem saber a região da caça, não mexe');
+  const { T } = principal(1156), casos = [['hoenn', ['johto', 'hoenn']], ['sinnoh', ['sinnoh', 'kalos']], ['johto', ['sinnoh', 'kalos']], ['kalos', null], ['outland', ['a', 'b']], [undefined, null]];
+  for (const [r, at] of casos) igual(JSON.stringify(T.preyRegioesBoas(r, at)), JSON.stringify(R(r, at)), '13h34, ela: "o QI é igual na principal, é igual nas secundárias": a principal decide igual à extra para ' + r);
+  igual(JSON.stringify(T.preyRegioesBoas('johto', ['sinnoh', 'kalos'])), '["johto","kalos"]', 'principal de volta à Larvitar (Johto) com Sinnoh + Kalos marcado: troca sozinha ("precisa conseguir mudar")');
+  const mon = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
+  contem(mon, "if (regioes) { salvar('preyRegioesDia', dia); pedirAoJogo({ t: 'prey.regioes', cartela: 0, regioes });", 'na principal, o mesmo pedido, uma vez por dia, antes da roleta grátis');
   const fs = require('fs'), ex = fs.readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
   contem(ex, "if (regioes) { if (mandar({ t: 'prey.regioes', cartela: 0, regioes })) { M.preyRegioesDia = dia;", 'o pedido é o do clique dela de 19/12, uma vez por dia, antes da roleta grátis');
   contem(ex, "' | regiões do Prey: '", 'o relatório da extra mostra as regiões marcadas');

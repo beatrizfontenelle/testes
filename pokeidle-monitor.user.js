@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.146.0
+// @version      2.147.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -8297,7 +8297,7 @@
     if (Number(e.outlandTier) > 0) PB.tier = Number(e.outlandTier);
     if (e.automation && typeof e.automation === 'object') { for (const k of AUTO_CHAVES) if (Object.prototype.hasOwnProperty.call(e.automation, k)) PB.auto[k] = e.automation[k]; PB.autoT = Date.now(); } // 2.11.31: o jogo guarda o Auto em estado.automation
     for (const k of AUTO_CHAVES) if (Object.prototype.hasOwnProperty.call(e, k)) PB.auto[k] = e[k]; // 2.11.30
-    if (j && Array.isArray(j.hunts) && j.hunts.length) { PB.hunts = j.hunts.map((h) => ({ slug: h.slug, nome: h.nome, nivel: h.nivel, area: h.area })); salvar('huntsPrincipal', PB.hunts); }
+    if (j && Array.isArray(j.hunts) && j.hunts.length) { PB.hunts = j.hunts.map((h) => ({ slug: h.slug, nome: h.nome, nivel: h.nivel, area: h.area, regiao: h.regiao })); salvar('huntsPrincipal', PB.hunts); }
     if (j && Array.isArray(j.outlandTiers)) PB.tiers = j.outlandTiers.map((x) => ({ tier: x.tier, numero: x.numero, nivel: x.nivel, mult: x.mult }));
     PB.t = Date.now();
   }
@@ -8907,6 +8907,15 @@
       if (melhor) { preyEstado = { dia: p.dia, cartelas: Array.isArray(p.cartelas) ? p.cartelas : [null, null] }; salvar('preyEstado', preyEstado); }
     } else if (!preyEstado && a && typeof a === 'object' && Object.keys(a).length) { preyEstado = { dia: '', cartelas: [null, null] }; salvar('preyEstado', preyEstado); } // nunca roletou
   }
+  /* Regiões da cartela do Prey, igual nas quatro contas (23/12/2026 13h34, ela: "por mim pode manter também tudo automático, igual ... na principal"; "se a principal for caçar
+     alguma espécie que não é de Sinnoh ... precisa conseguir mudar"). As 9 espécies saem das regiões marcadas, no mínimo duas. O que decide: antes da roleta grátis do dia, a cartela
+     fica com a região da caça de agora mais Kalos, a região com menos espécies (67; conta do panorama de 19/12); se a caça for de Kalos, a segunda é Alola (86). Caça da Outland não
+     tem espécie no Prey e não mexe em nada. Pedido do jogo, gravado no clique dela em 19/12: {"t":"prey.regioes","cartela":0,"regioes":[...]}; o marcado vem em automation.preyRegioes. */
+  const preyRegioesBoas = (regiao, atuais) => {
+    if (!regiao || regiao === 'outland') return null;
+    const alvo = [regiao, regiao === 'kalos' ? 'alola' : 'kalos'], tem = Array.isArray(atuais) ? atuais : [];
+    return tem.length === 2 && alvo.every((r) => tem.includes(r)) ? null : alvo;
+  };
   function preyCuidar() {
     if (est('preyDesligado', false)) return;
     try { preyDaConta(); } catch (e) {}
@@ -8923,6 +8932,8 @@
     if (!preyEstado) return; // ainda não vi o estado do Prey: não arrisco pedir roleta paga
     if (est('preyRolouDia', '') === dia) return; // um pedido por dia
     if (preyEstado.dia > dia) return;
+    const a = (contaCache && contaCache.e && contaCache.e.automation) || {}, regioes = est('preyRegioesDia', '') === dia ? null : preyRegioesBoas((PB.hunts.find((h) => h.slug === huntAtual) || {}).regiao, (a.preyRegioes || [])[0]);
+    if (regioes) { salvar('preyRegioesDia', dia); pedirAoJogo({ t: 'prey.regioes', cartela: 0, regioes }); preyLog('marquei as regiões ' + regioes.join(' + ') + ' (a da caça e a menor)'); return; }
     salvar('preyRolouDia', dia); salvar('preyRolouEm', agora);
     pedirAoJogo({ t: 'prey.roletar', cartela: 0, categoria: 'tudo', dia, n: 0 });
     preyLog('pedi a roleta grátis de ' + dia);
@@ -9695,5 +9706,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { estoqueSorteioPerdido, lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreChefes, torreTroca, torreCatalogo, torreEntrada, torreVoltaPasso, torreNoCentro, torreCacador, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { estoqueSorteioPerdido, lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreChefes, torreTroca, torreCatalogo, torreEntrada, torreVoltaPasso, preyRegioesBoas, torreNoCentro, torreCacador, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
