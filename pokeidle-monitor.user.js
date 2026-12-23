@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.145.0
+// @version      2.146.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -8998,7 +8998,7 @@
   function torreTexto() {
     const c = torreCfg(), u = est('torreUltima', null);
     return 'Torre Eterna automática ' + (c.ligada ? 'ligada: uma subida por dia na principal, ' + TORRE_ESPERA_MIN + ' min depois das 18h, alvo ' + c.alvo + ' (' + c.alvo / 10 + ' Boss Token), defesa nos andares comuns, cura depois do chefe e, em todo andar, luta quem tem a melhor troca de tipo contra os selvagens dele, pesada pela vida' : 'desligada') +
-      '. ' + (u ? 'Última subida (' + quando(u.fim) + '): alvo ' + u.alvo + ', andar ' + u.andarMax + ', ' + u.motivo + ', ' + Math.round(u.tempoMs / 60e3) + ' min, XP ' + fmt(u.xp) + ', ' + u.capturas + ' capturas, ' + u.chefes + ' chefe(s), ' + u.drops + ' drop(s).' + (u.equipe && u.equipe.length ? ' Equipe: ' + u.equipe.join(', ') + '.' : '') + (u.trocas && u.trocas.length ? ' Trocas só para a subida: ' + u.trocas.join('; ') + (u.devolvida === true ? ' (equipe devolvida, conferido)' : u.devolvida === false ? ' (NÃO consegui devolver a equipe)' : ' (devolução não conferida)') + '.' : '') : 'Nenhuma subida registrada ainda.') + (est('torreNota', '') ? ' ' + est('torreNota', '') : '');
+      '. ' + (u ? 'Última subida (' + quando(u.fim) + '): alvo ' + u.alvo + ', andar ' + u.andarMax + ', ' + u.motivo + ', ' + Math.round(u.tempoMs / 60e3) + ' min, XP ' + fmt(u.xp) + ', ' + u.capturas + ' capturas, ' + u.chefes + ' chefe(s), ' + u.drops + ' drop(s).' + (u.equipe && u.equipe.length ? ' Equipe: ' + u.equipe.join(', ') + '.' : '') + (u.trocas && u.trocas.length ? ' Entraram na equipe para a subida e ficam nela: ' + u.trocas.join('; ') + '.' : '') : 'Nenhuma subida registrada ainda.') + (est('torreNota', '') ? ' ' + est('torreNota', '') : '');
   }
   function torreDiarioTexto() {
     const u = est('torreUltima', null); if (!u || !u.andares || !u.andares.length) return [];
@@ -9007,51 +9007,36 @@
       '; golpes sofridos ' + (a.sofridos || 0) + (a.sofridos ? ' (dano total ' + fmt(a.danoSofrido || 0) + ', médio ' + fmt(Math.round((a.danoSofrido || 0) / a.sofridos)) + ', maior ' + fmt(a.maiorGolpe || 0) + '; por pokemon: ' + Object.keys(a.danoPor || {}).map((n) => n + ' ' + fmt(a.danoPor[n])).join(', ') + ')' : '') +
       (a.golpes ? '; golpes dos selvagens: ' + Object.keys(a.golpes).map((g) => g + ' ×' + a.golpes[g]).join(', ') : '') + (a.capturas ? '; capturas ' + a.capturas : '') + '; vida no fim: ' + (a.vidas || []).map((v) => v.nome + ' ' + Math.round(100 * v.hp / Math.max(1, v.max)) + '%').join(', ') + (a.opcao ? '; escolha: ' + a.opcao : ''));
   }
-  /* Volta da Torre para a caça, passo a passo, cada um só depois de o anterior valer (22/12/2026 18h48: "quem está caçando não é o inicial (pedi a troca duas vezes e o jogo não fez)";
-     ela, 22h20: "por que o comando pelo Telegram funciona e o código não?"). A volta mandava Centro, equipe, ativo e caça em fila, sem olhar a resposta, duas vezes; o comando dela faz a
-     mesma fila três vezes. Ela, 22h25: "quando acaba a torre, ele já volta direto para caça"; "para inverter qual é o Pokémon ativo, não precisa ir pro centro"; "o negócio é quando
-     precisa trocar um dos 5 do time". O que decide: com a equipe inteira, só pede o inicial em campo, direto, e confere por quem o jogo mostra lutando (não pela conta inteira, que o
-     jogo só manda de 5 em 5 minutos e podia estar velha na conferência de 22/12). O Centro só entra quando falta devolver à equipe quem saiu para a subida, pedido como na entrada.
-     Com a equipe e o inicial certos, pede a caça de antes se a conta não estiver nela. Insiste por 3 minutos e, se não der, diz a resposta do jogo.
-     20/12 19h14, ela: "o Slack não tá na equipe" depois da subida, e a mensagem dizia "já devolvi": a devolução é conferida na conta e dita como foi. */
-  const torreVoltaPasso = (s) => (!s.equipeOk ? (s.noCentro ? 'equipe' : 'centro') : !s.ativoOk ? 'ativo' : s.cacaOk ? 'feito' : 'caca');
-  function torrePedirCentro(t) { if (t >= (torreSub.centroLivreEm || 0) && t - (torreSub.centroEm || 0) >= 400) { torreSub.centroEm = t; torreSub.centroLivreEm = t + 2000; pedirAoJogo({ t: 'centro.ir' }); } }
+  /* Volta da Torre para a caça (22/12/2026 18h48: "quem está caçando não é o inicial (pedi a troca duas vezes e o jogo não fez)"). Ela, 22h25 e 22h30: "quando acaba a torre, ele já
+     volta direto para caça"; "para inverter qual é o Pokémon ativo, não precisa ir pro centro"; quem entrou na equipe para a subida fica nela ("não precisa sair depois ... no dia
+     seguinte ele vai ter que voltar para a equipe da torre"). O que decide: pede o inicial em campo, direto, e confere por quem o jogo mostra lutando; com o inicial certo, pede a caça
+     de antes só se a conta não estiver nela (parada no Centro depois de uma entrada recusada). Insiste de 5 em 5 s por 3 minutos e, se não der, diz a resposta do jogo. */
+  const torreVoltaPasso = (s) => (!s.ativoOk ? 'ativo' : s.cacaOk ? 'feito' : 'caca');
   function torreVoltar(motivo) {
-    const v = torreSub && torreSub.volta, desfazer = (torreSub && torreSub.desfazer) || [];
+    const v = torreSub && torreSub.volta;
     salvar('torreSub', null);
     if (!v || !v.slug) { torreSub = null; return; }
     torreSub.fase = 'voltando'; torreSub.aviso = '';
-    const inicio = Date.now(); let conta = null, esperaAte = Infinity;
-    const falta = () => desfazer.filter((d) => !((conta && conta.time) || []).some((p) => p.id === d.entra));
+    const inicio = Date.now(); let esperaAte = inicio + 15e3;
     const outro = () => !!(v.ativo && !(estadoConta.ativo && estadoConta.ativo.id === Number(v.ativo)));
-    const reler = () => lerConta((c) => { if (!torreSub || torreSub.fase !== 'voltando') return; conta = c; if (c && c.e && esperaAte === Infinity) torreSub.noCentro = !!c.e.noCentro; esperaAte = Date.now(); });
     const fechar = () => {
-      const f = falta(), u = est('torreUltima', null), resp = torreSub.aviso ? ' Resposta do jogo: "' + torreSub.aviso + '".' : '', noCentro = torreNoCentro();
+      const resp = torreSub.aviso ? ' Resposta do jogo: "' + torreSub.aviso + '".' : '', noCentro = torreNoCentro();
       torreSub = null;
-      if (u && desfazer.length) { u.devolvida = !f.length; salvar('torreUltima', u); }
-      if (f.length) enviar('⚠️ Torre: não consegui devolver à equipe ' + f.length + ' pokemon que saiu só para a subida (tentei por 3 minutos).' + resp + ' A equipe da caça ficou como subiu; se quiser, devolva pela tela.', true);
-      if (outro()) enviar('⚠️ Torre: quem está caçando não é o inicial (tentei por 3 minutos e o jogo não fez).' + resp + ' Mande "ativo ' + String(v.ativo ? '#' + v.ativo : '') + ' hunt ' + v.slug.split('_')[0] + '" ou troque pela tela.', true);
-      if (huntAtual !== v.slug || noCentro) enviar('⚠️ Torre: ' + motivo + ' e eu não consegui voltar para a caça ' + v.slug + ' (o jogo mostra ' + (noCentro ? 'o Centro' : huntAtual || '?') + ').' + resp + ' Mande "hunt ' + v.slug.split('_')[0] + '".', true);
+      if (outro()) enviar('⚠️ Torre: quem está caçando não é o inicial (tentei por 3 minutos e o jogo não fez).' + resp + ' Mande "ativo #' + v.ativo + ' hunt ' + v.slug.split('_')[0] + '" ou troque pela tela.', true);
+      else if (huntAtual !== v.slug || noCentro) enviar('⚠️ Torre: ' + motivo + ' e eu não consegui voltar para a caça ' + v.slug + ' (o jogo mostra ' + (noCentro ? 'o Centro' : huntAtual || '?') + ').' + resp + ' Mande "hunt ' + v.slug.split('_')[0] + '".', true);
     };
     const passo = () => {
       if (!torreSub || torreSub.fase !== 'voltando') return;
       const t = Date.now(); transicaoAte = t + 30e3;
-      if (t - inicio > TORRE_ENTRADA_MS + 15e3) return fechar();
+      if (t - inicio > TORRE_ENTRADA_MS) return fechar();
       if (t >= esperaAte) {
-        const a = torreVoltaPasso({ noCentro: torreNoCentro(), equipeOk: !falta().length, ativoOk: !outro(), cacaOk: huntAtual === v.slug && !torreNoCentro() });
+        const a = torreVoltaPasso({ ativoOk: !outro(), cacaOk: huntAtual === v.slug && !torreNoCentro() });
         if (a === 'feito') return fechar();
-        if (a === 'centro') torrePedirCentro(t);
-        else if (a === 'ativo') { pedirAoJogo({ t: 'team.active', pokemonId: v.ativo }); esperaAte = t + 5000; }
-        else if (a === 'caca') { pedirAoJogo({ t: 'hunt.select', slug: v.slug }); esperaAte = t + 5000; }
-        else {
-          let atraso = 0;
-          for (const d of falta()) { setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: d.sai, slot: null }), atraso); setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: d.entra, slot: d.slot }), atraso + 2500); atraso += 5000; }
-          esperaAte = t + atraso + 10e3; setTimeout(reler, atraso + 2500);
-        }
+        pedirAoJogo(a === 'ativo' ? { t: 'team.active', pokemonId: v.ativo } : { t: 'hunt.select', slug: v.slug }); esperaAte = t + 5000;
       }
       setTimeout(passo, 100);
     };
-    setTimeout(() => { reler(); passo(); }, 15e3);
+    passo();
   }
   function torreComecar(info) {
     lerConta((c) => {
@@ -9063,8 +9048,7 @@
       const equipe = c.time.filter((p) => torrePodeLutar(p, nivelTr)).concat(trocas.map((t) => t.entra)).sort((x, y) => (x.level || 0) - (y.level || 0));
       if (!equipe.length) { salvar('torreNota', 'Em ' + quando(Date.now()) + ' não entrei: ninguém da equipe pode lutar (trava de 5 níveis).'); return; }
       torreSub = { fase: 'entrando', noCentro: !!e.noCentro, em: Date.now(), alvo: cfg.alvo, volta: { slug: e.huntSlug || huntAtual, ativo: torreCacador(c.time, e.activeId) }, ativo: equipe[0].id, trocaEm: 0, andares: [], equipe: equipe.map((p) => p.nome + ' Nv ' + p.level),
-        vidas: equipe.map((p) => ({ id: p.id, nome: p.nome, nivel: p.level, tipos: p.tipos || [], hp: Number(p.maxHp) || 1, max: Number(p.maxHp) || 1 })), trocas: trocas.map((t) => t.sai.nome + ' Nv ' + t.sai.level + ' por ' + t.entra.nome + ' Nv ' + t.entra.level),
-        desfazer: trocas.map((t) => ({ sai: t.entra.id, entra: t.sai.id, slot: t.slot })) };
+        vidas: equipe.map((p) => ({ id: p.id, nome: p.nome, nivel: p.level, tipos: p.tipos || [], hp: Number(p.maxHp) || 1, max: Number(p.maxHp) || 1 })), trocas: trocas.map((t) => t.sai.nome + ' Nv ' + t.sai.level + ' por ' + t.entra.nome + ' Nv ' + t.entra.level) };
       torreSalvar(); carregarEspecies(torreCatalogo);
       torreEntrada(trocas, equipe[0].id, cfg.alvo);
     });
@@ -9082,7 +9066,7 @@
      Charizard Nv 1525 já ter sido posto em campo, a volta não devolveu o Blastoise e a principal caçou a Gible 1000 com o Charizard por três horas. Sem inicial na equipe, volta quem estava. */
   const torreCacador = (time, ativoId) => { const ini = (time || []).find((p) => p.starter); return ini ? ini.id : ativoId || null; };
   function torreEntrada(trocas, ativoId, alvo) {
-    const inicio = Date.now(); let equipeAte = 0, entrarEm = 0;
+    const inicio = Date.now(); let centroEm = 0, equipeAte = 0, entrarEm = 0;
     const passo = () => {
       if (!torreSub || torreSub.fase !== 'entrando') return;
       const t = Date.now(); transicaoAte = t + 30e3;
@@ -9093,7 +9077,7 @@
         enviar('⚠️ Torre: não consegui entrar em 3 minutos (' + (torreNoCentro() ? 'cheguei ao Centro, mas a entrada não foi aceita' : 'o jogo não me deixou ir ao Centro') + (torreSub.aviso ? '; resposta do jogo: "' + torreSub.aviso + '"' : '') + '). Voltei para a caça. ' + (denovo ? 'Tento de novo em 10 minutos (tentativa ' + vezes + ' de ' + TORRE_TENTATIVAS + ').' : 'Foram ' + TORRE_TENTATIVAS + ' tentativas hoje; para tentar de novo, mande "torre agora".'), true);
         return torreVoltar('a entrada não foi confirmada');
       }
-      if (!torreNoCentro()) torrePedirCentro(t);
+      if (!torreNoCentro()) { if (t >= (torreSub.centroLivreEm || 0) && t - centroEm >= 400) { centroEm = t; torreSub.centroLivreEm = t + 2000; pedirAoJogo({ t: 'centro.ir' }); } }
       else if (!equipeAte) {
         let atraso = 0;
         for (const x of trocas) { setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: x.sai.id, slot: null }), atraso); setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: x.entra.id, slot: x.slot }), atraso + 2500); atraso += 5000; }
@@ -9187,7 +9171,7 @@
         salvar('torreUltima', u);
         const a10 = u.andares.find((x) => x.andar === 9) || u.andares[u.andares.length - 1];
         if (!torreSub.manual) enviar('🗼 Torre: subi com alvo ' + alvo + ' e parei no andar ' + u.andarMax + ' (' + u.motivo + ') em ' + Math.round(u.tempoMs / 60e3) + ' min. XP ' + fmt(u.xp) + ', ' + u.abates + ' abates, ' + u.capturas + ' capturas, ' + u.chefes + ' chefe(s), ' + u.drops + ' drop(s).' +
-          (u.trocas.length ? ' Só para a subida, troquei na equipe ' + u.trocas.join('; ') + ' (quem saiu está acima do limite de nível); devolvo agora e aviso se não der.' : '') + (a10 && a10.vidas ? ' Vida no fim do andar ' + a10.andar + ': ' + a10.vidas.map((v) => v.nome + ' ' + Math.round(100 * v.hp / Math.max(1, v.max)) + '%').join(', ') + '.' : '') + u.andares.filter((x) => x.chefes).map((x) => ' Chefe do andar ' + x.andar + ' (' + x.chefes + '): lutou ' + ((x.lutou || []).join(', ') || 'ninguém registrado') + '.').join('') + ' O andar a andar está no relatório.', true);
+          (u.trocas.length ? ' Para a subida, troquei na equipe ' + u.trocas.join('; ') + ' (quem saiu está acima do limite de nível); a equipe fica assim.' : '') + (a10 && a10.vidas ? ' Vida no fim do andar ' + a10.andar + ': ' + a10.vidas.map((v) => v.nome + ' ' + Math.round(100 * v.hp / Math.max(1, v.max)) + '%').join(', ') + '.' : '') + u.andares.filter((x) => x.chefes).map((x) => ' Chefe do andar ' + x.andar + ' (' + x.chefes + '): lutou ' + ((x.lutou || []).join(', ') || 'ninguém registrado') + '.').join('') + ' O andar a andar está no relatório.', true);
         torreVoltar('a subida acabou');
       }
     }

@@ -2188,8 +2188,7 @@ caso('20/12 20h56, pedido dela ("pode deixar esse comando também para as equipe
 caso('21/12 18h14, a Torre do dia não subiu: o jogo recusou o Centro com "em combate — espere 2.9s sem tomar nem dar dano" e a entrada com "torre.soDoCentro"; a entrada agora espera o Centro valer antes de pedir a Torre e tenta de novo', () => {
   const fs = require('fs'), mon = fs.readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   const corpo = mon.slice(mon.indexOf('  function torreEntrada('), mon.indexOf('  function torreAndarAtual('));
-  contem(corpo, "if (!torreNoCentro()) torrePedirCentro(t);", 'fora do Centro, só pede o Centro');
-  contem(mon, "function torrePedirCentro(t) { if (t >= (torreSub.centroLivreEm || 0) && t - (torreSub.centroEm || 0) >= 400) {", 'o Centro é pedido na hora que o aviso do jogo indicar (um lugar só, usado pela entrada e, desde 22/12, pela volta)');
+  contem(corpo, "if (!torreNoCentro()) { if (t >= (torreSub.centroLivreEm || 0) && t - centroEm >= 400) { centroEm = t; torreSub.centroLivreEm = t + 2000; pedirAoJogo({ t: 'centro.ir' }); } }", 'fora do Centro, só pede o Centro, na hora que o aviso do jogo indicar');
   contem(mon, "const falta = av.match(/espere ([\\d.,]+) ?s/); if (falta) torreSub.centroLivreEm = Date.now() + Math.round(parseFloat(falta[1].replace(',', '.')) * 1000) + 100;", '21/12 21h00, segunda falha ("espere 2.4s" durante 3 minutos com pedido de 2 em 2 s): o pedido seguinte sai quando o tempo do aviso acaba');
   igual(corpo.indexOf("t: 'torre.entrar'") > corpo.indexOf('else if (!equipeAte)'), true, 'a entrada na Torre só é pedida depois de o jogo mostrar o Centro e de a equipe estar arrumada');
   contem(corpo, "salvar('torreDia', ''); salvar('torreTentarEm', t + 10 * 60e3);", 'a falha não gasta o dia: tenta de novo em 10 minutos');
@@ -2203,20 +2202,17 @@ caso('21/12 18h14, a Torre do dia não subiu: o jogo recusou o Centro com "em co
   contem(mon, "if (texto.includes('\"noCentro\":true') || texto.includes('\"k\":\"centro\"')) torreSub.noCentro = true;", '21/12 21h15 ("Q merda vc fez?"): a conta ficou 15 minutos parada no Centro porque o bot olhava a caça atual; o sinal do Centro é noCentro no estado do jogo ou o evento centro');
 });
 
-caso('22/12 18h48, depois da Torre o Blastoise não voltou a campo ("pedi a troca duas vezes e o jogo não fez"); ela, 22h20: "por que o comando pelo Telegram funciona e o código não?". A volta deixa de ser fila cega e vai passo a passo, como a entrada', () => {
+caso('22/12 18h48, depois da Torre o Blastoise não voltou a campo ("pedi a troca duas vezes e o jogo não fez"). Decisões dela das 22h25 e 22h30: a troca de ativo não precisa do Centro e quem entrou na equipe para a subida fica nela', () => {
   const { T } = principal(1156), P = T.torreVoltaPasso;
-  igual(P({ noCentro: false, equipeOk: true, ativoOk: false, cacaOk: true }), 'ativo', 'o caso de 22/12, corrigido por ela às 22h25 ("para inverter qual é o Pokémon ativo, não precisa ir pro centro"): de volta à Gible com outro em campo, só pede o inicial, sem Centro');
-  igual(P({ noCentro: false, equipeOk: false, ativoOk: true, cacaOk: true }), 'centro', 'o Centro só entra quando falta devolver à equipe quem saiu para a subida ("o negócio é quando precisa trocar um dos 5 do time")');
-  igual(P({ noCentro: true, equipeOk: false, ativoOk: false, cacaOk: false }), 'equipe', 'no Centro, primeiro devolve a equipe (20/12: o Slaking não voltou)');
-  igual(P({ noCentro: true, equipeOk: true, ativoOk: true, cacaOk: false }), 'caca', 'parada no Centro conta como fora da caça (21/12 21h15): pede a caça de antes');
-  igual(P({ noCentro: false, equipeOk: true, ativoOk: true, cacaOk: true }), 'feito', 'só se dá por feita com o inicial em campo na caça de antes (21/12 21h30)');
+  igual(P({ ativoOk: false, cacaOk: true }), 'ativo', 'o caso de 22/12: de volta à Gible com outro em campo, só pede o inicial ("para inverter qual é o Pokémon ativo, não precisa ir pro centro")');
+  igual(P({ ativoOk: true, cacaOk: false }), 'caca', 'inicial em campo e conta fora da caça (parada no Centro, 21/12 21h15): pede a caça de antes');
+  igual(P({ ativoOk: true, cacaOk: true }), 'feito', 'só se dá por feita com o inicial em campo na caça de antes (21/12 21h30)');
   const fs = require('fs'), mon = fs.readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8');
   const corpo = mon.slice(mon.indexOf('  function torreVoltar('), mon.indexOf('  function torreComecar('));
-  igual(corpo.includes('executar('), false, 'a fila cega saiu da volta');
-  contem(corpo, "if (a === 'centro') torrePedirCentro(t);", 'o Centro da volta é pedido pela mesma função da entrada');
-  contem(corpo, "const outro = () => !!(v.ativo && !(estadoConta.ativo && estadoConta.ativo.id === Number(v.ativo)));", 'quem está em campo é conferido pelo que o jogo mostra lutando, o mesmo sinal do comando "ativo", e não pela conta inteira, que chega de 5 em 5 minutos');
+  igual(/executar\(|centro\.ir|team\.move|lerConta/.test(corpo), false, 'a volta não vai ao Centro, não mexe na equipe e não confere pela conta inteira, que chega de 5 em 5 minutos');
+  igual(mon.includes('torreSub.desfazer') || mon.includes('desfazer: trocas') || mon.includes('devolvida'), false, '22h30, ela: "não precisa sair depois ... no dia seguinte ele vai ter que voltar para a equipe da torre"; a devolução da equipe saiu do código');
+  contem(corpo, "const outro = () => !!(v.ativo && !(estadoConta.ativo && estadoConta.ativo.id === Number(v.ativo)));", 'quem está em campo é conferido pelo que o jogo mostra lutando, o mesmo sinal do comando "ativo"');
   contem(corpo, "Resposta do jogo: \"' + torreSub.aviso", 'a mensagem de falha traz a resposta do jogo');
-  contem(mon, "if (torreSub && torreSub.fase !== 'dentro' && texto.includes('\"k\":\"aviso\"'))", 'o aviso do jogo é lido também durante a volta');
 });
 
 caso('22/12 09h14, a Vortek77 foi para a Outland com o seletor ainda na Outland 1 e ela teve de mudar à mão ("tudo que tem na principal é pra ter na porra das secundárias"): a extra põe o seletor na Outland mais alta que o nível libera', () => {
