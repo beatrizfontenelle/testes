@@ -5,6 +5,7 @@
     "Compra de reforço do PvP": ["reforcoComprar"],
     "Compra feita por uma conta extra": ["compraDaExtra"],
     "Torre Eterna: entrar hoje ou não (uma vez por dia, com token; pedido dela de 19/12) e a entrada passo a passo, esperando o Centro valer (21/12)": ["torreEntra", "torreCuidar", "torreEntrada"],
+    "Torre Eterna: volta para a caça passo a passo (Centro, equipe e inicial conferidos na conta, depois a caça; 22/12, depois de o Blastoise não voltar a campo)": ["torreVoltar", "torreVoltaPasso", "torrePedirCentro"],
     "Torre Eterna: escolha do bônus entre andares (defesa no comum, cura depois do chefe)": ["torreOpcao"],
     "Torre Eterna: quem luta (em todo andar, a melhor troca de tipo contra os selvagens dele, pesada pela vida; decisão dela de 20/12 19h14) e quem pode lutar (trava de 5 níveis)": ["torreQuemLuta", "torreInimigos", "torrePodeLutar", "torreTrocas"],
     "Prey: próximo passo da cartela do dia (roletada paga em Coins até 20 mi na principal, ou escolha; pedido dela de 19/12)": ["preyPasso", "preyAvancar"],

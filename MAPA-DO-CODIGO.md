@@ -10,7 +10,8 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Compra em Gemas: função central de lance, com a trava única de gasto | `agendarLance` (6770) |
 | monitor | Compra de reforço do PvP | `reforcoComprar` (2169) |
 | monitor | Compra feita por uma conta extra | `compraDaExtra` (6147) |
-| monitor | Torre Eterna: entrar hoje ou não (uma vez por dia, com token; pedido dela de 19/12) e a entrada passo a passo, esperando o Centro valer (21/12) | `torreEntra` (8977), `torreCuidar` (9168), `torreEntrada` (9057) |
+| monitor | Torre Eterna: entrar hoje ou não (uma vez por dia, com token; pedido dela de 19/12) e a entrada passo a passo, esperando o Centro valer (21/12) | `torreEntra` (8977), `torreCuidar` (9193), `torreEntrada` (9082) |
+| monitor | Torre Eterna: volta para a caça passo a passo (Centro, equipe e inicial conferidos na conta, depois a caça; 22/12, depois de o Blastoise não voltar a campo) | `torreVoltar` (9017), `torreVoltaPasso` (9015), `torrePedirCentro` (9016) |
 | monitor | Torre Eterna: escolha do bônus entre andares (defesa no comum, cura depois do chefe) | `torreOpcao` (8985) |
 | monitor | Torre Eterna: quem luta (em todo andar, a melhor troca de tipo contra os selvagens dele, pesada pela vida; decisão dela de 20/12 19h14) e quem pode lutar (trava de 5 níveis) | `torreQuemLuta` (8986), `torreInimigos` (8968), `torrePodeLutar` (8976), `torreTrocas` (8994) |
 | monitor | Prey: próximo passo da cartela do dia (roletada paga em Coins até 20 mi na principal, ou escolha; pedido dela de 19/12) | `preyPasso` (8859), `preyAvancar` (8873) |
@@ -39,7 +40,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Descida do shiny comprado para revenda | `descidaShiny` (5613) |
 | monitor | Anúncio automático das compras das extras e quem sobe na vaga | `v3AnunciarComprasExtras` (6543), `quemSobeNaVaga` (6400) |
 | monitor | Troca de caça e de pokemon ativo | `comandoHunt` (5915), `acharHunt` (5874), `trocarCaca` (5894), `trocarLutadorEHunt` (5906) |
-| monitor | Valor de uma hunt para o conselheiro | `valorHunt` (9250), `effHunt` (9267) |
+| monitor | Valor de uma hunt para o conselheiro | `valorHunt` (9275), `effHunt` (9292) |
 | monitor | Mensagem no Telegram (toda mensagem sai por aqui) | `enviar` (443) |
 | monitor | Pergunta com botões de sim e não | `propor` (5244) |
 | monitor | Comandos que ela manda pelo Telegram | `tgComando` (1524) |
@@ -51,7 +52,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | monitor | Site pokeidleguide.io a cada 2 dias: guias com as imagens, calculadoras só quando mudam, e Mercado | `guiasLer` (7581), `guiasMudancas` (7561), `guiasMensagem` (7575), `espelhoLer` (7647) |
 | lives | Resgate automático de XP (Twitch e Kick) | `autoXp` (1930) |
 
-## pokeidle-monitor.user.js (versão 2.144.0, 9689 linhas, 59 seções)
+## pokeidle-monitor.user.js (versão 2.144.0, 9714 linhas, 59 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -112,8 +113,8 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 8589 a 8634 | reposição automática no NPC | compraNaLoja, repor |
 | 8635 a 8805 | situação da conta: contadores de farm e relatório (menu "Mandar relatório da conta") | novoFarm, anotarPkMud, porCimaDoRetrato, lerEstadoConta, anotarCaptura, contarBatalha, lerCampo, lerPvp, recebeuMeus, relatorioConta, pedirRelatorio, relatorioTexto, avisoEstoque |
 | 8806 a 8931 | 2.11.44: Prey (atualização de 20/11) | chaveDiaPrey, preyCartela, preyBonusDe, preyBonusTexto, preyResumo, preyLog, preyLer, preyContagem, preyGasto, preyPasso, preyUmGolpe, preyAvancar, preyEscolher, preyDaConta, preyCuidar |
-| 8932 a 9188 | Torre Eterna: subida diária sozinha na principal e registro por andar (19/12/2026) | torreChefes, torreTroca, torreCfg, torreCatalogo, torreInimigos, torreViu, torreSalvar, torrePodeLutar, torreEntra, torreOpcao, torreQuemLuta, torreTrocas, torreTexto, torreDiarioTexto, torreVoltar, torreComecar, torreNoCentro, torreCacador, torreEntrada, torreAndarAtual, torreFecharAndar, torreTrocarSePreciso, torreLer, torreCuidar, comandoTorre |
-| 9189 a 9689 | 2.11.43: conselheiro de hunt (pedido dela em 20/11, com teste automático sem perguntar) | salvarCons, logCons, diaEvento, diaAgora, fimDoDiaCons, diaChaveData, escudoAgora, fatorEstagio, valorShiny, espDaHunt, valorHunt, efetivo, effHunt, medCons, chaveCons, conselheiroEv, medir, bolaRef, chanceDe, pctBr, vezesBr, nomeOp, trocarPara, noLugar, outraCoisaMexe, voltarBase, pararPorMao, avaliarTeste, candidatasCons, jaTestado, cicloConselheiro, cuidarConselheiro, textoConselheiro, comandoConselheiro, checarHuntsNovas, olharSaldo, checar, ligar |
+| 8932 a 9213 | Torre Eterna: subida diária sozinha na principal e registro por andar (19/12/2026) | torreChefes, torreTroca, torreCfg, torreCatalogo, torreInimigos, torreViu, torreSalvar, torrePodeLutar, torreEntra, torreOpcao, torreQuemLuta, torreTrocas, torreTexto, torreDiarioTexto, torreVoltaPasso, torrePedirCentro, torreVoltar, torreComecar, torreNoCentro, torreCacador, torreEntrada, torreAndarAtual, torreFecharAndar, torreTrocarSePreciso, torreLer, torreCuidar, comandoTorre |
+| 9214 a 9714 | 2.11.43: conselheiro de hunt (pedido dela em 20/11, com teste automático sem perguntar) | salvarCons, logCons, diaEvento, diaAgora, fimDoDiaCons, diaChaveData, escudoAgora, fatorEstagio, valorShiny, espDaHunt, valorHunt, efetivo, effHunt, medCons, chaveCons, conselheiroEv, medir, bolaRef, chanceDe, pctBr, vezesBr, nomeOp, trocarPara, noLugar, outraCoisaMexe, voltarBase, pararPorMao, avaliarTeste, candidatasCons, jaTestado, cicloConselheiro, cuidarConselheiro, textoConselheiro, comandoConselheiro, checarHuntsNovas, olharSaldo, checar, ligar |
 
 ## pokeidle-lives.user.js (versão 1.50, 2380 linhas, 15 seções)
 

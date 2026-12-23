@@ -9007,24 +9007,49 @@
       '; golpes sofridos ' + (a.sofridos || 0) + (a.sofridos ? ' (dano total ' + fmt(a.danoSofrido || 0) + ', médio ' + fmt(Math.round((a.danoSofrido || 0) / a.sofridos)) + ', maior ' + fmt(a.maiorGolpe || 0) + '; por pokemon: ' + Object.keys(a.danoPor || {}).map((n) => n + ' ' + fmt(a.danoPor[n])).join(', ') + ')' : '') +
       (a.golpes ? '; golpes dos selvagens: ' + Object.keys(a.golpes).map((g) => g + ' ×' + a.golpes[g]).join(', ') : '') + (a.capturas ? '; capturas ' + a.capturas : '') + '; vida no fim: ' + (a.vidas || []).map((v) => v.nome + ' ' + Math.round(100 * v.hp / Math.max(1, v.max)) + '%').join(', ') + (a.opcao ? '; escolha: ' + a.opcao : ''));
   }
+  /* Volta da Torre para a caça, passo a passo, cada um só depois de o anterior valer (22/12/2026 18h48: "quem está caçando não é o inicial (pedi a troca duas vezes e o jogo não fez)";
+     ela, 22h20: "por que o comando pelo Telegram funciona e o código não?"). A volta mandava Centro, equipe, ativo e caça em fila, sem olhar a resposta, duas vezes; o comando dela faz a
+     mesma fila três vezes e acertou a brecha do combate. Agora é igual à entrada: pede o Centro na hora que o aviso do jogo indicar até o jogo mostrar o Centro, só então devolve a equipe
+     que ela montou e põe o inicial em campo, relê a conta, e só com os dois certos pede a caça de antes. Insiste por 3 minutos e, se não der, diz a resposta do jogo.
+     20/12 19h14, ela: "o Slack não tá na equipe" depois da subida, e a mensagem dizia "já devolvi": a devolução é conferida na conta e dita como foi. */
+  const torreVoltaPasso = (s) => (s.equipeOk && s.ativoOk ? (s.cacaOk ? 'feito' : 'caca') : s.noCentro ? 'equipe' : 'centro');
+  function torrePedirCentro(t) { if (t >= (torreSub.centroLivreEm || 0) && t - (torreSub.centroEm || 0) >= 400) { torreSub.centroEm = t; torreSub.centroLivreEm = t + 2000; pedirAoJogo({ t: 'centro.ir' }); } }
   function torreVoltar(motivo) {
-    const v = torreSub && torreSub.volta, desfazer = (torreSub && torreSub.desfazer) || []; torreSub = null; torreSalvar();
-    if (!v || !v.slug) return;
-    const passos = () => { const l = [{ t: 'centro.ir' }]; for (const d of desfazer) l.push({ t: 'team.move', pokemonId: d.sai, slot: null }, { t: 'team.move', pokemonId: d.entra, slot: d.slot }); return l.concat(v.ativo ? [{ t: 'team.active', pokemonId: v.ativo }] : [], [{ t: 'hunt.select', slug: v.slug }]); };
-    /* 20/12 19h14, ela: "o Slack não tá na equipe" depois da subida, e a mensagem dizia "já devolvi". Agora a devolução é conferida na conta, tentada mais uma vez e dita como foi. */
-    const conferir = (vez) => lerConta((c) => {
-      const falta = desfazer.filter((d) => !((c && c.time) || []).some((p) => p.id === d.entra)), u = est('torreUltima', null), outro = v.ativo && c && c.e && c.e.activeId && Number(c.e.activeId) !== Number(v.ativo);
-      if ((falta.length || outro) && vez < 2) { executar(passos()); return setTimeout(() => conferir(vez + 1), 45e3 + desfazer.length * 5e3); }
-      if (u && desfazer.length) { u.devolvida = !falta.length; salvar('torreUltima', u); }
-      if (falta.length) enviar('⚠️ Torre: não consegui devolver à equipe ' + falta.length + ' pokemon que saiu só para a subida (tentei duas vezes). A equipe da caça ficou como subiu; se quiser, devolva pela tela.', true);
-      if (v.ativo && c && c.e && c.e.activeId && Number(c.e.activeId) !== Number(v.ativo)) enviar('⚠️ Torre: quem está caçando não é o inicial (pedi a troca duas vezes e o jogo não fez). Confira pela tela quem está em campo.', true);
-      if (huntAtual !== v.slug || (c && c.e && c.e.noCentro)) enviar('⚠️ Torre: ' + motivo + ' e eu não consegui voltar para a caça ' + v.slug + ' (o jogo mostra ' + (huntAtual || '?') + '). Mande "hunt ' + v.slug.split('_')[0] + '".', true);
-    });
-    setTimeout(() => lerConta((c) => { /* devolve a equipe que ela montou e volta para a caça de antes; parada no Centro ou com outro pokemon em campo também conta como fora da caça */
-      if (huntAtual === v.slug && !desfazer.length && !(c && c.e && c.e.noCentro) && !(v.ativo && c && c.e && c.e.activeId && Number(c.e.activeId) !== Number(v.ativo))) return;
-      executar(passos());
-      setTimeout(() => conferir(1), 45e3 + desfazer.length * 5e3);
-    }), 15e3);
+    const v = torreSub && torreSub.volta, desfazer = (torreSub && torreSub.desfazer) || [];
+    salvar('torreSub', null);
+    if (!v || !v.slug) { torreSub = null; return; }
+    torreSub.fase = 'voltando'; torreSub.aviso = '';
+    const inicio = Date.now(); let conta = null, esperaAte = Infinity;
+    const falta = () => desfazer.filter((d) => !((conta && conta.time) || []).some((p) => p.id === d.entra));
+    const outro = () => !!(v.ativo && !(conta && conta.e && Number(conta.e.activeId) === Number(v.ativo)));
+    const reler = () => lerConta((c) => { if (!torreSub || torreSub.fase !== 'voltando') return; conta = c; if (c && c.e && esperaAte === Infinity) torreSub.noCentro = !!c.e.noCentro; esperaAte = Date.now(); });
+    const fechar = () => {
+      const f = falta(), u = est('torreUltima', null), resp = torreSub.aviso ? ' Resposta do jogo: "' + torreSub.aviso + '".' : '', noCentro = torreNoCentro();
+      torreSub = null;
+      if (u && desfazer.length) { u.devolvida = !f.length; salvar('torreUltima', u); }
+      if (f.length) enviar('⚠️ Torre: não consegui devolver à equipe ' + f.length + ' pokemon que saiu só para a subida (tentei por 3 minutos).' + resp + ' A equipe da caça ficou como subiu; se quiser, devolva pela tela.', true);
+      if (outro()) enviar('⚠️ Torre: quem está caçando não é o inicial (tentei por 3 minutos e o jogo não fez).' + resp + ' Mande "ativo ' + String(v.ativo ? '#' + v.ativo : '') + ' hunt ' + v.slug.split('_')[0] + '" ou troque pela tela.', true);
+      if (huntAtual !== v.slug || noCentro) enviar('⚠️ Torre: ' + motivo + ' e eu não consegui voltar para a caça ' + v.slug + ' (o jogo mostra ' + (noCentro ? 'o Centro' : huntAtual || '?') + ').' + resp + ' Mande "hunt ' + v.slug.split('_')[0] + '".', true);
+    };
+    const passo = () => {
+      if (!torreSub || torreSub.fase !== 'voltando') return;
+      const t = Date.now(); transicaoAte = t + 30e3;
+      if (t - inicio > TORRE_ENTRADA_MS + 15e3) return fechar();
+      if (t >= esperaAte) {
+        const a = torreVoltaPasso({ noCentro: torreNoCentro(), equipeOk: !falta().length, ativoOk: !outro(), cacaOk: huntAtual === v.slug && !torreNoCentro() });
+        if (a === 'feito') return fechar();
+        if (a === 'centro') torrePedirCentro(t);
+        else if (a === 'caca') { pedirAoJogo({ t: 'hunt.select', slug: v.slug }); esperaAte = t + 5000; }
+        else {
+          let atraso = 0;
+          for (const d of falta()) { setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: d.sai, slot: null }), atraso); setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: d.entra, slot: d.slot }), atraso + 2500); atraso += 5000; }
+          if (v.ativo) setTimeout(() => pedirAoJogo({ t: 'team.active', pokemonId: v.ativo }), atraso);
+          esperaAte = t + atraso + 10e3; setTimeout(reler, atraso + 2500);
+        }
+      }
+      setTimeout(passo, 100);
+    };
+    setTimeout(() => { reler(); passo(); }, 15e3);
   }
   function torreComecar(info) {
     lerConta((c) => {
@@ -9055,7 +9080,7 @@
      Charizard Nv 1525 já ter sido posto em campo, a volta não devolveu o Blastoise e a principal caçou a Gible 1000 com o Charizard por três horas. Sem inicial na equipe, volta quem estava. */
   const torreCacador = (time, ativoId) => { const ini = (time || []).find((p) => p.starter); return ini ? ini.id : ativoId || null; };
   function torreEntrada(trocas, ativoId, alvo) {
-    const inicio = Date.now(); let centroEm = 0, equipeAte = 0, entrarEm = 0;
+    const inicio = Date.now(); let equipeAte = 0, entrarEm = 0;
     const passo = () => {
       if (!torreSub || torreSub.fase !== 'entrando') return;
       const t = Date.now(); transicaoAte = t + 30e3;
@@ -9066,7 +9091,7 @@
         enviar('⚠️ Torre: não consegui entrar em 3 minutos (' + (torreNoCentro() ? 'cheguei ao Centro, mas a entrada não foi aceita' : 'o jogo não me deixou ir ao Centro') + (torreSub.aviso ? '; resposta do jogo: "' + torreSub.aviso + '"' : '') + '). Voltei para a caça. ' + (denovo ? 'Tento de novo em 10 minutos (tentativa ' + vezes + ' de ' + TORRE_TENTATIVAS + ').' : 'Foram ' + TORRE_TENTATIVAS + ' tentativas hoje; para tentar de novo, mande "torre agora".'), true);
         return torreVoltar('a entrada não foi confirmada');
       }
-      if (!torreNoCentro()) { if (t >= (torreSub.centroLivreEm || 0) && t - centroEm >= 400) { centroEm = t; torreSub.centroLivreEm = t + 2000; pedirAoJogo({ t: 'centro.ir' }); } }
+      if (!torreNoCentro()) torrePedirCentro(t);
       else if (!equipeAte) {
         let atraso = 0;
         for (const x of trocas) { setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: x.sai.id, slot: null }), atraso); setTimeout(() => pedirAoJogo({ t: 'team.move', pokemonId: x.entra.id, slot: x.slot }), atraso + 2500); atraso += 5000; }
@@ -9090,8 +9115,8 @@
     pedirAoJogo({ t: 'team.active', pokemonId: quem });
   }
   function torreLer(texto) {
-    if (torreSub && torreSub.fase === 'entrando') { if (texto.includes('"noCentro":true') || texto.includes('"k":"centro"')) torreSub.noCentro = true; else if (texto.includes('"noCentro":false')) torreSub.noCentro = false; }
-    if (torreSub && torreSub.fase === 'entrando' && texto.includes('"k":"aviso"')) { const av = (texto.match(/"k":"aviso","msg":"([^"]{1,160})"/) || [])[1]; if (av) { torreSub.aviso = av; const falta = av.match(/espere ([\d.,]+) ?s/); if (falta) torreSub.centroLivreEm = Date.now() + Math.round(parseFloat(falta[1].replace(',', '.')) * 1000) + 100; } }
+    if (torreSub && torreSub.fase !== 'dentro') { if (texto.includes('"noCentro":true') || texto.includes('"k":"centro"')) torreSub.noCentro = true; else if (texto.includes('"noCentro":false')) torreSub.noCentro = false; }
+    if (torreSub && torreSub.fase !== 'dentro' && texto.includes('"k":"aviso"')) { const av = (texto.match(/"k":"aviso","msg":"([^"]{1,160})"/) || [])[1]; if (av) { torreSub.aviso = av; const falta = av.match(/espere ([\d.,]+) ?s/); if (falta) torreSub.centroLivreEm = Date.now() + Math.round(parseFloat(falta[1].replace(',', '.')) * 1000) + 100; } }
     if (texto.startsWith('{"t":"torre","info"')) {
       const pend = est('torrePedido', 0); if (!(Date.now() - pend < 30e3)) return;
       salvar('torrePedido', 0);
@@ -9684,5 +9709,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { estoqueSorteioPerdido, lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreChefes, torreTroca, torreCatalogo, torreEntrada, torreNoCentro, torreCacador, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { estoqueSorteioPerdido, lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreChefes, torreTroca, torreCatalogo, torreEntrada, torreVoltaPasso, torreNoCentro, torreCacador, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
