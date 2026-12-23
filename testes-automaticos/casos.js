@@ -2215,6 +2215,19 @@ caso('22/12 18h48, depois da Torre o Blastoise não voltou a campo ("pedi a troc
   contem(corpo, "Resposta do jogo: \"' + torreSub.aviso", 'a mensagem de falha traz a resposta do jogo');
 });
 
+caso('23/12 10h40, ela: "eu marquei na principal já. E pode fazer isso nas secundárias". As extras estavam com Johto + Hoenn; a extra marca a região da caça mais Kalos (a menor, 67 espécies) antes da roleta grátis', () => {
+  const { X } = extra(5000), R = X.preyRegioesBoas;
+  igual(JSON.stringify(R('hoenn', ['johto', 'hoenn'])), '["hoenn","kalos"]', 'CapivaraZen (Marshtomp) e CoxinhaFria (Beldum) em 23/12: sai Johto + Hoenn, entra Hoenn + Kalos');
+  igual(R('hoenn', ['kalos', 'hoenn']), null, 'já marcado, em qualquer ordem: não pede de novo');
+  igual(JSON.stringify(R('sinnoh', null)), '["sinnoh","kalos"]', 'sem nada marcado (vale todas): marca');
+  igual(JSON.stringify(R('kalos', ['hoenn', 'kalos'])), '["kalos","alola"]', 'caça de Kalos: a segunda é Alola (86), a menor depois de Kalos');
+  igual(R('outland', ['johto', 'hoenn']), null, 'Vortek77 na Outland: não tem espécie no Prey, não mexe nas regiões');
+  igual(R(undefined, ['johto', 'hoenn']), null, 'sem saber a região da caça, não mexe');
+  const fs = require('fs'), ex = fs.readFileSync(path.join(RAIZ, 'pokeidle-extra.user.js'), 'utf8');
+  contem(ex, "if (regioes) { if (mandar({ t: 'prey.regioes', cartela: 0, regioes })) { M.preyRegioesDia = dia;", 'o pedido é o do clique dela de 19/12, uma vez por dia, antes da roleta grátis');
+  contem(ex, "' | regiões do Prey: '", 'o relatório da extra mostra as regiões marcadas');
+});
+
 caso('22/12 09h14, a Vortek77 foi para a Outland com o seletor ainda na Outland 1 e ela teve de mudar à mão ("tudo que tem na principal é pra ter na porra das secundárias"): a extra põe o seletor na Outland mais alta que o nível libera', () => {
   const { X } = extra(5000);
   const tiers = [{ tier: 101, numero: 1, nivel: 150, mult: 1 }, { tier: 106, numero: 6, nivel: 1500, mult: 1.5 }, { tier: 107, numero: 7, nivel: 1800, mult: 1.65 }, { tier: 108, numero: 8, nivel: 2000, mult: 1.85 }];

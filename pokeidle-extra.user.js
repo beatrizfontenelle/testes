@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.92
+// @version      1.93
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.92';
+  const VERSAO = '1.93';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -339,7 +339,7 @@
       if (txt.startsWith('{"t":"welcome"')) {
         const w = JSON.parse(txt);
         if (Array.isArray(w.outlandTiers)) { M.tiers = w.outlandTiers.map((x) => ({ tier: x.tier, numero: x.numero, nivel: x.nivel, mult: x.mult })); salvar(); }
-        if (Array.isArray(w.hunts)) { S.hunts = w.hunts.map((h) => ({ slug: h.slug, nome: h.nome, nivel: h.nivel, area: h.area, pk: (h.especies || []).map((e) => e && e.pokeId).filter(Boolean) })); M.hunts = S.hunts; salvar(); } // 1.15: guarda; 1.21: espécies
+        if (Array.isArray(w.hunts)) { S.hunts = w.hunts.map((h) => ({ slug: h.slug, nome: h.nome, nivel: h.nivel, area: h.area, regiao: h.regiao, pk: (h.especies || []).map((e) => e && e.pokeId).filter(Boolean) })); M.hunts = S.hunts; salvar(); } // 1.15: guarda; 1.21: espécies
         try { // 1.6: nomes dos itens que o Mercado aceita (pedras e o catálogo da vitrine), para o relatório
           for (const k of Object.keys(w.pedrasEvolucao || {})) { const x = w.pedrasEvolucao[k]; if (x && x.itemId) S.nomesItem[x.itemId] = x.nome; }
           for (const c of (w.mercado && w.mercado.catalogo) || []) if (c && c.id && c.categoria !== 'casa' && c.categoria !== 'bicicleta') S.nomesItem[c.id] = c.nome;
@@ -1417,6 +1417,15 @@
     registrar('Prey: escolhi ' + pk + (minha ? ' (a espécie da minha hunt, ' + nomeHunt(h.slug) + ')' : daPrincipal ? ' (escolha da principal)' : ' (a minha hunt não veio na lista e a principal não mandou em 30 min; peguei a primeira)') + '; ' + preyBonusTxt(c));
     setTimeout(subirRelatorio, 5000);
   }
+  /* Regiões da cartela do Prey (23/12/2026, ela: "eu marquei na principal já. E pode fazer isso nas secundárias"). As 9 espécies saem das regiões marcadas, no mínimo duas.
+     O que decide: antes da roleta grátis do dia, a cartela fica com a região da caça de agora mais Kalos, a região com menos espécies (67; conta do panorama de 19/12); se a caça for de
+     Kalos, a segunda é Alola (86). Caça da Outland não tem espécie no Prey e não mexe em nada. Pedido do jogo, gravado no clique dela em 19/12: {"t":"prey.regioes","cartela":0,"regioes":[...]}.
+     O que está marcado vem em automation.preyRegioes. */
+  const preyRegioesBoas = (regiao, atuais) => {
+    if (!regiao || regiao === 'outland') return null;
+    const alvo = [regiao, regiao === 'kalos' ? 'alola' : 'kalos'], tem = Array.isArray(atuais) ? atuais : [];
+    return tem.length === 2 && alvo.every((r) => tem.includes(r)) ? null : alvo;
+  };
   function preyCuidar() {
     if (ehPrincipal() || M.preyDesligado || !S.pronto) return;
     const t = agora(), dia = diaPrey(t);
@@ -1430,6 +1439,8 @@
       return;
     }
     if (!M.prey || M.preyRolouDia === dia || M.prey.dia > dia) return;
+    const h = huntDe(S.huntSlug) || huntDe(M.ultimaHunt), regioes = M.preyRegioesDia === dia ? null : preyRegioesBoas(h && h.regiao, ((S.auto || {}).preyRegioes || [])[0]);
+    if (regioes) { if (mandar({ t: 'prey.regioes', cartela: 0, regioes })) { M.preyRegioesDia = dia; salvar(); registrar('Prey: marquei as regiões ' + regioes.join(' + ') + ' (a da caça e a menor)'); } return; }
     if (!mandar({ t: 'prey.roletar', cartela: 0, categoria: 'tudo', dia, n: 0 })) return;
     M.preyRolouDia = dia; M.preyRolouEm = t; salvar();
     registrar('Prey: pedi a roleta grátis de ' + dia);
@@ -1473,7 +1484,7 @@
     const P = [
       'PokeIdle conta extra ' + VERSAO + ' | ' + (S.nick || '?') + ' | ' + new Date().toLocaleString('pt-BR'),
       situacao(),
-      'tipo do inicial: ' + (S.tipo || '?') + ' | seletor da Outland: ' + (S.tier ? (((M.tiers || []).find((x) => x.tier === S.tier) || {}).numero || S.tier) + ' (automático quando a caça é da Outland)' : '?') + ' | tipo do dia: ' + (M.diaTipo || '?') + ' | ouro ' + fmt(S.gold) + ' | Gemas ' + (S.orbs === null ? '?' : fmt(S.orbs)) + ' | gasto de poção: ' + (gastoPocaoH === null ? 'ainda não medido' : fmt(gastoPocaoH) + ' por hora') + ' | loja: ' + JSON.stringify(M.loja) + ' | reprovadas: ' + JSON.stringify(M.bloqueio),
+      'tipo do inicial: ' + (S.tipo || '?') + ' | seletor da Outland: ' + (S.tier ? (((M.tiers || []).find((x) => x.tier === S.tier) || {}).numero || S.tier) + ' (automático quando a caça é da Outland)' : '?') + ' | regiões do Prey: ' + ((((S.auto || {}).preyRegioes || [])[0] || []).join(' + ') || 'todas ou não lidas') + ' | tipo do dia: ' + (M.diaTipo || '?') + ' | ouro ' + fmt(S.gold) + ' | Gemas ' + (S.orbs === null ? '?' : fmt(S.orbs)) + ' | gasto de poção: ' + (gastoPocaoH === null ? 'ainda não medido' : fmt(gastoPocaoH) + ' por hora') + ' | loja: ' + JSON.stringify(M.loja) + ' | reprovadas: ' + JSON.stringify(M.bloqueio),
       'pokemon ativo: ' + ativoTxt(), // 1.14
       'trilha do inicial: ' + inicialTxt(),
       'farm ' + farmTxt(),
@@ -1570,5 +1581,5 @@
     return sendOrig.call(this, x);
   };
 
-  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ outlandTierBom, equipeVaga, equipeSai, preyPasso, preyGasto, capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
+  if (typeof window.__pokeidleExtraTeste === 'function') window.__pokeidleExtraTeste({ outlandTierBom, preyRegioesBoas, equipeVaga, equipeSai, preyPasso, preyGasto, capturasVendaveis, lotacaoAviso, textoReanuncio, humanoPasso, humanoTexto, humanoNaTela, inicialTxt, farmTxt, dexTxt, textoCompraAnunciada, nomeCompra, descAn, textoGanhou, botaoAnunciarShiny, conferirColecao, S, M, receber, tique, vigiar, taxaXp, amostrasXp, mortes, abates, estadoTeste: () => teste, receberSinal, passoSorteio, pendentes, relatorio, escada, trocaTeste: () => troca, somEstado, dadosParaPrincipal, conferirSumidos, vendasDaConta, textoCaptura, capturasSemResposta, meusAnuncios, vencidosParados, anunciarNaHora, comprasSemAnuncio });
 })();

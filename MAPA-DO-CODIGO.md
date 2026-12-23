@@ -136,7 +136,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 2344 a 2363 | MENU DO TAMPERMONKEY |  |
 | 2364 a 2380 | QUEM SOU EU |  |
 
-## pokeidle-extra.user.js (versão 1.92, 1575 linhas, 20 seções)
+## pokeidle-extra.user.js (versão 1.93, 1586 linhas, 20 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -156,10 +156,10 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 1232 a 1258 | relógio | cuidarDoPasse, tique |
 | 1259 a 1286 | 1.23: custo ou captura nas mensagens de anúncio (pedido dela em 20/11) | minhaCapturaExtra, ligarCustos, origemExtra |
 | 1287 a 1347 | 1.22: Depot ao NPC e mensagens de negociação | lixoExtra, venderDepotExtra, nomeDoAnuncioCom, avisarComercio, comercioEvento |
-| 1348 a 1437 | 1.21: Prey (atualização de 20/11) | diaPrey, preyC0, preyBonusTxt, preyDoEstado, preyEvento, preyContagem, preyGasto, preyPasso, preyUmGolpe, preyAvancar, preyEscolher, preyCuidar |
-| 1438 a 1457 | etiqueta na tela (clique abre o registro) | situacao, dh, ativoTxt |
-| 1458 a 1555 | 1.83 (14/12/2026): trilha de abates do inicial no relatório. Pedido dela: "Quero também o Ao2 das extras no relatório" (ela conferia à mão na ficha do | inicialTxt, nomeRelatorio, relatorio, baixarRelatorio, pintar |
-| 1556 a 1575 | ligação com a conexão do jogo (mesma técnica da ponte) | escutar |
+| 1348 a 1448 | 1.21: Prey (atualização de 20/11) | diaPrey, preyC0, preyBonusTxt, preyDoEstado, preyEvento, preyContagem, preyGasto, preyPasso, preyUmGolpe, preyAvancar, preyEscolher, preyRegioesBoas, preyCuidar |
+| 1449 a 1468 | etiqueta na tela (clique abre o registro) | situacao, dh, ativoTxt |
+| 1469 a 1566 | 1.83 (14/12/2026): trilha de abates do inicial no relatório. Pedido dela: "Quero também o Ao2 das extras no relatório" (ela conferia à mão na ficha do | inicialTxt, nomeRelatorio, relatorio, baixarRelatorio, pintar |
+| 1567 a 1586 | ligação com a conexão do jogo (mesma técnica da ponte) | escutar |
 
 ## pokeidle-extra-ponte.user.js (versão 1.20, 356 linhas, 1 seções)
 
