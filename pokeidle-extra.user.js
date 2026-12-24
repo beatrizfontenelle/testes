@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: conta extra
 // @namespace    biafontenelle.pokeidle
-// @version      1.93
+// @version      1.94
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-extra.user.js
 // @description  Contas extras do PokeIdle da Bia: caça, sorteios avisados pela principal e relatório. (1.63, 30/11: saiu o código morto da sugestão de resposta a comprador.) O histórico das versões fica no git.
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.93';
+  const VERSAO = '1.94';
   const CONTA_PRINCIPAL = 'biafontenelle';   // trava: nesta conta o script não faz nada (ela tem o monitor)
 
   // ===== REGRAS (tudo que dá para ajustar está aqui) =====
@@ -1157,7 +1157,7 @@
     const vend = S.pk ? [...S.pk.values()].filter((p) => p && !p.starter && (p.shiny || (p.potencia || 1) >= 5 || ((p.level || 0) >= 50 && (p.nota || 0) >= 3.5))).slice(0, 60).map(fic) : [];
     const an = (S.meus || []).slice(0, 30).map((l) => Object.assign({ id: l.id, pid: pidDe(l) || null, item: l.tipo === 'pokemon' ? null : (S.nomesItem[l.itemId] || String(l.itemId || '')), qtd: l.qtd || 1, preco: Number(l.preco) || 0, moeda: l.moeda || null, criado: l.criadoEm || null, expira: l.expiraEm || null, c: (M.custos || {})[pidDe(l)] ? 1 : 0 },
       l.tipo === 'pokemon' && l.ficha ? { f: fic(Object.assign({}, l.ficha, { id: pidDe(l) })) } : {}));
-    return { v: 1, nick: S.nick, em: agora(), versao: VERSAO, cap: (M.capPend || []).map((c) => ({ id: c.id, em: c.em, f: Object.assign({ id: c.id }, c.p) })), orbs: S.orbs, gold: Math.round(S.gold || 0), hunt: S.huntSlug, nivel: S.level || 0, tipoAtivo: S.tipo || null, xpH: (() => { try { return Math.round(taxaXp(agora() - 20 * 60e3, agora()) || 0); } catch (err) { return 0; } })(), prey: (() => { try { const c = preyC0(); return c && Array.isArray(c.lista) ? { dia: diaPrey(), lista: c.lista, pk: c.pk || null, bonus: c.bonus, est: c.est } : null; } catch (err) { return null; } })(), huntFixa: M.huntFixa || null, sorteios: !M.sorteioDesligado, meusEm: S.meusEm || 0, pk: vend, an };
+    return { v: 1, nick: S.nick, em: agora(), versao: VERSAO, cap: (M.capPend || []).map((c) => ({ id: c.id, em: c.em, f: Object.assign({ id: c.id }, c.p) })), orbs: S.orbs, gold: Math.round(S.gold || 0), hunt: S.huntSlug, nivel: S.level || 0, tipoAtivo: S.tipo || null, xpH: (() => { try { return Math.round(taxaXp(agora() - 20 * 60e3, agora()) || 0); } catch (err) { return 0; } })(), prey: (() => { try { const c = preyC0(); return c && Array.isArray(c.lista) ? { dia: diaPrey(), lista: c.lista, pk: c.pk || null, bonus: c.bonus, est: c.est } : null; } catch (err) { return null; } })(), huntFixa: M.huntFixa || null, farm: { hunt: M.farm.hunt || S.huntSlug, abates: M.farm.abates || 0, desde: M.farm.desde || 0 }, sorteios: !M.sorteioDesligado, meusEm: S.meusEm || 0, pk: vend, an };
   }
 
   window.addEventListener('message', (e) => {
@@ -1352,7 +1352,7 @@
   const diaPrey = (t) => new Date((t || agora()) + (S.difServidor || 0) + 3 * 3600e3).toISOString().slice(0, 10); // vira às 18h de Brasília
   let preyVisto = null;
   const preyC0 = () => (M.prey && M.prey.dia === diaPrey() && Array.isArray(M.prey.cartelas) ? M.prey.cartelas[0] : null);
-  function preyBonusTxt(c) { const b = String((c && c.bonus) || ''), e = Number(c && c.est) || 0; return /spawn/i.test(b) ? 'Spawn +' + e : /captur/i.test(b) ? 'Capture +' + 2 * e + '%' : /dano|dmg|damage|ataq/i.test(b) ? 'Dano +' + 10 * e + '%' : /defens|defesa/i.test(b) ? 'Defesa -' + 10 * e + '%' : b + ' ' + e; }
+  function preyBonusTxt(c) { const b = String((c && c.bonus) || ''), e = Number(c && c.est) || 0; return /spawn/i.test(b) ? 'Spawn +' + e : /captur/i.test(b) ? 'Capture +' + 3 * e + '%' : /dano|dmg|damage|ataq/i.test(b) ? 'Dano +' + 10 * e + '%' : /defens|defesa/i.test(b) ? 'Defesa -' + 10 * e + '%' : b + ' ' + e; }
   function preyDoEstado(e, cheio) {
     const a = e && e.automation, p = (a && a.prey) || (e && e.prey) || null;
     if (p && p.dia) {

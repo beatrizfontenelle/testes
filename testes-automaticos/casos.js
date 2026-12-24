@@ -2215,6 +2215,19 @@ caso('22/12 18h48, depois da Torre o Blastoise não voltou a campo ("pedi a troc
   contem(corpo, "Resposta do jogo: \"' + torreSub.aviso", 'a mensagem de falha traz a resposta do jogo');
 });
 
+caso('23/12 22h10, ela sobre trocar de caça pelo Prey: "é pra ser uma coisa meramente matemática ... eu só vou tirar delas se for pra ter algo melhor". A conta, ainda em simulação', () => {
+  const { T } = principal(1156), C = T.preyTrocaConta;
+  const base = { kphAtual: 989, capAtual: 1.17, shinyAtual: 3000, kphNova: 989, capNova: 1.17, shinyNova: 3000 };
+  igual(C(Object.assign({}, base, { bonus: 'dano', est: 5 })).troca, false, 'caça igual com Dano de 5 estrelas: não troca, Dano não soma para quem mata num golpe');
+  igual(C(Object.assign({}, base, { bonus: 'captura', est: 1 })).troca, false, '23/12 18h: Capture de 1 estrela dá 3%, abaixo da margem de 5%: fica ("eu não vou trocar só porque tá na cartela")');
+  igual(C(Object.assign({}, base, { bonus: 'captura', est: 4 })).troca, true, 'caça de mesmo valor com Capture de 4 estrelas (+12%): troca');
+  igual(C(Object.assign({}, base, { kphNova: 800, bonus: 'spawn', est: 5 })).troca, false, 'caça com 19% menos abates não se paga nem com Spawn de 5 estrelas (+17%)');
+  igual(C(Object.assign({}, base, { kphNova: 0, bonus: 'spawn', est: 5 })).troca, false, 'caça nunca medida na conta: não troca (escolha dela: só as já medidas)');
+  igual(Math.round(100 * C(Object.assign({}, base, { shinyNova: 6000, bonus: 'dano', est: 1 })).razao), 200, 'a razão é valor contra valor: o dobro no shiny dá 200%');
+  const mon = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-monitor.user.js'), 'utf8'), corpo = mon.slice(mon.indexOf('  function preyTrocaSimular('), mon.indexOf('  /* Regiões da cartela do Prey, igual nas quatro contas'));
+  igual(/publicarComando|pedirAoJogo|enviar\(/.test(corpo), false, 'nesta versão a conta só vai para o relatório: não troca a caça nem manda mensagem');
+});
+
 caso('23/12 10h40, ela: "eu marquei na principal já. E pode fazer isso nas secundárias". As extras estavam com Johto + Hoenn; a extra marca a região da caça mais Kalos (a menor, 67 espécies) antes da roleta grátis', () => {
   const { X } = extra(5000), R = X.preyRegioesBoas;
   igual(JSON.stringify(R('hoenn', ['johto', 'hoenn'])), '["hoenn","kalos"]', 'CapivaraZen (Marshtomp) e CoxinhaFria (Beldum) em 23/12: sai Johto + Hoenn, entra Hoenn + Kalos');
