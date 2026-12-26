@@ -2049,6 +2049,17 @@ caso('18/12 11h40, pedido dela ("é para avisar qualquer coisa que possa ser ven
   contem(ext, 'const CAPTURA_NOTA_VENDE = 3.5;', 'corte da extra'); contem(mon, 'const CAPTURA_NOTA_MIN = 3.5;', 'mesmo corte na principal');
 });
 
+/* ---------- PvP Mensal no arquivo exportado (26/12 19h45, pedido dela: "toda vez que eu exportar relatório é pra vir isso") ---------- */
+caso('26/12 19h06, ela exportou e o relatório veio sem a posição do PvP Mensal ("PvP: o jogo não respondeu agora"): a linha do Mensal traz posição, pontos, corte, folga e a hora da leitura', () => {
+  const { T } = principal(10434);
+  const lido = new Date(2026, 11, 26, 17, 6).getTime();
+  const linha = T.pvpMensalRelatorio({ quando: lido, eu: { pos: 1843, pontos: 31062 }, cortes: { 2000: { pontos: 30890, quando: lido } } });
+  contem(linha, '1.843º, 31.062 pontos', 'posição e pontos'); contem(linha, 'o 2.000º tem 30.890', 'corte do 2.000º'); contem(linha, 'folga 172', 'folga'); contem(linha, 'lido em 26/12/2026', 'hora da leitura');
+  contem(T.pvpMensalRelatorio(null), 'ainda sem leitura', 'sem leitura guardada, a linha diz isso em vez de sumir');
+  const semCorte = T.pvpMensalRelatorio({ quando: lido, eu: { pos: 1843, pontos: 31062 }, cortes: {} });
+  contem(semCorte, '31.062 pontos.', 'sem o corte lido, vem só a posição e os pontos'); igual(semCorte.indexOf('folga') < 0, true, 'sem corte não inventa folga');
+});
+
 module.exports = { casos, pendentes };
 
 caso('19/12 16h02, decisão dela ("a regra é essa daí"): Boss Token para a Torre: 6 na mochila a até 6 Gemas; a 4 ou menos compra até ter 20; a 7 não compra', () => {

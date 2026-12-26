@@ -41,6 +41,7 @@
     "Pergunta com botões de sim e não": ["propor"],
     "Comandos que ela manda pelo Telegram": ["tgComando"],
     "Relatório para o GitHub": ["ghRelatorio", "baixarArquivoCom", "ghSubir"],
+    "Exportar a pedido dela, com o placar do PvP Mensal lido na hora": ["exportarPedido", "pvpMensalRelatorio"],
     "Painel das 4 contas": ["v3Painel"],
     "Rotina da madrugada (saúde do jogo, wiki, faixas do PvP)": ["v3NoiteComecar", "v3NoiteFase", "v3NoiteWiki"],
     "Censo dos shiny do servidor": ["censoComecar"],
