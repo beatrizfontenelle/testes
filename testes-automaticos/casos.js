@@ -2060,6 +2060,14 @@ caso('26/12 19h06, ela exportou e o relatório veio sem a posição do PvP Mensa
   contem(semCorte, '31.062 pontos.', 'sem o corte lido, vem só a posição e os pontos'); igual(semCorte.indexOf('folga') < 0, true, 'sem corte não inventa folga');
 });
 
+/* ---------- Ovo que o jogo não confirmou (27/12 12h01, print dela) ---------- */
+caso('27/12 12h01, o jogo lançou versão nova na hora de pôr o Mystery Egg P3 e os ovos pararam sem ter como religar: uma falha tenta de novo, duas seguidas param', () => {
+  const { T } = principal(11147);
+  igual(T.ovoDepoisDaFalha(1), 'tentar', 'a primeira falha só tenta de novo no ciclo seguinte');
+  igual(T.ovoDepoisDaFalha(2), 'parar', 'duas seguidas param e avisam, com o "ovos ligar" na mensagem');
+  igual(T.ovoDepoisDaFalha(3), 'parar', 'continua parado depois disso');
+});
+
 module.exports = { casos, pendentes };
 
 caso('19/12 16h02, decisão dela ("a regra é essa daí"): Boss Token para a Torre: 6 na mochila a até 6 Gemas; a 4 ou menos compra até ter 20; a 7 não compra', () => {

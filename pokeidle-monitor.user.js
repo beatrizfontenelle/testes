@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: avisos
 // @namespace    biafontenelle.pokeidle
-// @version      2.149.0
+// @version      2.150.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-monitor.user.js
 // @description  Monitor da conta principal do PokeIdle da Bia: avisos no Telegram, revenda, PvP e relatórios. O histórico das versões fica no git.
@@ -2819,7 +2819,7 @@
         'Última revisão: ' + quando(est('revisadoEm', 0)),
         'Chocadeira: ' + JSON.stringify((chocadeiraAoVivo && chocadeiraAoVivo.o) || (contaCache && contaCache.e && contaCache.e.chocadeira) || null) + ' | ovos na Bolsa: ' + JSON.stringify(estoqueDeOvos()),
         'Pedidos de ovo gravados: ' + JSON.stringify(est('ovosPedidos', {})),
-        'Ovos colocados: ' + JSON.stringify(est('ovosColocados', [])) + ' | chocadeira da última leitura: ' + JSON.stringify(est('chocadeiraUltima', null)) + ' | esperando nascer: ' + JSON.stringify(ovosNascendo),
+        'Ovos automáticos: ' + (est('lancePausadoOvos', false) ? 'PARADOS (mande "ovos ligar")' : 'ligados') + ' | Ovos colocados: ' + JSON.stringify(est('ovosColocados', [])) + ' | chocadeira da última leitura: ' + JSON.stringify(est('chocadeiraUltima', null)) + ' | esperando nascer: ' + JSON.stringify(ovosNascendo),
         'Marcos: ' + JSON.stringify(marcos.slice(-30)), 'PvP semanal, 500º (corte do Mestre): ' + JSON.stringify(est('pvpSemanal500', null)), 'PvP Mensal: ' + JSON.stringify(est('pvpMensal', null)), 'PvP Mensal por dia: ' + JSON.stringify(est('pvpMensalHist', [])));
       P.push('', '## Medição das compras (2.7.6)');
       try {
@@ -4570,6 +4570,15 @@
     const it = (itensAoVivo && itensAoVivo.o) || (contaCache && contaCache.e && contaCache.e.items) || {};
     return OVOS.filter(([id]) => Number(it[id] || it[String(id)] || 0) > 0).map(([id, nome]) => ({ id, nome, qtd: Number(it[id] || it[String(id)]) }));
   }
+  /* Ovo que o jogo não confirmou (27/12/2026 12h01, print dela: "to preocupada com esse aviso do ovo"). O jogo lançou versão nova na hora em que o ovo ia para a chocadeira; o pedido ficou sem confirmação e os ovos pararam sem nada que os religasse. Uma falha só tenta de novo no ciclo seguinte; duas seguidas param e avisam; "ovos ligar" religa. */
+  const ovoDepoisDaFalha = (seguidas) => (seguidas >= 2 ? 'parar' : 'tentar');
+  function comandoOvos(b) {
+    if (!/^\/?ovos? (ligar|liga)$/.test(String(b || ''))) return false;
+    salvar('lancePausadoOvos', false); salvar('ovosFalhas', 0);
+    enviar('🥚 Ovos religados: com a chocadeira livre e ovo na Bolsa, ponho o mais forte para chocar.', true);
+    setTimeout(cuidarOvos, 2e3);
+    return true;
+  }
   function cuidarOvos() {
     const ch = (chocadeiraAoVivo && chocadeiraAoVivo.o) || (contaCache && contaCache.e && contaCache.e.chocadeira);
     if (!ch || est('lancePausadoOvos', false)) return;
@@ -4611,9 +4620,11 @@
     setTimeout(() => {
       const ch2 = chocadeiraAoVivo && chocadeiraAoVivo.o, est2 = estoqueDeOvos().find((x) => x.id === ovo.id);
       const foi = (ch2 && Array.isArray(ch2.ovos) && ch2.ovos.length > ovoPendente.antes) || (est2 ? est2.qtd < ovoPendente.qtdAntes : true);
-      if (foi) { ovoColocado(POT_OVO[ovo.id]); // 2.9.6: sem mensagem ao pôr o ovo; a do ovo chocado continua
+      if (foi) { ovoColocado(POT_OVO[ovo.id]); salvar('ovosFalhas', 0); // 2.9.6: sem mensagem ao pôr o ovo; a do ovo chocado continua
         relatorio.push([Date.now(), 'ovos', 'pus o ' + ovo.nome + ' para chocar']); salvar('relatorio', relatorio); }
-      else { salvar('lancePausadoOvos', true); enviar('🥚 Tentei pôr o ' + ovo.nome + ' para chocar e o jogo não confirmou. Parei os ovos: ponha no jogo e me mande o arquivo.'); }
+      else { const falhas = est('ovosFalhas', 0) + 1; salvar('ovosFalhas', falhas);
+        if (ovoDepoisDaFalha(falhas) === 'parar') { salvar('lancePausadoOvos', true); enviar('🥚 Tentei ' + falhas + ' vezes pôr o ' + ovo.nome + ' para chocar e o jogo não confirmou. Parei os ovos: ponha no jogo (Bolsa → Chocadeira) e mande "ovos ligar".'); }
+        else { relatorio.push([Date.now(), 'ovos', 'o jogo não confirmou o ' + ovo.nome + ' na chocadeira; tento de novo no próximo ciclo']); salvar('relatorio', relatorio); } }
       ovoPendente = null;
     }, 20e3);
   }
@@ -7868,6 +7879,7 @@
     { const md = String(b || '').match(/^\/?(?:descer|desce|baixar piso) #?(\d{5,})(?: (\d{1,6}))?$/);
       if (md) { v3Descer(Number(md[1]), md[2] ? Number(md[2]) : 0, false); return true; } }
     if (comandoTorre(b)) return true;
+    if (comandoOvos(b)) return true;
     { const mp = String(b || '').match(/^\/?prey (ligar|liga|desligar|desliga|manual|auto(?:matico)?)$/);
       if (mp) { const on = /^(lig|auto)/.test(mp[1]); salvar('preyDesligado', !on);
         for (const n of listaFamilia()) { try { publicarComando(n, { a: 'prey', p: on ? 1 : 0 }); } catch (e) {} }
@@ -9750,5 +9762,5 @@
     salvar('primeiraVez', true);
     setTimeout(() => enviar('✅ Monitor do PokeIdle ligado. Você só vai receber mensagem quando precisar agir (ou quando vier shiny).'), 8000);
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { estoqueSorteioPerdido, pvpMensalRelatorio, lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreChefes, torreTroca, torreCatalogo, torreEntrada, torreVoltaPasso, preyRegioesBoas, preyTrocaConta, torreNoCentro, torreCacador, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { estoqueSorteioPerdido, pvpMensalRelatorio, ovoDepoisDaFalha, lerPvp, preyPasso, preyGasto, torreEntra, torreOpcao, torreQuemLuta, torreChefes, torreTroca, torreCatalogo, torreEntrada, torreVoltaPasso, preyRegioesBoas, preyTrocaConta, torreNoCentro, torreCacador, torreTrocas, torrePodeLutar, torreLer, torreTexto, torreDiarioTexto, comandoTorre, torreEstado: () => torreSub, itemBarra, fimDoBoostDaBeast, avisoSaqueMaior, freioBarra, freioTexto, escoarLigar, escoarConferir, escoarTexto, contasEscoando, contasCheiasDaEspecie, travaRevendaEspecie: (abertas, nome) => contasCheiasDaEspecie(abertas, nome, tetoEspecie()), suprimentosAte, avisoSuprimentos, avisoPremium, guiasLer, guiasMudancas, guiasMensagem, guiaArquivo, espelhoLigacoes, guiasHoraDeLer, v3Painel, receber, ghHoraDoHistorico, lerDadosDaExtra, comercioEvento, v3AnunciarComprasExtras, compraDaExtra, v3ComandoMercado, pedirAnuncios, descidaShiny, descidaShinyTexto, custoShinyDoBot, precoParaLiquido, estendeAoVencer, lerSinaisDaExtra, custoExtra, fichaCapturaDepot, ehLixo, reforcoComprar, travaRevenda, sinalSoExtras, sinalExtras, v3DriftCalc, v3DriftGuardadas: () => v3DriftMemo.m.size, iaCiclo, iaTexto, comandoIa, iaLigada, gastoCiclo, extrasSemSinal, humanoPasso, humanoTexto, humanoNaTela, textoReanuncio, boostPedeAcao, lotacaoAviso, soltarTravaTm, descidaNoPiso, itensGastos, custoFifoItem, responderProposta, propostaGuardada, v3DriftSeg, v3DriftFatores, v3DriftTexto, pvpPartidaEvento, propor, perguntaAberta, avisoPreco, vendaDeRevenda, medirCompras, falhasTexto, enviar, quemSobeNaVaga, juntarAtivoEHunt, olharSaldo, verNovosNaConta, compradoEvento, lucroMinCoins, pessimistaMinimo, meusLidos, semListaTxt, acharAnuncio, shinyPrecoAnotar, shinyPrecosTexto, regraItem, refItemDias, refItem, folgaEstoque, vigiaComprou, precoFragmento, comandoFragmento, recebeuResumoItens, classeExtras, comandoVigiar, olharVigiaManual, sacrificioTeto, sacrificioOlhar, sacrificioChegou, cautelaDe, comandoCautela, precoShiny, casaSubiu, casaDecide, casaEntrar, casaFila, comandoCasa, reforcoServe, reforcoGuardar, precoItemDia, precosItensTexto, reforcoCfg, reforcoMede, reforcoDecide, reforcoConferir, medirLuta, mercadoLer, comandoOrdem, testePvp: (c, e) => { contaCache = c; especiesBase = e; }, amigoEvento, textoDm, tgComando, textoCaptura, avaliacaoDe, entrada, tetoDoEstoque, estoqueNaLista, estoqueNoResumo, textoEstoques, itemRefs, socorroDaAba, lerEstadoExtras, vigiaExtras, extrasDados, shinyForte, shinyGiro, shinyLentoAberto, comandoGiro, nomeAnuncio, versaoConferir, versaoMaior, cuidarAnunciosExtras, planosExtras, quadroPublicar, agendarLance, conferirCompra, simDegrau, liquido, lucroMinimo, temSaldo, emGemas, lances, relatorio, salvar, est };
 })();
