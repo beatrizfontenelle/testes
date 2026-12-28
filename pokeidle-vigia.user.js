@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.3.0
+// @version      0.4.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.3.0';
+  const VERSAO = '0.4.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -28,7 +28,9 @@
      e avisos no Telegram caso eu precise tomar alguma providência".
      Base: resposta da equipe no Discord em 28/12/2026 09h46, itens B e C ("script que lê minha conta no jogo e me avisa no Telegram").
      Regra do jogo desde 27/12/2026: nada de fora pode jogar, clicar, negociar ou mandar comandos.
-     Por isso este arquivo não tem nenhuma chamada de envio pela conexão do jogo, nenhum clique e nenhum pedido ao servidor do jogo.
+     Por isso este arquivo não manda nada pela conexão do jogo, não clica e não faz pedido ao servidor do jogo.
+     Desde a 0.4.0 ele também OLHA o que o próprio jogo envia (só o nome do tipo e uma amostra), repassando o dado sem mudar nada,
+     para eu saber como o jogo pede as telas de Mercado e de ranking quando ela mesma abre.
      As únicas saídas de rede são api.telegram.org (avisos), hc-ping.com (sinal de vida do computador) e api.github.com (relatório no repositório privado dela). */
 
   /* ===== REGRAS DOS AVISOS (tudo o que dá para ajustar está aqui) ===== */
@@ -89,6 +91,43 @@
   function textoVenda(nick, ev) {
     return '💰 ' + nick + ' vendeu ' + String(ev.descricao || 'item') + ' por ' + fmt(ev.bruto || 0) + ' ' + moedaTxt(ev.moeda) + '.';
   }
+  /* 0.4.0 (28/12/2026): achado do Radar do RMT. Decide: o texto do aviso. Pedido dela em 28/12 10h16: "agora vai ter que ter de compra
+     também do radar do RMT", e toda indicação "com os detalhes". O formato veio do diagnóstico das 17h34 (mensagem "mercado.radar"). */
+  function textoRadar(nick, a) {
+    const f = a.ficha || {}, oque = a.tipo === 'pokemon' ? fichaTxt(f) : String(a.nome || f.nome || a.tipo || 'item') + (a.qtd ? ' x' + a.qtd : '');
+    const iv = a.tipo === 'pokemon' ? ivTxt(f.ivs) : '';
+    return '🎯 Radar da ' + nick + ' achou: ' + oque + ' por ' + fmt(a.preco) + ' ' + moedaTxt(a.moeda) + '.' + (iv ? ' ' + iv + '.' : '') +
+      (a.compra ? ' O jogo entrou no sorteio por você; se comprar, me avise antes de mexer nele.' : ' Esta busca só avisa: se quiser, a compra é sua, no jogo.');
+  }
+  /* 0.4.0: retrato do estado da conta para o relatório no GitHub. Decide: o que do estado é guardado. Pedido dela em 28/12 10h18:
+     "olhar a coleção de cada uma das contas, os itens que estão em cada uma das contas". O estado inteiro vem no "welcome"; depois o jogo
+     manda só os campos que mudaram. Da coleção ficam os pokemon que podem valer anúncio; o resto vira contagem. */
+  const SEM_RETRATO = { pokedex: 1, selvagem: 1, dexMud: 1, pkMud: 1, pkParcial: 1, servidorAgora: 1, ondaSeq: 1, combateOndaSeq: 1 };
+  function guardarEstado(S, e, inteiro) {
+    if (!e || typeof e !== 'object') return;
+    if (inteiro || !S.retrato) S.retrato = {};
+    for (const k of Object.keys(e)) {
+      if (k === 'pkMud' || k === 'pkParcial') { S.pkMudAmostra = JSON.stringify(e[k]).slice(0, 1500); continue; }
+      if (!SEM_RETRATO[k]) S.retrato[k] = e[k];
+    }
+  }
+  function pokemonVale(p) {
+    return !!p && (!!p.shiny || (Number(p.potencia) || 1) >= POTENCIA_AVISO || (typeof p.nota === 'number' && p.nota >= NOTA_AVISO) || !!p.lendario || !!p.mega);
+  }
+  function retratoTxt(S, agoraT) {
+    const r = Object.assign({}, S.retrato || {}), todos = Array.isArray(r.pokemons) ? r.pokemons : [];
+    r.pokemons = todos.filter(pokemonVale).slice(0, 600);
+    return JSON.stringify({ versao: VERSAO, quando: new Date(agoraT).toISOString(), nick: S.nick, pokemonsTotal: todos.length, pokemonsGuardados: r.pokemons.length, pvpMensal: S.pvpMensal || null, pkMudAmostra: S.pkMudAmostra || null, estado: r });
+  }
+  /* 0.4.0: olha o que o próprio jogo envia. Decide: nada. Só conta o tipo e guarda uma amostra curta; texto de chat não é guardado. */
+  function olharSaida(D, dado) {
+    if (typeof dado !== 'string' || dado.charAt(0) !== '{') return;
+    const m = dado.slice(0, 60).match(/^\{"t":"([^"]{1,40})"/), tipo = m ? m[1] : '?';
+    D.saida[tipo] = (D.saida[tipo] || 0) + 1;
+    if (/^chat/.test(tipo)) return;
+    const l = D.saidaAmostra[tipo] || (D.saidaAmostra[tipo] = []);
+    if (l.length < 3 && l.indexOf(dado.slice(0, 500)) < 0 && Object.keys(D.saidaAmostra).length <= 120) l.push(dado.slice(0, 500));
+  }
   /* estado novo a partir do antigo e de um pedaço de estado que o jogo mandou */
   function fundirEstado(S, e, agoraT) {
     if (!e || typeof e !== 'object') return S;
@@ -117,6 +156,17 @@
     if (tipo === 'welcome' || tipo === 'estado') {
       let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
       fundirEstado(S, o.estado, agoraT);
+      guardarEstado(S, o.estado, tipo === 'welcome');
+      return avisos;
+    }
+    if (tipo === 'mercado.radar') {
+      let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
+      for (const a of o.achados || []) if (a && a.id) avisos.push({ chave: 'radar' + a.id, texto: textoRadar(S.nick || 'conta', a) });
+      return avisos;
+    }
+    if (tipo === 'pvpMensal') {
+      let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
+      S.pvpMensal = { lidoEm: agoraT, mes: o.mes, fimEm: o.fimEm, pool: o.pool, faixas: o.faixas, eu: o.eu, total: o.tabela && o.tabela.total };
       return avisos;
     }
     if (tipo !== 'batalha') return avisos;
@@ -175,13 +225,13 @@
     return !!S.msgEm && agoraT - S.msgEm < MUDA_MIN * MIN && agoraT - (ultimo || 0) >= SINAL_MIN * MIN - 5e3;
   }
   const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0 });
-  const diagNovo = () => ({ tipos: {}, eventos: {}, amostras: {}, porTipo: {}, chaves: {} });
+  const diagNovo = () => ({ tipos: {}, eventos: {}, amostras: {}, porTipo: {}, chaves: {}, saida: {}, saidaAmostra: {} });
   function diagnosticoTxt(S, D, agoraT) {
     return JSON.stringify({ versao: VERSAO, quando: new Date(agoraT).toISOString(), situacao: situacaoTxt(S, D, agoraT), estado: { nick: S.nick, level: S.level, gold: S.gold, orbs: S.orbs, balls: S.balls, capturas: S.capturas }, diag: D }, null, 1);
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida });
     return;
   }
 
@@ -243,6 +293,11 @@
         addOrig.call(ws, 'message', (e) => receber(e.data));
       };
       P.addEventListener = function (tipo, fn, op) { escutar(this); return addOrig.call(this, tipo, fn, op); };
+      const enviarDoJogo = P.send;
+      P.send = function (dado) {
+        try { if (this.__vigia && /pokeidle\.io/.test(String(this.url || ''))) olharSaida(D, dado); } catch (e) { /* nada */ }
+        return enviarDoJogo.call(this, dado);
+      };
       const d = Object.getOwnPropertyDescriptor(P, 'onmessage');
       if (d && d.set) Object.defineProperty(P, 'onmessage', { configurable: true, enumerable: true, get() { return d.get.call(this); }, set(fn) { escutar(this); d.set.call(this, fn); } });
     }
@@ -294,7 +349,11 @@
   }
   function ghDiagnostico(motivo, fim) {
     if (!S.nick) return (fim || (() => {}))({ ok: false, motivo: 'ainda não li o nome da conta' });
-    ghSubir('vigia/' + S.nick + '/diagnostico.json', diagnosticoTxt(S, D, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', ' + motivo, (r) => { if (r.ok) gravar('ghUltimo', agora()); if (fim) fim(r); });
+    ghSubir('vigia/' + S.nick + '/diagnostico.json', diagnosticoTxt(S, D, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', ' + motivo, (r) => {
+      if (r.ok) gravar('ghUltimo', agora());
+      if (r.ok && S.retrato) ghSubir('vigia/' + S.nick + '/estado.json', retratoTxt(S, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', estado', () => {});
+      if (fim) fim(r);
+    });
   }
   let ghEm = agora() - (GH_MIN - 3) * MIN;
   setInterval(() => { if (ghChave() && S.nick && agora() - ghEm >= GH_MIN * MIN) { ghEm = agora(); ghDiagnostico('automático'); } }, MIN);

@@ -2352,7 +2352,9 @@ caso('28/12 10h16, pedido dela ("começa do zero", "reescreva cada linha", "máx
   igual(V.problemas(S, t + 40 * MIN).map((x) => x.chave)[0], 'muda', '15 min sem mensagem: conexão');
   igual(V.interpretar('lixo', S, D, t).length, 0, 'texto que não é do jogo não quebra');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
-  igual(/\.send\s*\(|sendOrig|P\.send|market\.|shop\.buy|auto\.set/.test(fonte), false, 'nenhuma chamada de envio pela conexão do jogo nem nome de pedido de compra, venda ou ajuste');
+  igual(/\.send\s*\(|sendOrig|market\.|shop\.buy|auto\.set/.test(fonte), false, 'nenhuma chamada de envio pela conexão do jogo nem nome de pedido de compra, venda ou ajuste');
+  igual((fonte.match(/enviarDoJogo/g) || []).length, 2, 'o envio do próprio jogo aparece duas vezes: guardado e repassado');
+  igual(fonte.indexOf('return enviarDoJogo.call(this, dado);') > 0, true, 'o que o jogo envia é repassado sem mudança');
   igual((fonte.match(/@connect\s+\S+/g) || []).map((x) => x.split(/\s+/)[1]).join(','), 'api.telegram.org,hc-ping.com,api.github.com', 'as únicas saídas de rede são o Telegram, o Healthchecks e o GitHub');
 });
 /* ---------- vigia 0.2.0: sinal de vida do computador (28/12 10h32, pedido dela) ---------- */
@@ -2390,4 +2392,31 @@ caso('28/12 11h24, diagnóstico da principal: a captura chega sem nota e sem có
   igual(D.porTipo.chat, undefined, 'conversa do chat não é guardada');
   igual(Object.keys(D.chaves.estado).join(','), 't,estado,estado.orbs,estado.passe', 'do estado ficam só os nomes dos campos');
   igual(JSON.parse(V.diagnosticoTxt(S, D, t)).estado.orbs, 5, 'o diagnóstico leva o saldo lido');
+});
+
+/* ---------- vigia 0.4.0: Radar, retrato do estado e PvP do mês (formatos do diagnóstico de 28/12 17h34) ---------- */
+caso('28/12 18h09, pedido dela ("pegar tudo, analisar os preços do mercado, leitura de mercado"), primeira parte: achado do Radar vira aviso com a ficha, o estado da conta vira retrato para o relatório e o que o jogo envia só é contado', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const S = V.estadoNovo(), D = V.diagNovo(), t = 1.8e12;
+  V.interpretar(JSON.stringify({ t: 'welcome', estado: { nick: 'biafontenelle', orbs: 11147, items: { bossToken: 3 }, pokedex: { a: 1 }, pokemons: [{ id: 1, nome: 'Zubat', nota: 2 }, { id: 2, nome: 'Larvitar', shiny: true, nota: 6.1 }, { id: 3, nome: 'Magikarp', potencia: 3, nota: 3.7 }] } }), S, D, t);
+  const real = '{"t":"mercado.radar","achados":[{"id":4631316,"tipo":"pokemon","preco":4,"moeda":"orb","compravelEm":1798477791618,"ficha":{"nome":"Nincada","level":40,"shiny":true,"speciesId":290,"quality":1.092,"potencia":1,"nota":5.137,"ivs":{"hp":24,"atk":27,"def":19,"spAtk":15,"spDef":21,"speed":21}},"compra":true}],"mais":0}';
+  const a = V.interpretar(real, S, D, t);
+  igual(a.length, 1, 'um achado, um aviso');
+  igual(a[0].chave, 'radar4631316', 'o mesmo anúncio não avisa duas vezes');
+  igual(a[0].texto, '🎯 Radar da biafontenelle achou: Shiny Nincada Nv 40 (P1, Q 1,092, nota 5,14) por 4 Gemas. IVs 24/27/19/15/21/21 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD). O jogo entrou no sorteio por você; se comprar, me avise antes de mexer nele.', 'texto do achado com compra automática');
+  igual(/só avisa/.test(V.textoRadar('x', { id: 1, tipo: 'item', nome: 'Boss Token', preco: 5e7, moeda: 'gold', compra: false })), true, 'busca sem compra: a compra é dela');
+  V.interpretar(JSON.stringify({ t: 'estado', estado: { orbs: 11000, pkMud: [{ id: 9 }] } }), S, D, t);
+  const r = JSON.parse(V.retratoTxt(S, t));
+  igual(r.estado.orbs, 11000, 'o retrato segue o saldo');
+  igual(r.estado.items.bossToken, 3, 'a mochila fica no retrato');
+  igual(r.estado.pokedex, undefined, 'a Pokedex não vai');
+  igual(r.pokemonsTotal + '/' + r.pokemonsGuardados, '3/2', 'da coleção vão o shiny e a nota 3,5+; o resto vira contagem');
+  V.interpretar('{"t":"pvpMensal","mes":"2027-01","fimEm":5,"pool":919688,"faixas":[],"eu":{"pos":null,"pontos":2245,"vitorias":551,"derrotas":528},"tabela":{"total":2500,"linhas":[]}}', S, D, t);
+  igual(JSON.parse(V.retratoTxt(S, t)).pvpMensal.eu.pontos, 2245, 'os pontos do mês vão no retrato');
+  V.olharSaida(D, '{"t":"mercado.listar","aba":"pokemon"}'); V.olharSaida(D, '{"t":"chat","texto":"segredo"}');
+  igual(D.saida['mercado.listar'] + '/' + D.saida.chat, '1/1', 'conta o que o jogo envia');
+  igual(D.saidaAmostra.chat, undefined, 'texto de chat que ela escreve não é guardado');
 });
