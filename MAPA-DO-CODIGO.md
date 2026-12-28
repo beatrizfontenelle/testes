@@ -170,3 +170,17 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
 | 1 a 356 | cabeçalho e começo do script | guardado, horaCurta, mandar, reenviarPendentes, mandarArquivo, ghChave, ghB64, ghUrl, ghShaDe, estadoSubir, ghSubir, ghMenuChave, relatorioChegou, paraPagina, situacao, lerQuadroTexto, entregar, minutos, leituraBoa, principalMuda, painelDaPrincipal, semLeitura, lerArquivo, lerFixada, lerQuadro, versaoMaior, versaoConferir, socorroDaAba |
+
+## pokeidle-vigia.user.js (versão 0.1.0, 248 linhas, 9 seções)
+
+| Linhas | Seção | Funções declaradas |
+|---|---|---|
+| 1 a 22 | cabeçalho e começo do script |  |
+| 23 a 31 | O QUE ESTE SCRIPT É (28/12/2026) |  |
+| 32 a 40 | REGRAS DOS AVISOS (tudo o que dá para ajustar está aqui) |  |
+| 41 a 153 | FUNÇÕES PURAS (testadas fora do navegador) | fmt, virg, moedaTxt, ivTxt, fichaTxt, capturaMerece, textoCaptura, textoCompra, textoVenda, fundirEstado, interpretar, problemas, situacaoTxt, estadoNovo, diagNovo |
+| 154 a 159 | NAVEGADOR | agora, ler, gravar |
+| 160 a 193 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
+| 194 a 216 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
+| 217 a 227 | RELÓGIO: problemas e sinal de vida |  |
+| 228 a 248 | MENU DO TAMPERMONKEY |  |

@@ -2,7 +2,7 @@
 /* Conferências sobre o texto dos scripts: o que o protocolo de engenharia (CLAUDE.md) manda olhar antes de cada commit. */
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 const RAIZ = path.join(__dirname, '..');
-const SCRIPTS = ['pokeidle-monitor.user.js', 'pokeidle-extra.user.js', 'pokeidle-extra-ponte.user.js', 'pokeidle-lives.user.js'];
+const SCRIPTS = ['pokeidle-monitor.user.js', 'pokeidle-extra.user.js', 'pokeidle-extra-ponte.user.js', 'pokeidle-lives.user.js', 'pokeidle-vigia.user.js'];
 const ler = (f) => fs.readFileSync(path.join(RAIZ, f), 'utf8');
 const publicado = (f) => { try { return cp.execFileSync('git', ['show', 'origin/scripts:' + f], { cwd: RAIZ, encoding: 'utf8', maxBuffer: 64e6, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { return null; } };
 const campo = (txt, nome) => { const m = txt.match(new RegExp('^// @' + nome + '\\s+(.+)$', 'm')); return m ? m[1].trim() : ''; };
@@ -56,7 +56,7 @@ caso('versão: script que mudou tem @version nova, e a versão de dentro bate co
     const dentro = t.match(/const VERSAO = '([^']+)'/); if (dentro && dentro[1] !== campo(t, 'version')) throw new Error(f + ': VERSAO ' + dentro[1] + ' diferente da @version ' + campo(t, 'version')); }
 });
 caso('versoes.json: as versões publicadas para a recarga automática são as do cabeçalho de cada script', () => {
-  const v = JSON.parse(ler('versoes.json')), de = { monitor: 'pokeidle-monitor.user.js', extra: 'pokeidle-extra.user.js', ponte: 'pokeidle-extra-ponte.user.js', lives: 'pokeidle-lives.user.js' };
+  const v = JSON.parse(ler('versoes.json')), de = { monitor: 'pokeidle-monitor.user.js', extra: 'pokeidle-extra.user.js', ponte: 'pokeidle-extra-ponte.user.js', lives: 'pokeidle-lives.user.js', vigia: 'pokeidle-vigia.user.js' };
   for (const k of Object.keys(de)) if (v[k] !== campo(ler(de[k]), 'version')) throw new Error('versoes.json diz ' + k + ' ' + v[k] + ' e o cabeçalho diz ' + campo(ler(de[k]), 'version'));
 });
 caso('comentários: nenhum comentário novo de linha única com // (o motivo de cada regra mora no protocolo e no commit)', () => {

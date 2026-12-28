@@ -2324,3 +2324,34 @@ caso('20/12 16h21, pedido dela ("o do boss a gente sabe até antes de começar o
   igual(T.torreQuemLuta(eq, 3, []), 3, 'sem espécie lida no andar: fica quem está');
   igual(T.torreQuemLuta([v(1, [], 70), v(2, undefined, 80)], 1, rock), 1, 'sem tipos lidos, a troca vale 1 para todos e decide a vida com a folga de 15%');
 });
+
+/* ---------- vigia 0.1.0: script novo, só leitura (28/12, pedido dela depois da regra de 27/12 e do ok da equipe aos itens A a G) ---------- */
+caso('28/12 10h16, pedido dela ("começa do zero", "reescreva cada linha", "máximo de monitoramento possível e avisos no Telegram"): a vigia avisa captura boa, compra e venda no RMT, conta parada e bola baixa, e o arquivo não manda nada ao jogo', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const S = V.estadoNovo(), D = V.diagNovo(), t = 1.8e12, MIN = 60e3;
+  V.interpretar(JSON.stringify({ t: 'welcome', estado: { nick: 'Vortek77', level: 1900, gold: 5e6, orbs: 5800, xp: 10, balls: { 3: 900 } } }), S, D, t);
+  const a = V.interpretar(JSON.stringify({ t: 'batalha', ev: [
+    { k: 'capturado', paraDepot: false, pokemon: { id: 77, nome: 'Magikarp', level: 1, potencia: 3, quality: 1.8, nota: 3.7, ivs: { hp: 20, atk: 21, def: 22, spAtk: 21, spDef: 22, speed: 21 } } },
+    { k: 'capturado', pokemon: { id: 78, nome: 'Zubat', level: 20, potencia: 1, nota: 2.1 } },
+    { k: 'marketComprado', id: 9, descricao: 'Shiny Dratini Nv 30', total: 1400, moeda: 'orb' },
+    { k: 'marketVendido', descricao: 'Bicycle Fragment', bruto: 92, moeda: 'orb' }] }), S, D, t).map((x) => x.texto);
+  igual(a.length, 3, 'captura de nota 3,7, compra e venda avisam; a captura de nota 2,1 não');
+  igual(a[0], '🟢 Vortek77 capturou Magikarp Nv 1 (P3, Q 1,8, nota 3,7) #77. IVs 20/21/22/21/22/21 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD). Foi para a Coleção.', 'texto da captura');
+  igual(a[1], '🛒 Vortek77 comprou no RMT: Shiny Dratini Nv 30 por 1.400 Gemas. Me avise antes de mexer nele.', 'texto da compra');
+  igual(a[2], '💰 Vortek77 vendeu Bicycle Fragment por 92 Gemas.', 'texto da venda');
+  igual(V.capturaMerece({ shiny: true, nota: 1 }), true, 'shiny sempre avisa');
+  igual(V.capturaMerece({ potencia: 4, nota: 1 }), true, 'P4 avisa');
+  igual(V.capturaMerece({ potencia: 3, nota: 3.49 }), false, 'P3 de nota 3,49 não avisa');
+  V.interpretar(JSON.stringify({ t: 'estado', estado: { balls: { 3: 400 } } }), S, D, t + MIN);
+  igual(V.problemas(S, t + MIN).map((x) => x.chave).join(','), 'bola', 'bola em uso abaixo de 500');
+  S.msgEm = t + 25 * MIN;
+  igual(V.problemas(S, t + 26 * MIN).map((x) => x.chave).join(','), 'parada,bola', '25 min sem XP com o jogo falando: conta parada');
+  igual(V.problemas(S, t + 40 * MIN).map((x) => x.chave)[0], 'muda', '15 min sem mensagem: conexão');
+  igual(V.interpretar('lixo', S, D, t).length, 0, 'texto que não é do jogo não quebra');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
+  igual(/\.send\s*\(|sendOrig|P\.send|market\.|shop\.buy|auto\.set/.test(fonte), false, 'nenhuma chamada de envio pela conexão do jogo nem nome de pedido de compra, venda ou ajuste');
+  igual((fonte.match(/@connect\s+\S+/g) || []).join(','), '@connect      api.telegram.org', 'a única saída de rede é o Telegram');
+});

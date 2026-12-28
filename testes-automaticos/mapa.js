@@ -3,7 +3,7 @@
    Uso: node testes-automaticos/mapa.js (grava o arquivo). O teste de estrutura falha se o mapa estiver velho. */
 const fs = require('fs'), path = require('path');
 const RAIZ = path.join(__dirname, '..');
-const SCRIPTS = ['pokeidle-monitor.user.js', 'pokeidle-lives.user.js', 'pokeidle-extra.user.js', 'pokeidle-extra-ponte.user.js'];
+const SCRIPTS = ['pokeidle-monitor.user.js', 'pokeidle-lives.user.js', 'pokeidle-extra.user.js', 'pokeidle-extra-ponte.user.js', 'pokeidle-vigia.user.js'];
 const decisoes = JSON.parse(fs.readFileSync(path.join(__dirname, 'decisoes.json'), 'utf8'));
 const SECAO = /^ {0,4}(?:\/\/|\/\*) ?(?:-{5,}|={5,}) ?(.*)$/, FUNCAO = /^ {0,4}(?:async )?function ([A-Za-z0-9_$]+)\(/, SETA = /^ {0,2}(?:const|let) ([A-Za-z0-9_$]+) = (?:async )?(?:\([^)]*\)|[A-Za-z0-9_$]+) =>/;
 const limpar = (t) => String(t).replace(/\*\/\s*$/, '').replace(/[-=]{5,}/g, '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
