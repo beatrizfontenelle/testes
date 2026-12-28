@@ -2420,3 +2420,22 @@ caso('28/12 18h09, pedido dela ("pegar tudo, analisar os preços do mercado, lei
   igual(D.saida['mercado.listar'] + '/' + D.saida.chat, '1/1', 'conta o que o jogo envia');
   igual(D.saidaAmostra.chat, undefined, 'texto de chat que ela escreve não é guardado');
 });
+
+/* ---------- vigia 0.4.1: o código da sessão não pode ir para o diagnóstico (28/12 18h17, erro da 0.4.0) ---------- */
+caso('28/12 18h17, erro da vigia 0.4.0: a mensagem de entrada do jogo ("hello"), com o código da sessão dela, foi parar no diagnóstico gravado no repositório privado; a entrada não é mais guardada e campo com cara de segredo sai trocado', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const S = V.estadoNovo(), D = V.diagNovo(), t = 1.8e12;
+  V.olharSaida(D, '{"t":"hello","nick":"x","token":"eyJabcdefghijklmnopqrstuvwxyz.abc.def","dispositivo":"61ea-1"}');
+  igual(D.saida.hello, 1, 'a entrada é contada');
+  igual(D.saidaAmostra.hello, undefined, 'e não é guardada');
+  V.olharSaida(D, '{"t":"mercado.ver","token":"abc123","pagina":2,"x":"eyJabcdefghijklmnopqrstuvwxyz0123.zz"}');
+  igual(D.saidaAmostra['mercado.ver'][0], '{"t":"mercado.ver","token":"[oculto]","pagina":2,"x":"[oculto]"}', 'segredo em outro pedido sai trocado');
+  V.interpretar('{"t":"sessao.nova","authToken":"zzz","ok":true}', S, D, t);
+  igual(D.porTipo['sessao.nova'][0], '{"t":"sessao.nova","authToken":"[oculto]","ok":true}', 'e também no que o jogo manda');
+  V.interpretar(JSON.stringify({ t: 'welcome', estado: { nick: 'x', kyc: { doc: '1' }, orbs: 1 } }), S, D, t);
+  igual(JSON.parse(V.retratoTxt(S, t)).estado.kyc, undefined, 'dados de verificação de identidade não vão para o retrato');
+  igual(/eyJ|61ea/.test(V.diagnosticoTxt(S, D, t)), false, 'nada de sessão nem de aparelho no diagnóstico');
+});

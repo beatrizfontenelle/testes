@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.4.0
+// @version      0.4.1
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.4.0';
+  const VERSAO = '0.4.1';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -78,7 +78,7 @@
       return;
     }
     const l = D.porTipo[tipo] || (D.porTipo[tipo] = []);
-    if (l.length < 2 && Object.keys(D.porTipo).length <= 80) l.push(txt.slice(0, 2500));
+    if (l.length < 2 && Object.keys(D.porTipo).length <= 80) l.push(semSegredo(txt.slice(0, 2500)));
   }
   function textoCaptura(nick, ev) {
     const p = ev.pokemon, iv = ivTxt(p.ivs);
@@ -102,7 +102,7 @@
   /* 0.4.0: retrato do estado da conta para o relatório no GitHub. Decide: o que do estado é guardado. Pedido dela em 28/12 10h18:
      "olhar a coleção de cada uma das contas, os itens que estão em cada uma das contas". O estado inteiro vem no "welcome"; depois o jogo
      manda só os campos que mudaram. Da coleção ficam os pokemon que podem valer anúncio; o resto vira contagem. */
-  const SEM_RETRATO = { pokedex: 1, selvagem: 1, dexMud: 1, pkMud: 1, pkParcial: 1, servidorAgora: 1, ondaSeq: 1, combateOndaSeq: 1 };
+  const SEM_RETRATO = { kyc: 1, pokedex: 1, selvagem: 1, dexMud: 1, pkMud: 1, pkParcial: 1, servidorAgora: 1, ondaSeq: 1, combateOndaSeq: 1 };
   function guardarEstado(S, e, inteiro) {
     if (!e || typeof e !== 'object') return;
     if (inteiro || !S.retrato) S.retrato = {};
@@ -119,14 +119,20 @@
     r.pokemons = todos.filter(pokemonVale).slice(0, 600);
     return JSON.stringify({ versao: VERSAO, quando: new Date(agoraT).toISOString(), nick: S.nick, pokemonsTotal: todos.length, pokemonsGuardados: r.pokemons.length, pvpMensal: S.pvpMensal || null, pkMudAmostra: S.pkMudAmostra || null, estado: r });
   }
+  /* 0.4.1 (28/12/2026): a 0.4.0 guardou no diagnóstico a mensagem de entrada do jogo ("hello"), que leva o código da sessão dela.
+     Erro meu, visto na primeira leitura. Agora a mensagem de entrada não é guardada e todo campo com cara de segredo é trocado. */
+  function semSegredo(txt) {
+    return String(txt).replace(/"([^"]*(?:token|senha|password|secret|chave|sid|dispositivo|device|cookie|auth)[^"]*)"\s*:\s*"[^"]*"/gi, '"$1":"[oculto]"').replace(/eyJ[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*/g, '[oculto]');
+  }
   /* 0.4.0: olha o que o próprio jogo envia. Decide: nada. Só conta o tipo e guarda uma amostra curta; texto de chat não é guardado. */
   function olharSaida(D, dado) {
     if (typeof dado !== 'string' || dado.charAt(0) !== '{') return;
     const m = dado.slice(0, 60).match(/^\{"t":"([^"]{1,40})"/), tipo = m ? m[1] : '?';
     D.saida[tipo] = (D.saida[tipo] || 0) + 1;
-    if (/^chat/.test(tipo)) return;
+    if (/^(chat|hello|login|auth|sessao|conta)/.test(tipo)) return;
+    const limpo = semSegredo(dado).slice(0, 500);
     const l = D.saidaAmostra[tipo] || (D.saidaAmostra[tipo] = []);
-    if (l.length < 3 && l.indexOf(dado.slice(0, 500)) < 0 && Object.keys(D.saidaAmostra).length <= 120) l.push(dado.slice(0, 500));
+    if (l.length < 3 && l.indexOf(limpo) < 0 && Object.keys(D.saidaAmostra).length <= 120) l.push(limpo);
   }
   /* estado novo a partir do antigo e de um pedaço de estado que o jogo mandou */
   function fundirEstado(S, e, agoraT) {
@@ -231,7 +237,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo });
     return;
   }
 
@@ -391,6 +397,7 @@
     gravar('ghChave', txt);
     ghDiagnostico('primeiro envio', (r) => alert(r.ok ? 'Chave guardada e testada: gravei o diagnóstico no repositório. A partir de agora vai sozinho a cada ' + GH_MIN + ' min.' : 'Guardei a chave, mas o envio falhou: ' + r.motivo + '.'));
   });
+  GM_registerMenuCommand('Vigia: gravar o relatório agora no GitHub', () => ghDiagnostico('pedido dela', (r) => alert(r.ok ? 'Gravado agora. Pode pedir ao chat para ler.' : 'Não gravei: ' + r.motivo + '.')));
   GM_registerMenuCommand('Vigia: situação', () => { D.sinal = linkSinalOk(ler('sinalUrl', '')); alert(situacaoTxt(S, D, agora())); });
   GM_registerMenuCommand('Vigia: baixar diagnóstico (para mandar ao chat)', () => {
     const corpo = diagnosticoTxt(S, D, agora());
