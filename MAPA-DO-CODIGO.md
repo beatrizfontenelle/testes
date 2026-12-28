@@ -171,20 +171,20 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 |---|---|---|
 | 1 a 356 | cabeçalho e começo do script | guardado, horaCurta, mandar, reenviarPendentes, mandarArquivo, ghChave, ghB64, ghUrl, ghShaDe, estadoSubir, ghSubir, ghMenuChave, relatorioChegou, paraPagina, situacao, lerQuadroTexto, entregar, minutos, leituraBoa, principalMuda, painelDaPrincipal, semLeitura, lerArquivo, lerFixada, lerQuadro, versaoMaior, versaoConferir, socorroDaAba |
 
-## pokeidle-vigia.user.js (versão 0.6.0, 481 linhas, 13 seções)
+## pokeidle-vigia.user.js (versão 0.6.1, 484 linhas, 13 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
 | 1 a 24 | cabeçalho e começo do script |  |
 | 25 a 35 | O QUE ESTE SCRIPT É (28/12/2026) |  |
 | 36 a 45 | REGRAS DOS AVISOS (tudo o que dá para ajustar está aqui) |  |
-| 46 a 227 | FUNÇÕES PURAS (testadas fora do navegador) | fmt, virg, moedaTxt, ivTxt, fichaTxt, capturaMerece, amostrar, textoCaptura, textoCompra, textoVenda, textoRadar, guardarEstado, pokemonVale, retratoTxt, semSegredo, olharSaida, fundirEstado, interpretar, problemas, situacaoTxt |
-| 228 a 235 | SINAL DE VIDA (0.2.0, 28/12/2026) | linkSinalOk, sinalQuer |
-| 236 a 253 | COMANDO "exportar" PELO TELEGRAM (0.5.0, 28/12/2026) | comandosNovos |
-| 254 a 276 | UMA RESPOSTA SÓ PARA O "exportar" (0.6.0, 28/12/2026) | resumoExportar, estadoNovo, diagNovo, diagnosticoTxt |
-| 277 a 282 | NAVEGADOR | agora, ler, gravar |
-| 283 a 316 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
-| 317 a 344 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
-| 345 a 355 | RELÓGIO: problemas e sinal de vida |  |
-| 356 a 445 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghUltimaGravacao, ghDiagnostico |
-| 446 a 481 | MENU DO TAMPERMONKEY |  |
+| 46 a 230 | FUNÇÕES PURAS (testadas fora do navegador) | fmt, virg, moedaTxt, ivTxt, fichaTxt, capturaMerece, amostrar, textoCaptura, textoCompra, textoVenda, textoRadar, guardarEstado, pokemonVale, retratoTxt, semSegredo, olharSaida, fundirEstado, interpretar, problemas, situacaoTxt |
+| 231 a 238 | SINAL DE VIDA (0.2.0, 28/12/2026) | linkSinalOk, sinalQuer |
+| 239 a 256 | COMANDO "exportar" PELO TELEGRAM (0.5.0, 28/12/2026) | comandosNovos |
+| 257 a 279 | UMA RESPOSTA SÓ PARA O "exportar" (0.6.0, 28/12/2026) | resumoExportar, estadoNovo, diagNovo, diagnosticoTxt |
+| 280 a 285 | NAVEGADOR | agora, ler, gravar |
+| 286 a 319 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
+| 320 a 347 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
+| 348 a 358 | RELÓGIO: problemas e sinal de vida |  |
+| 359 a 448 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghUltimaGravacao, ghDiagnostico |
+| 449 a 484 | MENU DO TAMPERMONKEY |  |

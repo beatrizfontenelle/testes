@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.6.0
+// @version      0.6.1
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.6.0';
+  const VERSAO = '0.6.1';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -80,8 +80,11 @@
       for (const k of Object.keys(o.estado || {})) D.chaves[tipo]['estado.' + k] = 1;
       return;
     }
-    const l = D.porTipo[tipo] || (D.porTipo[tipo] = []);
-    if (l.length < 2 && Object.keys(D.porTipo).length <= 80) l.push(semSegredo(txt.slice(0, 2500)));
+    /* 0.6.1 (28/12/2026 21h): as respostas do Mercado vêm todas com o tipo "market" e mudam pela aba; a amostra passa a ser por tipo e aba,
+       e maior, senão só as duas primeiras telas que ela abriu ficavam guardadas. */
+    const aba = txt.slice(0, 300).match(/"aba":"([^"]{1,30})"/), chave = tipo + (aba ? ':' + aba[1] : '');
+    const l = D.porTipo[chave] || (D.porTipo[chave] = []);
+    if (l.length < 2 && Object.keys(D.porTipo).length <= 80) l.push(semSegredo(txt.slice(0, /^(market|mercado|pvp)/.test(tipo) ? 7000 : 2500)));
   }
   function textoCaptura(nick, ev) {
     const p = ev.pokemon, iv = ivTxt(p.ivs);

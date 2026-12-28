@@ -2389,6 +2389,8 @@ caso('28/12 11h24, diagnóstico da principal: a captura chega sem nota e sem có
   igual(a[0].texto, '🟢 biafontenelle capturou Chimchar Nv 20 (P1, Q 1,464). IVs 8/22/23/6/15/8 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD). Foi para a Coleção.', 'texto sem nota e sem código');
   V.interpretar('{"t":"mercado.radar","x":1}', S, D, t); V.interpretar('{"t":"chat","texto":"oi"}', S, D, t); V.interpretar('{"t":"estado","estado":{"orbs":5,"passe":{}}}', S, D, t);
   igual(D.porTipo['mercado.radar'].length, 1, 'tipo novo de mensagem fica com amostra no diagnóstico');
+  V.interpretar('{"t":"market","aba":"itens","x":1}', S, D, t); V.interpretar('{"t":"market","aba":"itens","x":2}', S, D, t); V.interpretar('{"t":"market","aba":"itens","x":3}', S, D, t); V.interpretar('{"t":"market","aba":"meus","x":4}', S, D, t);
+  igual(D.porTipo['market:itens'].length + '/' + D.porTipo['market:meus'].length, '2/1', 'as telas do Mercado ficam com amostra por aba (28/12 21h: só as duas primeiras ficavam)');
   igual(D.porTipo.chat, undefined, 'conversa do chat não é guardada');
   igual(Object.keys(D.chaves.estado).join(','), 't,estado,estado.orbs,estado.passe', 'do estado ficam só os nomes dos campos');
   igual(JSON.parse(V.diagnosticoTxt(S, D, t)).estado.orbs, 5, 'o diagnóstico leva o saldo lido');
