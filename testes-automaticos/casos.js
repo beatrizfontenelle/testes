@@ -2457,3 +2457,16 @@ caso('28/12 19h28, pedido dela ("não tá funcionando o comando exportar tudo no
   igual(V.comandosNovos(fila, 14, agoraS, '1451127393').pedidos.length, 0, 'nada novo, nada a fazer');
   igual(V.comandosNovos([msg(20, 'exportar', 10)], 14, agoraS, '1451127393').confirmar, null, 'mensagem nova fica na fila para as outras contas');
 });
+
+/* ---------- vigia 0.6.0: uma resposta só para o "exportar" (28/12 20h35, pedido dela) ---------- */
+caso('28/12 20h35, pedido dela ("eu não quero que fique mandando individualmente"; "aparecia um checkzinho verde falando relatórios salvos"): só a principal responde, com o resultado das 4 contas numa mensagem', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = new Date(2026, 11, 28, 20, 24).getTime(), MIN = 60e3;
+  igual(V.resumoExportar({ biafontenelle: t + 5e3, CapivaraZen: t + 9e3, CoxinhaFria: t + 20e3, Vortek77: t + 4e3 }, t), '✅ Relatórios das 4 contas no GitHub.', 'as quatro gravaram depois do pedido');
+  igual(V.resumoExportar({ biafontenelle: t + 5e3, CapivaraZen: t - 11 * MIN, CoxinhaFria: null, Vortek77: t + 4e3 }, t).replace(/versão [0-9.]+ ou/, 'versão 0.6.0 ou'), '⚠️ Relatórios no GitHub: 2 de 4. Faltou CapivaraZen (último às 20h13), CoxinhaFria (nunca gravou). Confira se a aba está aberta e se a vigia dela está na versão 0.6.0 ou mais nova.', 'o caso de 28/12 20h24: duas contas em versão antiga não gravaram');
+  const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
+  igual(fonte.indexOf("if (S.nick !== PRINCIPAL) return;") > 0, true, 'as extras gravam caladas');
+});

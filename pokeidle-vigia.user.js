@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.5.1
+// @version      0.6.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.5.1';
+  const VERSAO = '0.6.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -251,6 +251,18 @@
     }
     return { pedidos: visto === null || visto === undefined ? [] : pedidos, visto: maior, confirmar: velho === null ? null : velho + 1 };
   }
+  /* ===== UMA RESPOSTA SÓ PARA O "exportar" (0.6.0, 28/12/2026) =====
+     Decide: quem responde no Telegram e com que texto. Pedido dela em 28/12/2026 20h35: "quando eu mandar exportar tudo, eu não quero
+     que fique mandando individualmente"; "antes a mensagem só vinha tipo solicitei os relatórios, aí depois aparecia um checkzinho verde".
+     Todas as contas gravam caladas; só a principal fala: uma mensagem ao receber o pedido e uma com o resultado das 4. */
+  const PRINCIPAL = 'biafontenelle', CONTAS = ['biafontenelle', 'CapivaraZen', 'CoxinhaFria', 'Vortek77'];
+  function resumoExportar(horas, pedidoMs) {
+    const hm = (t) => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + 'h' + String(d.getMinutes()).padStart(2, '0'); };
+    const faltou = CONTAS.filter((n) => !(horas[n] && horas[n] >= pedidoMs - 90e3));
+    if (!faltou.length) return '✅ Relatórios das ' + CONTAS.length + ' contas no GitHub.';
+    return '⚠️ Relatórios no GitHub: ' + (CONTAS.length - faltou.length) + ' de ' + CONTAS.length + '. Faltou ' +
+      faltou.map((n) => n + (horas[n] ? ' (último às ' + hm(horas[n]) + ')' : ' (nunca gravou)')).join(', ') + '. Confira se a aba está aberta e se a vigia dela está na versão ' + VERSAO + ' ou mais nova.';
+  }
   const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0 });
   const diagNovo = () => ({ tipos: {}, eventos: {}, amostras: {}, porTipo: {}, chaves: {}, saida: {}, saidaAmostra: {} });
   function diagnosticoTxt(S, D, agoraT) {
@@ -258,7 +270,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar });
     return;
   }
 
@@ -374,6 +386,16 @@
     });
     try { pegar(0); } catch (e) { fim({ ok: false, motivo: 'não consegui preparar o arquivo' }); }
   }
+  function ghUltimaGravacao(caminho, fim) {
+    try {
+      GM_xmlhttpRequest({
+        method: 'GET', timeout: 30000, url: 'https://api.github.com/repos/' + GH_REPO + '/commits?sha=' + GH_RAMO + '&per_page=1&path=' + encodeURIComponent(caminho),
+        headers: { Authorization: 'Bearer ' + ghChave(), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        onload: (r) => { let t = null; try { t = Date.parse(JSON.parse(r.responseText)[0].commit.committer.date) || null; } catch (e) { /* nada */ } fim(t); },
+        onerror: () => fim(null), ontimeout: () => fim(null)
+      });
+    } catch (e) { fim(null); }
+  }
   function ghDiagnostico(motivo, fim) {
     if (!S.nick) return (fim || (() => {}))({ ok: false, motivo: 'ainda não li o nome da conta' });
     ghSubir('vigia/' + S.nick + '/diagnostico.json', diagnosticoTxt(S, D, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', ' + motivo, (r) => {
@@ -399,7 +421,15 @@
           const c = comandosNovos(o.result, ler('tgVisto', null), Math.floor(agora() / 1000), chat);
           gravar('tgVisto', c.visto === null ? 0 : c.visto);
           tgConfirmar = c.confirmar;
-          if (c.pedidos.length) ghDiagnostico('pedido pelo Telegram', (g) => enviar(g.ok ? '📋 ' + S.nick + ': relatório gravado às ' + new Date().toLocaleTimeString('pt-BR').slice(0, 5) + '. Pode pedir ao chat para ler.' : '📋 ' + S.nick + ': não gravei o relatório (' + g.motivo + ').'));
+          if (!c.pedidos.length) return;
+          const pedidoMs = agora();
+          ghDiagnostico('pedido pelo Telegram');
+          if (S.nick !== PRINCIPAL) return;
+          enviar('📁 Mandando os relatórios das ' + CONTAS.length + ' contas para o GitHub (até 1 minuto).');
+          setTimeout(() => {
+            const horas = {}; let falta = CONTAS.length;
+            CONTAS.forEach((n) => ghUltimaGravacao('vigia/' + n + '/diagnostico.json', (t) => { horas[n] = t; falta -= 1; if (!falta) enviar(resumoExportar(horas, pedidoMs)); }));
+          }, 55e3);
         }
       });
     } catch (e) { /* nada */ }
