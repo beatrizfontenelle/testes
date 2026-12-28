@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.5.0
+// @version      0.5.1
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.5.0';
+  const VERSAO = '0.5.1';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -71,6 +71,9 @@
   function amostrar(D, tipo, txt) {
     if (SEM_AMOSTRA.test(tipo)) return;
     if (tipo === 'estado' || tipo === 'welcome') {
+      /* 0.5.1 (28/12/2026 19h52, ela achou a aba da principal travada): os nomes dos campos só são anotados nas primeiras 200 mensagens
+         de estado; antes cada uma era aberta duas vezes, para sempre. */
+      if ((D.tipos[tipo] || 0) > 200) return;
       let o = null; try { o = JSON.parse(txt); } catch (e) { return; }
       if (!D.chaves[tipo]) D.chaves[tipo] = {};
       for (const k of Object.keys(o)) D.chaves[tipo][k] = 1;
