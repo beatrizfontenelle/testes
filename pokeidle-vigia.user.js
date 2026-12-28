@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.4.1
+// @version      0.5.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.4.1';
+  const VERSAO = '0.5.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -230,6 +230,24 @@
   function sinalQuer(S, agoraT, ultimo) {
     return !!S.msgEm && agoraT - S.msgEm < MUDA_MIN * MIN && agoraT - (ultimo || 0) >= SINAL_MIN * MIN - 5e3;
   }
+  /* ===== COMANDO "exportar" PELO TELEGRAM (0.5.0, 28/12/2026) =====
+     Decide: quais mensagens dela no Telegram viram pedido de gravar o relatório. Pedido dela em 28/12/2026 19h28:
+     "não tá funcionando o comando exportar tudo no telegram?". Só vale mensagem do chat dela. As 4 contas leem a mesma fila do bot,
+     por isso nenhuma apaga uma mensagem da fila antes de ela ter 2 minutos: dá tempo de as quatro verem. */
+  function comandosNovos(lista, visto, agoraS, chat) {
+    let maior = typeof visto === 'number' ? visto : null, velho = null;
+    const pedidos = [];
+    for (const u of lista || []) {
+      const m = u && u.message, id = u && u.update_id;
+      if (typeof id !== 'number') continue;
+      if (m && m.date && agoraS - m.date > 120 && (velho === null || id > velho)) velho = id;
+      if (visto === null || visto === undefined || id <= visto) { if (maior === null || id > maior) maior = id; continue; }
+      if (maior === null || id > maior) maior = id;
+      if (!m || !m.chat || String(m.chat.id) !== String(chat)) continue;
+      if (/^\s*\/?(exportar|relat[oó]rio)(\s|$)/i.test(String(m.text || ''))) pedidos.push({ id, texto: String(m.text).trim().slice(0, 60) });
+    }
+    return { pedidos: visto === null || visto === undefined ? [] : pedidos, visto: maior, confirmar: velho === null ? null : velho + 1 };
+  }
   const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0 });
   const diagNovo = () => ({ tipos: {}, eventos: {}, amostras: {}, porTipo: {}, chaves: {}, saida: {}, saidaAmostra: {} });
   function diagnosticoTxt(S, D, agoraT) {
@@ -237,7 +255,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos });
     return;
   }
 
@@ -363,6 +381,26 @@
   }
   let ghEm = agora() - (GH_MIN - 3) * MIN;
   setInterval(() => { if (ghChave() && S.nick && agora() - ghEm >= GH_MIN * MIN) { ghEm = agora(); ghDiagnostico('automático'); } }, MIN);
+
+  let tgConfirmar = null;
+  setInterval(() => {
+    const token = String(ler('tgToken', '') || ''), chat = String(ler('tgChat', '') || '');
+    if (!token || !chat || !S.nick) return;
+    try {
+      GM_xmlhttpRequest({
+        method: 'GET', timeout: 20000,
+        url: 'https://api.telegram.org/bot' + token + '/getUpdates?timeout=0&allowed_updates=%5B%22message%22%5D' + (tgConfirmar ? '&offset=' + tgConfirmar : ''),
+        onload: (r) => {
+          let o = null; try { o = JSON.parse(r.responseText); } catch (e) { return; }
+          if (!o || !o.ok) return;
+          const c = comandosNovos(o.result, ler('tgVisto', null), Math.floor(agora() / 1000), chat);
+          gravar('tgVisto', c.visto === null ? 0 : c.visto);
+          tgConfirmar = c.confirmar;
+          if (c.pedidos.length) ghDiagnostico('pedido pelo Telegram', (g) => enviar(g.ok ? '📋 ' + S.nick + ': relatório gravado às ' + new Date().toLocaleTimeString('pt-BR').slice(0, 5) + '. Pode pedir ao chat para ler.' : '📋 ' + S.nick + ': não gravei o relatório (' + g.motivo + ').'));
+        }
+      });
+    } catch (e) { /* nada */ }
+  }, 30e3);
 
   let sinalEm = 0;
   setInterval(() => {

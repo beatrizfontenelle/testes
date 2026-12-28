@@ -2439,3 +2439,21 @@ caso('28/12 18h17, erro da vigia 0.4.0: a mensagem de entrada do jogo ("hello"),
   igual(JSON.parse(V.retratoTxt(S, t)).estado.kyc, undefined, 'dados de verificação de identidade não vão para o retrato');
   igual(/eyJ|61ea/.test(V.diagnosticoTxt(S, D, t)), false, 'nada de sessão nem de aparelho no diagnóstico');
 });
+
+/* ---------- vigia 0.5.0: comando "exportar" pelo Telegram (28/12 19h28, pedido dela) ---------- */
+caso('28/12 19h28, pedido dela ("não tá funcionando o comando exportar tudo no telegram?"): "exportar" no chat dela faz cada conta gravar o relatório; mensagem de outro chat não vale e as quatro contas dividem a fila sem uma tirar a mensagem da outra', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const agoraS = 1800000000, msg = (id, texto, idade, chat) => ({ update_id: id, message: { date: agoraS - idade, chat: { id: chat || 1451127393 }, text: texto } });
+  const fila = [msg(10, 'oi', 500), msg(11, 'exportar tudo', 30), msg(12, 'Exportar', 10, 999), msg(13, 'quero exportar', 5), msg(14, '/relatório', 3)];
+  const p = V.comandosNovos(fila, null, agoraS, '1451127393');
+  igual(p.pedidos.length + '/' + p.visto, '0/14', 'na primeira leitura só marca até onde já leu, sem obedecer mensagem velha');
+  const c = V.comandosNovos(fila, 10, agoraS, '1451127393');
+  igual(c.pedidos.map((x) => x.id).join(','), '11,14', '"exportar tudo" e "/relatório" valem; outro chat e frase solta não');
+  igual(c.visto, 14, 'não obedece duas vezes');
+  igual(c.confirmar, 11, 'só tira da fila o que tem mais de 2 minutos');
+  igual(V.comandosNovos(fila, 14, agoraS, '1451127393').pedidos.length, 0, 'nada novo, nada a fazer');
+  igual(V.comandosNovos([msg(20, 'exportar', 10)], 14, agoraS, '1451127393').confirmar, null, 'mensagem nova fica na fila para as outras contas');
+});
