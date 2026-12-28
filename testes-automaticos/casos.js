@@ -2353,5 +2353,20 @@ caso('28/12 10h16, pedido dela ("começa do zero", "reescreva cada linha", "máx
   igual(V.interpretar('lixo', S, D, t).length, 0, 'texto que não é do jogo não quebra');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
   igual(/\.send\s*\(|sendOrig|P\.send|market\.|shop\.buy|auto\.set/.test(fonte), false, 'nenhuma chamada de envio pela conexão do jogo nem nome de pedido de compra, venda ou ajuste');
-  igual((fonte.match(/@connect\s+\S+/g) || []).join(','), '@connect      api.telegram.org', 'a única saída de rede é o Telegram');
+  igual((fonte.match(/@connect\s+\S+/g) || []).map((x) => x.split(/\s+/)[1]).join(','), 'api.telegram.org,hc-ping.com', 'as únicas saídas de rede são o Telegram e o Healthchecks');
+});
+/* ---------- vigia 0.2.0: sinal de vida do computador (28/12 10h32, pedido dela) ---------- */
+caso('28/12 10h32, pedido dela ("se o computador de alguma forma caiu, desconectou, acabou a bateria ... isso daí tem que voltar a funcionar também"): o sinal ao Healthchecks só sai enquanto o jogo fala com a aba', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = 1.8e12, MIN = 60e3, S = V.estadoNovo();
+  igual(V.sinalQuer(S, t, 0), false, 'antes da primeira mensagem do jogo não manda');
+  S.msgEm = t - MIN;
+  igual(V.sinalQuer(S, t, 0), true, 'jogo falando: manda');
+  igual(V.sinalQuer(S, t, t - MIN), false, 'mandou há 1 min: espera');
+  igual(V.sinalQuer(S, t + 6 * MIN, 0), false, 'jogo calado há mais de 5 min: para de mandar, e o Healthchecks avisa');
+  igual(V.linkSinalOk('https://hc-ping.com/abc-123'), true, 'link do Healthchecks');
+  igual(V.linkSinalOk('https://outro.com/abc'), false, 'outro endereço não entra');
 });

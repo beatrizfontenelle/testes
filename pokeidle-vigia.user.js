@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.1.0
+// @version      0.2.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -12,13 +12,14 @@
 // @grant        GM_registerMenuCommand
 // @grant        unsafeWindow
 // @connect      api.telegram.org
+// @connect      hc-ping.com
 // @run-at       document-start
 // @noframes
 // ==/UserScript==
 
 (function () {
   'use strict';
-  const VERSAO = '0.1.0';
+  const VERSAO = '0.2.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -27,7 +28,7 @@
      Base: resposta da equipe no Discord em 28/12/2026 09h46, itens B e C ("script que lê minha conta no jogo e me avisa no Telegram").
      Regra do jogo desde 27/12/2026: nada de fora pode jogar, clicar, negociar ou mandar comandos.
      Por isso este arquivo não tem nenhuma chamada de envio pela conexão do jogo, nenhum clique e nenhum pedido ao servidor do jogo.
-     A única saída de rede é para api.telegram.org. */
+     As únicas saídas de rede são api.telegram.org (avisos) e hc-ping.com (sinal de vida do computador). */
 
   /* ===== REGRAS DOS AVISOS (tudo o que dá para ajustar está aqui) ===== */
   const NOTA_AVISO = 3.5;              /* captura com nota a partir daqui vira aviso (mesmo corte do Auto Coleção dela) */
@@ -36,6 +37,7 @@
   const MUDA_MIN = 5;                  /* minutos sem nenhuma mensagem do jogo para avisar que a conexão caiu */
   const BOLA_BAIXA = 500;              /* a bola em uso abaixo disto vira aviso */
   const REPETE_H = 6;                  /* o mesmo aviso de problema não repete antes de tantas horas */
+  const SINAL_MIN = 2;                 /* de quantos em quantos minutos manda o sinal de vida ao Healthchecks */
   const MIN = 60e3, H = 60 * MIN;
 
   /* ===== FUNÇÕES PURAS (testadas fora do navegador) ===== */
@@ -139,15 +141,24 @@
       'Gemas: ' + (S.orbs === null ? '?' : fmt(S.orbs)) + '; Coins: ' + (S.gold === null ? '?' : fmt(S.gold)),
       'Última mensagem do jogo há ' + idade(S.msgEm) + '; último ganho de XP há ' + idade(S.xpEm),
       'Capturas vistas desde que a aba abriu: ' + S.capturas,
+      'Sinal de vida (Healthchecks): ' + (D.sinal ? 'link colado' : 'sem link'),
       'Mensagens por tipo: ' + Object.keys(D.tipos).map((k) => k + ' ' + D.tipos[k]).join(', '),
       'Eventos de batalha vistos: ' + (Object.keys(D.eventos).map((k) => k + ' ' + D.eventos[k]).join(', ') || 'nenhum com captura, Mercado ou shiny')
     ].join('\n');
+  }
+  /* ===== SINAL DE VIDA (0.2.0, 28/12/2026) =====
+     Decide: quando mandar o sinal ao Healthchecks. Pedido dela em 28/12/2026 10h32: "se o computador de alguma forma caiu, desconectou,
+     acabou a bateria ... isso daí tem que voltar a funcionar também". O sinal só sai enquanto o jogo fala com a aba; se o computador,
+     a internet, o navegador ou a conexão do jogo caem, o sinal para e o Healthchecks avisa. */
+  const linkSinalOk = (u) => /^https:\/\/hc-ping\.com\/[A-Za-z0-9\/_-]+$/.test(String(u || ''));
+  function sinalQuer(S, agoraT, ultimo) {
+    return !!S.msgEm && agoraT - S.msgEm < MUDA_MIN * MIN && agoraT - (ultimo || 0) >= SINAL_MIN * MIN - 5e3;
   }
   const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0 });
   const diagNovo = () => ({ tipos: {}, eventos: {}, amostras: {} });
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk });
     return;
   }
 
@@ -225,7 +236,22 @@
     }
   }, MIN);
 
+  let sinalEm = 0;
+  setInterval(() => {
+    const link = String(ler('sinalUrl', '') || '');
+    if (!linkSinalOk(link) || !sinalQuer(S, agora(), sinalEm)) return;
+    sinalEm = agora();
+    try { GM_xmlhttpRequest({ method: 'GET', url: link, timeout: 15000 }); } catch (e) { /* nada */ }
+  }, 30e3);
+
   /* ===== MENU DO TAMPERMONKEY ===== */
+  GM_registerMenuCommand('Vigia: colar link do Healthchecks (computador desligado)', () => {
+    const u = prompt('Cole o link de ping desta conta no Healthchecks (começa com https://hc-ping.com/). Vazio desliga.', String(ler('sinalUrl', '') || ''));
+    if (u === null) return;
+    if (u.trim() && !linkSinalOk(u.trim())) { alert('Isso não parece um link do Healthchecks. Nada foi mudado.'); return; }
+    gravar('sinalUrl', u.trim());
+    alert(u.trim() ? 'Guardado. O sinal sai a cada ' + SINAL_MIN + ' min enquanto o jogo fala com a aba.' : 'Sinal de vida desligado.');
+  });
   GM_registerMenuCommand('Vigia: colar token e chat do Telegram', () => {
     const tk = prompt('Cole o token do bot do Telegram (fica guardado só neste navegador):', '');
     if (tk) gravar('tgToken', tk.trim());
@@ -236,7 +262,7 @@
   GM_registerMenuCommand('Vigia: testar Telegram', () => {
     alert(enviar('👁️ Teste da vigia ' + VERSAO + ' na ' + (S.nick || 'conta ainda não lida') + '.') ? 'Mandei. Olhe o Telegram.' : 'Falta colar o token e o chat.');
   });
-  GM_registerMenuCommand('Vigia: situação', () => alert(situacaoTxt(S, D, agora())));
+  GM_registerMenuCommand('Vigia: situação', () => { D.sinal = linkSinalOk(ler('sinalUrl', '')); alert(situacaoTxt(S, D, agora())); });
   GM_registerMenuCommand('Vigia: baixar diagnóstico (para mandar ao chat)', () => {
     const corpo = JSON.stringify({ versao: VERSAO, quando: new Date().toISOString(), situacao: situacaoTxt(S, D, agora()), diag: D }, null, 1);
     const a = document.createElement('a');
