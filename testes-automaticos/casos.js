@@ -2353,7 +2353,7 @@ caso('28/12 10h16, pedido dela ("começa do zero", "reescreva cada linha", "máx
   igual(V.interpretar('lixo', S, D, t).length, 0, 'texto que não é do jogo não quebra');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
   igual(/\.send\s*\(|sendOrig|P\.send|market\.|shop\.buy|auto\.set/.test(fonte), false, 'nenhuma chamada de envio pela conexão do jogo nem nome de pedido de compra, venda ou ajuste');
-  igual((fonte.match(/@connect\s+\S+/g) || []).map((x) => x.split(/\s+/)[1]).join(','), 'api.telegram.org,hc-ping.com', 'as únicas saídas de rede são o Telegram e o Healthchecks');
+  igual((fonte.match(/@connect\s+\S+/g) || []).map((x) => x.split(/\s+/)[1]).join(','), 'api.telegram.org,hc-ping.com,api.github.com', 'as únicas saídas de rede são o Telegram, o Healthchecks e o GitHub');
 });
 /* ---------- vigia 0.2.0: sinal de vida do computador (28/12 10h32, pedido dela) ---------- */
 caso('28/12 10h32, pedido dela ("se o computador de alguma forma caiu, desconectou, acabou a bateria ... isso daí tem que voltar a funcionar também"): o sinal ao Healthchecks só sai enquanto o jogo fala com a aba', () => {
@@ -2369,4 +2369,25 @@ caso('28/12 10h32, pedido dela ("se o computador de alguma forma caiu, desconect
   igual(V.sinalQuer(S, t + 6 * MIN, 0), false, 'jogo calado há mais de 5 min: para de mandar, e o Healthchecks avisa');
   igual(V.linkSinalOk('https://hc-ping.com/abc-123'), true, 'link do Healthchecks');
   igual(V.linkSinalOk('https://outro.com/abc'), false, 'outro endereço não entra');
+});
+
+/* ---------- vigia 0.3.0: o evento de captura mudou na v1.588.9 (diagnóstico dela de 28/12 11h24) ---------- */
+caso('28/12 11h24, diagnóstico da principal: a captura chega sem nota e sem código, com "paraDepot" e "vendidoAuto"; a vigia avisa a que o Auto Coleção dela guardou e cala a que foi vendida sozinha', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const S = V.estadoNovo(), D = V.diagNovo(), t = 1.8e12; S.nick = 'biafontenelle';
+  const real = { k: 'capturado', pokemon: { id: null, nome: 'Chimchar', level: 20, shiny: false, quality: 1.464, speciesId: 390, potencia: 1, ivs: { hp: 8, atk: 22, def: 23, spAtk: 6, spDef: 15, speed: 8 }, lookShiny: null }, levelSelvagem: 1000, paraDepot: true, vendidoAuto: 76769 };
+  igual(V.interpretar(JSON.stringify({ t: 'batalha', ev: [real] }), S, D, t).length, 0, 'Chimchar comum vendido pelo Auto Venda: sem aviso');
+  const boa = JSON.parse(JSON.stringify(real)); boa.paraDepot = false; delete boa.vendidoAuto;
+  const a = V.interpretar(JSON.stringify({ t: 'batalha', ev: [boa, boa] }), S, D, t);
+  igual(a.length, 2, 'duas capturas guardadas na Coleção na mesma mensagem: dois avisos');
+  igual(a[0].chave === a[1].chave, false, 'sem código do pokemon, cada captura ainda tem chave própria');
+  igual(a[0].texto, '🟢 biafontenelle capturou Chimchar Nv 20 (P1, Q 1,464). IVs 8/22/23/6/15/8 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD). Foi para a Coleção.', 'texto sem nota e sem código');
+  V.interpretar('{"t":"mercado.radar","x":1}', S, D, t); V.interpretar('{"t":"chat","texto":"oi"}', S, D, t); V.interpretar('{"t":"estado","estado":{"orbs":5,"passe":{}}}', S, D, t);
+  igual(D.porTipo['mercado.radar'].length, 1, 'tipo novo de mensagem fica com amostra no diagnóstico');
+  igual(D.porTipo.chat, undefined, 'conversa do chat não é guardada');
+  igual(Object.keys(D.chaves.estado).join(','), 't,estado,estado.orbs,estado.passe', 'do estado ficam só os nomes dos campos');
+  igual(JSON.parse(V.diagnosticoTxt(S, D, t)).estado.orbs, 5, 'o diagnóstico leva o saldo lido');
 });

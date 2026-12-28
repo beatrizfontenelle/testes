@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.2.0
+// @version      0.3.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -13,13 +13,14 @@
 // @grant        unsafeWindow
 // @connect      api.telegram.org
 // @connect      hc-ping.com
+// @connect      api.github.com
 // @run-at       document-start
 // @noframes
 // ==/UserScript==
 
 (function () {
   'use strict';
-  const VERSAO = '0.2.0';
+  const VERSAO = '0.3.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -28,7 +29,7 @@
      Base: resposta da equipe no Discord em 28/12/2026 09h46, itens B e C ("script que lê minha conta no jogo e me avisa no Telegram").
      Regra do jogo desde 27/12/2026: nada de fora pode jogar, clicar, negociar ou mandar comandos.
      Por isso este arquivo não tem nenhuma chamada de envio pela conexão do jogo, nenhum clique e nenhum pedido ao servidor do jogo.
-     As únicas saídas de rede são api.telegram.org (avisos) e hc-ping.com (sinal de vida do computador). */
+     As únicas saídas de rede são api.telegram.org (avisos), hc-ping.com (sinal de vida do computador) e api.github.com (relatório no repositório privado dela). */
 
   /* ===== REGRAS DOS AVISOS (tudo o que dá para ajustar está aqui) ===== */
   const NOTA_AVISO = 3.5;              /* captura com nota a partir daqui vira aviso (mesmo corte do Auto Coleção dela) */
@@ -55,9 +56,27 @@
     if (typeof p.nota === 'number') partes.push('nota ' + virg(p.nota, 2));
     return (p.shiny ? 'Shiny ' : '') + (p.nome || 'pokemon') + ' Nv ' + (p.level || '?') + ' (' + partes.join(', ') + ')';
   }
-  function capturaMerece(p) {
+  /* 0.3.0 (28/12/2026, diagnóstico dela das 11h24): o evento de captura não traz mais a nota nem o código do pokemon; traz "paraDepot" e
+     "vendidoAuto". Quem separa a captura boa é o Auto Coleção dela no jogo (shiny, lendário e nota 3,5+): o que ele guarda vai para a
+     Coleção (paraDepot falso). Por isso a captura guardada na Coleção vira aviso, além de shiny e P4+. */
+  function capturaMerece(p, ev) {
     if (!p) return false;
-    return !!p.shiny || (Number(p.potencia) || 1) >= POTENCIA_AVISO || (typeof p.nota === 'number' && p.nota >= NOTA_AVISO);
+    if (p.shiny || (Number(p.potencia) || 1) >= POTENCIA_AVISO || (typeof p.nota === 'number' && p.nota >= NOTA_AVISO)) return true;
+    return !!ev && ev.paraDepot === false;
+  }
+  /* guarda até 2 amostras de cada tipo de mensagem para o diagnóstico; conversa do chat e mensagens repetitivas ficam de fora */
+  const SEM_AMOSTRA = /^(chat|pong|batalha|amigos|bloqueios|guild)/;
+  function amostrar(D, tipo, txt) {
+    if (SEM_AMOSTRA.test(tipo)) return;
+    if (tipo === 'estado' || tipo === 'welcome') {
+      let o = null; try { o = JSON.parse(txt); } catch (e) { return; }
+      if (!D.chaves[tipo]) D.chaves[tipo] = {};
+      for (const k of Object.keys(o)) D.chaves[tipo][k] = 1;
+      for (const k of Object.keys(o.estado || {})) D.chaves[tipo]['estado.' + k] = 1;
+      return;
+    }
+    const l = D.porTipo[tipo] || (D.porTipo[tipo] = []);
+    if (l.length < 2 && Object.keys(D.porTipo).length <= 80) l.push(txt.slice(0, 2500));
   }
   function textoCaptura(nick, ev) {
     const p = ev.pokemon, iv = ivTxt(p.ivs);
@@ -94,6 +113,7 @@
     S.msgEm = agoraT;
     const mt = txt.slice(0, 40).match(/^\{"t":"([^"]{1,40})"/), tipo = mt ? mt[1] : '?';
     D.tipos[tipo] = (D.tipos[tipo] || 0) + 1;
+    try { amostrar(D, tipo, txt); } catch (e) { /* nada */ }
     if (tipo === 'welcome' || tipo === 'estado') {
       let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
       fundirEstado(S, o.estado, agoraT);
@@ -112,7 +132,7 @@
       if (D.amostras[ev.k] === undefined && Object.keys(D.amostras).length < 60) D.amostras[ev.k] = JSON.stringify(ev).slice(0, 900);
       if (ev.k === 'capturado' && ev.pokemon) {
         S.capturas += 1;
-        if (capturaMerece(ev.pokemon)) avisos.push({ chave: 'cap' + (ev.pokemon.id || agoraT), texto: textoCaptura(nick, ev) });
+        if (capturaMerece(ev.pokemon, ev)) avisos.push({ chave: 'cap' + (ev.pokemon.id || agoraT + '_' + S.capturas), texto: textoCaptura(nick, ev) });
       } else if (ev.k === 'bola' && ev.shiny && ev.sucesso) {
         avisos.push({ chave: 'shinybola' + Math.floor(agoraT / MIN), texto: '✨✨ SHINY CAPTURADO na ' + nick + '! A ficha vem na mensagem seguinte.' });
       } else if (ev.k === 'marketComprado') {
@@ -155,10 +175,13 @@
     return !!S.msgEm && agoraT - S.msgEm < MUDA_MIN * MIN && agoraT - (ultimo || 0) >= SINAL_MIN * MIN - 5e3;
   }
   const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0 });
-  const diagNovo = () => ({ tipos: {}, eventos: {}, amostras: {} });
+  const diagNovo = () => ({ tipos: {}, eventos: {}, amostras: {}, porTipo: {}, chaves: {} });
+  function diagnosticoTxt(S, D, agoraT) {
+    return JSON.stringify({ versao: VERSAO, quando: new Date(agoraT).toISOString(), situacao: situacaoTxt(S, D, agoraT), estado: { nick: S.nick, level: S.level, gold: S.gold, orbs: S.orbs, balls: S.balls, capturas: S.capturas }, diag: D }, null, 1);
+  }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt });
     return;
   }
 
@@ -236,6 +259,46 @@
     }
   }, MIN);
 
+  /* ===== GITHUB (0.3.0, 28/12/2026) =====
+     Decide: nada. Grava o diagnóstico e a situação no repositório privado dela, para o chat ler sem exportação à mão.
+     Pedido dela em 28/12/2026 10h28: "a parte dos relatórios é a mesma ideia do GitHub lá ... deixar tudo automático.
+     Eu não vou ficar fazendo exportação manual". A chave fica só no Tampermonkey deste navegador. */
+  const GH_REPO = 'beatrizfontenelle/relatorios', GH_RAMO = 'main', GH_MIN = 15;
+  const ghChave = () => String(ler('ghChave', '') || '');
+  function ghB64(texto) {
+    const u = new TextEncoder().encode(texto), N = 0x2000 * 3; let out = '';
+    for (let i = 0; i < u.length; i += N) out += btoa(String.fromCharCode.apply(null, u.subarray(i, i + N)));
+    return out;
+  }
+  const ghUrl = (caminho) => 'https://api.github.com/repos/' + GH_REPO + '/contents/' + String(caminho).split('/').map(encodeURIComponent).join('/');
+  function ghSubir(caminho, texto, msg, fim) {
+    const chave = ghChave();
+    if (!chave) return fim({ ok: false, motivo: 'sem a chave do GitHub' });
+    const cab = { Authorization: 'Bearer ' + chave, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
+    const por = (sha, vez) => GM_xmlhttpRequest({
+      method: 'PUT', url: ghUrl(caminho), headers: cab, timeout: 60000,
+      data: JSON.stringify(Object.assign({ message: msg, content: ghB64(texto), branch: GH_RAMO }, sha ? { sha } : {})),
+      onload: (r) => {
+        if (r.status === 200 || r.status === 201) return fim({ ok: true, motivo: '' });
+        if ((r.status === 409 || r.status === 422) && vez < 2) return pegar(vez + 1);
+        fim({ ok: false, motivo: r.status === 401 ? 'a chave do GitHub não vale mais (401)' : r.status === 403 || r.status === 404 ? 'a chave não tem permissão de escrita no repositório (' + r.status + ')' : 'o GitHub respondeu ' + r.status });
+      },
+      onerror: () => fim({ ok: false, motivo: 'falha de rede com o GitHub' }), ontimeout: () => fim({ ok: false, motivo: 'o GitHub demorou demais' })
+    });
+    const pegar = (vez) => GM_xmlhttpRequest({
+      method: 'GET', url: ghUrl(caminho) + '?ref=' + GH_RAMO, headers: cab, timeout: 30000,
+      onload: (r) => { let sha = ''; try { sha = r.status === 200 ? JSON.parse(r.responseText).sha || '' : ''; } catch (e) { /* nada */ } por(sha, vez); },
+      onerror: () => fim({ ok: false, motivo: 'falha de rede com o GitHub' }), ontimeout: () => fim({ ok: false, motivo: 'o GitHub demorou demais' })
+    });
+    try { pegar(0); } catch (e) { fim({ ok: false, motivo: 'não consegui preparar o arquivo' }); }
+  }
+  function ghDiagnostico(motivo, fim) {
+    if (!S.nick) return (fim || (() => {}))({ ok: false, motivo: 'ainda não li o nome da conta' });
+    ghSubir('vigia/' + S.nick + '/diagnostico.json', diagnosticoTxt(S, D, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', ' + motivo, (r) => { if (r.ok) gravar('ghUltimo', agora()); if (fim) fim(r); });
+  }
+  let ghEm = agora() - (GH_MIN - 3) * MIN;
+  setInterval(() => { if (ghChave() && S.nick && agora() - ghEm >= GH_MIN * MIN) { ghEm = agora(); ghDiagnostico('automático'); } }, MIN);
+
   let sinalEm = 0;
   setInterval(() => {
     const link = String(ler('sinalUrl', '') || '');
@@ -262,9 +325,16 @@
   GM_registerMenuCommand('Vigia: testar Telegram', () => {
     alert(enviar('👁️ Teste da vigia ' + VERSAO + ' na ' + (S.nick || 'conta ainda não lida') + '.') ? 'Mandei. Olhe o Telegram.' : 'Falta colar o token e o chat.');
   });
+  GM_registerMenuCommand('Vigia: colar a chave do GitHub (relatório automático)', () => {
+    const txt = (prompt('Cole a chave do GitHub que escreve no repositório privado "relatorios" (começa com github_pat_). Fica guardada só neste navegador. Vazio desliga.') || '').trim();
+    if (!txt) { gravar('ghChave', ''); alert('Envio ao GitHub desligado.'); return; }
+    if (!/^(github_pat_[A-Za-z0-9_]{30,}|ghp_[A-Za-z0-9]{30,})$/.test(txt)) { alert('Isso não parece uma chave do GitHub. Nada foi guardado.'); return; }
+    gravar('ghChave', txt);
+    ghDiagnostico('primeiro envio', (r) => alert(r.ok ? 'Chave guardada e testada: gravei o diagnóstico no repositório. A partir de agora vai sozinho a cada ' + GH_MIN + ' min.' : 'Guardei a chave, mas o envio falhou: ' + r.motivo + '.'));
+  });
   GM_registerMenuCommand('Vigia: situação', () => { D.sinal = linkSinalOk(ler('sinalUrl', '')); alert(situacaoTxt(S, D, agora())); });
   GM_registerMenuCommand('Vigia: baixar diagnóstico (para mandar ao chat)', () => {
-    const corpo = JSON.stringify({ versao: VERSAO, quando: new Date().toISOString(), situacao: situacaoTxt(S, D, agora()), diag: D }, null, 1);
+    const corpo = diagnosticoTxt(S, D, agora());
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([corpo], { type: 'application/json' }));
     a.download = 'vigia-diagnostico-' + (S.nick || 'conta') + '.json';
