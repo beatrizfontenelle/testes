@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.8
+// @version      0.9.9
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.8';
+  const VERSAO = '0.9.9';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -342,6 +342,31 @@
      mercado de 0,7 que ela aprovou em 14/12, o teto de 40% da estimativa (6/12) e de 25% quando a estimativa fica abaixo de 1.500 (30/11).
      É só aviso: a compra é dela, no jogo. */
   const SHINY_COEF = 0.7, SHINY_TETO = 0.4, SHINY_TETO_BARATO = 0.25, SHINY_BARATO = 1500;
+  /* 0.9.9 (29/12/2026 16h08, ela: "é para continuar igual ... o ajuste de giro também, porque eu não quero comprar espécie que praticamente
+     não vende e eu vou ficar com essas gemas empacadas"): o giro da espécie do monitor antigo, com os números que ela aprovou em 6/12 e
+     14/12. Giro = dias de estoque: shiny da espécie anunciados em Gemas (lista inteira) sobre as vendas de shiny dela por dia (até 30
+     dias, vendas de 100 Gemas ou mais, sem transferência). Gira: menos de 10 dias, ou 100 vendas em 30 dias. Lenta: 20 dias ou mais.
+     Média: o resto, e também quando a lista inteira falta ou tem mais de 3 dias. A estimativa é multiplicada por 1 (gira), 0,7 (média)
+     ou 0,6 (lenta), vezes o desconto de mercado de 0,7. */
+  const GIRO = { media: 0.7, lenta: 0.6, diasGira: 10, diasLenta: 20, vendasGira: 100 }, GIRO_LISTA_VALE = 3 * 24 * H;
+  function contarShinyVendido(S, l) {
+    const f = l.ficha;
+    if (!f || !f.shiny || !(l.bruto >= 100) || !(l.em > 0) || nomesParecidos(l.vendedor, l.comprador)) return;
+    const d = S.shinyDia || (S.shinyDia = {}), k = diaDe(l.em);
+    if (!d[k]) { d[k] = {}; const ks = Object.keys(d).sort(); while (ks.length > 30) delete d[ks.shift()]; if (!d[k]) return; }
+    d[k][f.nome] = (d[k][f.nome] || 0) + 1;
+  }
+  function shinyGiro(S, nome, agoraT) {
+    const d = S.shinyDia || {}, dias = Object.keys(d).sort();
+    let n = 0; for (const k of dias) n += d[k][nome] || 0;
+    const janela = dias.length ? Math.max(1, Math.min(30, Math.round((agoraT - 3 * H - Date.parse(dias[0] + 'T00:00:00Z')) / (24 * H) + 0.5))) : 1;
+    const porDia = (n + 0.5) / janela, temLista = !!(S.lista && S.lista.length && S.listaCheiaEm && agoraT - S.listaCheiaEm <= GIRO_LISTA_VALE);
+    let an = null;
+    if (temLista) { let c = 0; for (const l of S.lista) if (l.ficha && l.ficha.nome === nome) c++; an = c * (S.listaTotal > S.lista.length ? S.listaTotal / S.lista.length : 1); }
+    const estoque = an === null ? null : (an + 1) / porDia;
+    const classe = porDia * 30 >= GIRO.vendasGira || (estoque !== null && estoque < GIRO.diasGira) ? 'gira' : estoque !== null && estoque >= GIRO.diasLenta ? 'lenta' : 'média';
+    return { classe, dias: estoque, vendas: n, janela, coef: Math.round(1000 * (classe === 'gira' ? 1 : classe === 'lenta' ? GIRO.lenta : GIRO.media) * SHINY_COEF) / 1000 };
+  }
   function arvoreDoModelo(t, x) {
     let k = t.raiz;
     while (k >= 0) {
@@ -358,12 +383,12 @@
     const v = Math.exp(sm);
     return Number.isFinite(v) && v > 0 ? { valor: Math.round(v), n: e ? e[1] : 0 } : null;
   }
-  function shinyAbaixoDoPreco(M, l) {
+  function shinyAbaixoDoPreco(M, l, giro) {
     const f = l && l.ficha;
     if (!f || !f.shiny || f.desmoralizado === true || l.tipo === 'item' || l.moeda !== 'orb' || (l.estado && l.estado !== 'aberto') || !(l.preco > 0)) return null;
     const m = preverShiny(M, f); if (!m) return null;
-    const est = Math.round(m.valor * SHINY_COEF), teto = est < SHINY_BARATO ? SHINY_TETO_BARATO : SHINY_TETO;
-    return l.preco <= teto * est ? { modelo: m.valor, n: m.n, est, pct: Math.round(100 * l.preco / est), teto } : null;
+    const est = Math.round(m.valor * (giro ? giro.coef : SHINY_COEF)), teto = est < SHINY_BARATO ? SHINY_TETO_BARATO : SHINY_TETO;
+    return l.preco <= teto * est ? { modelo: m.valor, n: m.n, est, pct: Math.round(100 * l.preco / est), teto, giro: giro ? giro.classe : '' } : null;
   }
   function textoShinyBarato(l, a) { return textoOportunidade(l, a.est); }
   /* reforço barato de PvP. Decide: quando um shiny anunciado vira aviso para ela olhar. Pedido dela em 29/12/2026 12h42: "comprar um de 500
@@ -466,7 +491,7 @@
       const x = diaDoDiario(S, l.em);
       x.vendasN = (x.vendasN || 0) + 1; x.vendasGemas = (x.vendasGemas || 0) + l.bruto;
       if (f && f.shiny) { x.shinyN = (x.shinyN || 0) + 1; x.shinyGemas = (x.shinyGemas || 0) + l.bruto; }
-      if (f) arquivarVenda(S, l);
+      if (f) { arquivarVenda(S, l); contarShinyVendido(S, l); }
     }
     if (l.tipo !== 'pokemon' || l.moeda !== 'orb' || !f || !(l.bruto > 0) || !pokemonVale(f)) return true;
     S.vendas.push({ id: l.id, em: l.em || 0, nome: String(f.nome || ''), level: f.level || 0, nota: Number(f.nota) || 0, pot: f.potencia || 1, q: Number(f.quality) || 0, sh: f.shiny ? 1 : 0, ivs: f.ivs ? ORDEM_IV.map((k) => Number(f.ivs[k]) || 0) : null, bruto: l.bruto, de: String(l.vendedor || ''), para: String(l.comprador || '') });
@@ -640,7 +665,7 @@
           if (radarCobre(S, l)) continue;
           const ps = pechincha(S.vendas, l, agoraT);
           if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) });
-          else { const sb = shinyAbaixoDoPreco(S.modeloShiny, l); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
+          else { const sb = shinyAbaixoDoPreco(S.modeloShiny, l, l.ficha && l.ficha.shiny ? shinyGiro(S, l.ficha.nome, agoraT) : null); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
         }
         if (de === 'feed') S.feed = { em: agoraT, ordem: o.ordem, total: o.total, linhas: linhas.length, maisNovoHa: novo ? Math.round((agoraT - novo) / 1000) : null, n: ((S.feed || {}).n || 0) + 1 };
         return out;
@@ -653,7 +678,7 @@
         acum[l.id] = { id: l.id, preco: l.preco, moeda: l.moeda, de: String(l.vendedor || ''), compravelEm: l.compravelEm || 0, expiraEm: l.expiraEm || 0, ficha: fichaCurta(l.ficha) };
         const ps = radarCobre(S, l) ? null : pechincha(S.vendas, l, agoraT);
         if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) });
-        else if (!radarCobre(S, l)) { const sb = shinyAbaixoDoPreco(S.modeloShiny, l); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
+        else if (!radarCobre(S, l)) { const sb = shinyAbaixoDoPreco(S.modeloShiny, l, l.ficha && l.ficha.shiny ? shinyGiro(S, l.ficha.nome, agoraT) : null); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
       }
       if (S.varrer) {
         const acabou = !linhas.length || (pg + 1) * (o.porPagina || 24) >= (o.total || 0) || pg + 1 >= LISTA_PAGINAS;
@@ -723,7 +748,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, reforcoBarato, textoReforco, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, radarCobre, textoOportunidade });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, reforcoBarato, textoReforco, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido });
     return;
   }
 
@@ -734,7 +759,7 @@
   const ler = (k, padrao) => { try { const v = GM_getValue(k, null); return v === null || v === undefined ? padrao : v; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { GM_setValue(k, v); } catch (e) { /* nada */ } };
   /* 0.9.0: esta linha vinha antes de "ler" existir e falhava calada; a base de vendas e o registro do Radar recomeçavam do zero a cada recarga. */
-  try { S.vendas = ler('vendas', []) || []; for (const v of S.vendas) S.vendaIds[v.id] = 1; S.vendaVista = ler('vendaVista', null); S.radarLog = ler('radarLog', []) || []; S.diario = ler('diario', {}) || {}; S.arquivo = ler('arquivo', {}) || {}; } catch (e) { S.vendas = []; }
+  try { S.vendas = ler('vendas', []) || []; for (const v of S.vendas) S.vendaIds[v.id] = 1; S.vendaVista = ler('vendaVista', null); S.radarLog = ler('radarLog', []) || []; S.diario = ler('diario', {}) || {}; S.arquivo = ler('arquivo', {}) || {}; S.shinyDia = ler('shinyDia', {}) || {}; } catch (e) { S.vendas = []; }
 
   /* ===== TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) ===== */
   const fila = []; let enviando = false;
@@ -805,7 +830,7 @@
       for (const p of a.pedidos) pedir(p);
     }
   }, 10e3);
-  setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); gravar('radarLog', S.radarLog || []); gravar('diario', S.diario || {}); if (S.nick === PRINCIPAL) gravar('arquivo', S.arquivo || {}); } catch (e) { /* nada */ } }, 10 * MIN);
+  setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); gravar('radarLog', S.radarLog || []); gravar('diario', S.diario || {}); if (S.nick === PRINCIPAL) { gravar('arquivo', S.arquivo || {}); gravar('shinyDia', S.shinyDia || {}); } } catch (e) { /* nada */ } }, 10 * MIN);
   try {
     const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const P = W.WebSocket && W.WebSocket.prototype;

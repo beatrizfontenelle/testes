@@ -2675,3 +2675,28 @@ caso('29/12 15h34, aviso real: Shiny Squirtle Nv 308 a 2 Gemas chegou no Telegra
   igual(V.lerMercado(S, { aba: 'vitrine', total: 9, pagina: 0, linhas: [Object.assign(an('Squirtle', 5.36, 2, true), { estado: 'aberto' })] }, Date.UTC(2026, 11, 29, 18, 34)).length, 0, 'lido no Mercado, o caso de 15h34 não gera mensagem');
   igual(V.textoOportunidade(Object.assign(an('Squirtle', 5.36, 900, true), { id: 5 }), 3000), '🔎 COMPRAR: Shiny Squirtle Nv 308 (P1, Q 1,099, nota 5,36) por 900 Gemas. Vale ~3.000 (lucro ~1.785, 198%).\nVendedor LuizZonetti1, anúncio 5.', 'o texto inteiro, em duas linhas; a taxa de 3.000 é 65 + 250 = 315');
 });
+
+caso('29/12 16h08, pedido dela ("o ajuste de giro também, porque eu não quero comprar espécie que praticamente não vende e eu vou ficar com essas gemas empacadas"): a estimativa do shiny é reduzida pelo giro da espécie, com os números do monitor antigo', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 29, 19, 0), S = V.estadoNovo();
+  const venda = (id, nome, bruto, de, para) => ({ id, tipo: 'pokemon', moeda: 'orb', bruto, em: t - 3600e3, vendedor: de || 'a', comprador: para || 'b', ficha: { nome, shiny: true, level: 50, nota: 5.5, quality: 1.1, potencia: 1 } });
+  for (let i = 0; i < 5; i++) V.guardarVendaGlobal(S, venda(100 + i, 'Larvitar', 2000));
+  V.guardarVendaGlobal(S, venda(200, 'Larvitar', 50)); V.guardarVendaGlobal(S, venda(201, 'Larvitar', 2000, 'swastaiger', 'GutoSwastaiger'));
+  V.guardarVendaGlobal(S, venda(300, 'Delibird', 900));
+  igual(S.shinyDia['2026-12-29'].Larvitar, 5, 'conta só venda de 100 Gemas ou mais e sem transferência');
+  igual(V.shinyGiro(S, 'Larvitar', t).classe, 'gira', 'cinco vendas num dia: gira, mesmo sem a lista de anúncios');
+  igual(V.shinyGiro(S, 'Larvitar', t).coef, 0.7, 'espécie que gira: só o desconto de mercado');
+  igual(V.shinyGiro(S, 'Delibird', t).classe, 'média', 'uma venda e sem a lista inteira: média');
+  igual(V.shinyGiro(S, 'Delibird', t).coef, 0.49, 'média: 0,7 vezes 0,7');
+  S.listaCheiaEm = t; S.listaTotal = 60; S.lista = []; for (let i = 0; i < 60; i++) S.lista.push({ id: i, ficha: { nome: 'Delibird' } });
+  const g = V.shinyGiro(S, 'Delibird', t);
+  igual([g.classe, g.coef].join(' '), 'lenta 0.42', '60 anunciados para 1,5 venda por dia dá 40 dias de estoque: lenta, 0,6 vezes 0,7');
+  const M = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
+  const f = { nome: 'Tyranitar', level: 2000, nota: 6.5, quality: 1.4, potencia: 3, ivTotal: 130, shiny: true }, m = V.preverShiny(M, f).valor;
+  const an = (preco) => ({ id: 1, tipo: 'pokemon', moeda: 'orb', preco, ficha: f });
+  igual(!!V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * 0.7 * m) - 5)), true, 'sem giro informado vale o desconto de mercado sozinho');
+  igual(V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * 0.7 * m) - 5), { classe: 'lenta', coef: 0.42 }), null, 'o mesmo preço numa espécie lenta já não é aviso');
+});
