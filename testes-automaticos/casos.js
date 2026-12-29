@@ -2570,6 +2570,8 @@ caso('29/12 09h45, pedido dela de 28/12 22h41 ("guarde essa informação diária
   V.guardarVendaGlobal(S, { id: 2, tipo: 'pokemon', moeda: 'orb', bruto: 20, em: t, ficha: { nome: 'Rattata', level: 50, nota: 1, potencia: 1 } });
   V.guardarVendaGlobal(S, { id: 2, tipo: 'pokemon', moeda: 'orb', bruto: 20, em: t, ficha: { nome: 'Rattata', level: 50, nota: 1, potencia: 1 } });
   igual([dia.vendasN, dia.vendasGemas, dia.shinyN, S.vendas.length].join(','), '2,320,1,1', 'o diário conta toda venda de pokemon em Gemas uma vez; a base de preço guarda só a que pode valer anúncio');
+  igual(S.arquivo['2026-12-29'].length, 2, '29/12 10h14, pedido dela ("a captura dos dados é para continuar"): toda venda de pokemon em Gemas vai para o arquivo do dia, uma vez');
+  igual(V.linhaDeVenda({ id: 9, em: 1798548000000, bruto: 30, vendedor: 'swastaiger', comprador: 'GutoSwastaiger', pokemonId: 77, ficha: { nome: 'Abomasnow', level: 687, nota: 3.581, quality: 1.528, potencia: 4, tmAoe: true, ivs: { hp: 12, atk: 9, def: 3, spAtk: 13, spDef: 29, speed: 31 } } }), '9,29975800,Abomasnow,687,3581,97,1528,4,0,1,3000,1,77,12/9/3/13/29/31', 'a linha sai com as colunas do historico.txt do monitor antigo, com a marca de transferência por nome parecido');
   V.lerMercado(S, { aba: 'itens', resumo: { 70011: { anuncios: 40, minOrb: 145 } }, medias: { 70011: { orb: { media: 143, unidades: 900 } } } }, t);
   igual(dia.frag[70011].media, 143, 'média de 7 dias do fragmento guardada no dia');
   V.interpretar('{"t":"tetosDoDia","faltaMs":3600000,"tetos":[{"itemId":70011,"hoje":5000,"teto":5000}]}', S, D, t + 10 * 3600e3);

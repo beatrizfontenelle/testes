@@ -10,6 +10,19 @@ warnings.filterwarnings('ignore')
 HIST, CENSO, FAIXAS, BASES, SAIDA_M, SAIDA_A = sys.argv[1:7]
 H = open(HIST, encoding='utf-8').read().split('\n')
 i = [k for k, l in enumerate(H) if l.startswith('## Vendas guardadas')][0]
+# 29/12/2026 (pedido dela: "a captura dos dados é para continuar"): o monitor parou de alimentar o historico.txt em 27/12. As vendas novas
+# vêm dos arquivos por dia que o vigia grava (relatorios/vigia/biafontenelle/vendas/AAAA-MM-DD.csv), nas mesmas colunas. Argumento opcional.
+EXTRA = sys.argv[7] if len(sys.argv) > 7 else ''
+if EXTRA:
+    import glob
+    j = next((k for k in range(i + 1, len(H)) if H[k].startswith('## ')), len(H))
+    vistos = set(l.split(',', 1)[0] for l in H[i + 1:j])
+    novas = []
+    for arq in sorted(glob.glob(EXTRA.rstrip('/') + '/*.csv')):
+        for l in open(arq, encoding='utf-8').read().split('\n'):
+            k = l.split(',', 1)[0]
+            if l.count(',') >= 12 and k not in vistos: vistos.add(k); novas.append(l)
+    H[j:j] = novas
 rows = []
 for l in H[i + 1:]:
     if l.startswith('## '): break

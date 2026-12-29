@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.0
+// @version      0.9.1
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.0';
+  const VERSAO = '0.9.1';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -368,6 +368,33 @@
     }
     return out;
   }
+  /* ===== ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) =====
+     Decide: nada; só guarda. Pedido dela em 29/12/2026 10h14: "a captura dos dados é para continuar". O monitor antigo gravava toda venda de
+     pokemon em Gemas no historico.txt, que o treino da noite lê; ele parou em 27/12. Aqui a linha sai com as mesmas colunas (id, minuto,
+     espécie, nível, nota×1000, IV somado, qualidade×1000, potência, shiny, TM ou refino, Gemas×100, transferência, id do pokemon, IV por
+     stat), um arquivo por dia de Brasília. A marca de transferência é a mesma do monitor (nomes de vendedor e comprador parecidos). */
+  const nomeLimpo = (n) => String(n || '').toLowerCase().replace(/[^a-z]/g, '');
+  function nomesParecidos(a, b) {
+    a = nomeLimpo(a); b = nomeLimpo(b);
+    if (a.length < 3 || b.length < 3) return false;
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))) return true;
+    if (Math.min(a.length, b.length) >= 6 && (a.includes(b) || b.includes(a))) return true;
+    let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    return i >= 5;
+  }
+  function linhaDeVenda(l) {
+    const f = l.ficha, ivs = f.ivs ? ORDEM_IV.map((k) => Number(f.ivs[k]) || 0) : null;
+    return [l.id, Math.round(l.em / 60000), String(f.nome || '').replace(/,/g, ' '), f.level || 0, Math.round((Number(f.nota) || 0) * 1000), f.ivTotal || (ivs ? ivs.reduce((a, b) => a + b, 0) : 0), Math.round((Number(f.quality) || 0) * 1000), f.potencia || 1, f.shiny ? 1 : 0,
+      (f.tmAoe || f.tmElemental || f.refinoTotal > 0) ? 1 : 0, Math.round(l.bruto * 100), nomesParecidos(l.vendedor, l.comprador) ? 1 : 0, l.pokemonId || 0, ivs ? ivs.join('/') : ''].join(',');
+  }
+  function arquivarVenda(S, l) {
+    if (l.ficha.desmoralizado === true) return;
+    const a = S.arquivo || (S.arquivo = {}), k = diaDe(l.em);
+    if (!a[k]) { a[k] = []; const ks = Object.keys(a).sort(); while (ks.length > 3) delete a[ks.shift()]; if (!a[k]) return; }
+    a[k].push(linhaDeVenda(l));
+    (S.arquivoSujo || (S.arquivoSujo = {}))[k] = 1;
+  }
   /* base de vendas: só Gemas, só pokemon que pode valer anúncio (shiny, P4+, nota 3,5+) */
   function guardarVendaGlobal(S, l) {
     if (!l || !l.id || S.vendaIds[l.id]) return false;
@@ -377,6 +404,7 @@
       const x = diaDoDiario(S, l.em);
       x.vendasN = (x.vendasN || 0) + 1; x.vendasGemas = (x.vendasGemas || 0) + l.bruto;
       if (f && f.shiny) { x.shinyN = (x.shinyN || 0) + 1; x.shinyGemas = (x.shinyGemas || 0) + l.bruto; }
+      if (f) arquivarVenda(S, l);
     }
     if (l.tipo !== 'pokemon' || l.moeda !== 'orb' || !f || !(l.bruto > 0) || !pokemonVale(f)) return true;
     S.vendas.push({ id: l.id, em: l.em || 0, nome: String(f.nome || ''), level: f.level || 0, nota: Number(f.nota) || 0, pot: f.potencia || 1, q: Number(f.quality) || 0, sh: f.shiny ? 1 : 0, ivs: f.ivs ? ORDEM_IV.map((k) => Number(f.ivs[k]) || 0) : null, bruto: l.bruto, de: String(l.vendedor || ''), para: String(l.comprador || '') });
@@ -576,7 +604,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos });
     return;
   }
 
@@ -587,7 +615,7 @@
   const ler = (k, padrao) => { try { const v = GM_getValue(k, null); return v === null || v === undefined ? padrao : v; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { GM_setValue(k, v); } catch (e) { /* nada */ } };
   /* 0.9.0: esta linha vinha antes de "ler" existir e falhava calada; a base de vendas e o registro do Radar recomeçavam do zero a cada recarga. */
-  try { S.vendas = ler('vendas', []) || []; for (const v of S.vendas) S.vendaIds[v.id] = 1; S.vendaVista = ler('vendaVista', null); S.radarLog = ler('radarLog', []) || []; S.diario = ler('diario', {}) || {}; } catch (e) { S.vendas = []; }
+  try { S.vendas = ler('vendas', []) || []; for (const v of S.vendas) S.vendaIds[v.id] = 1; S.vendaVista = ler('vendaVista', null); S.radarLog = ler('radarLog', []) || []; S.diario = ler('diario', {}) || {}; S.arquivo = ler('arquivo', {}) || {}; } catch (e) { S.vendas = []; }
 
   /* ===== TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) ===== */
   const fila = []; let enviando = false;
@@ -650,7 +678,7 @@
     if (!S.nick || !S.msgEm || agora() - S.msgEm > MIN) return;
     for (const a of agendaLeitura(S.nick, agora(), ultLeitura, ler('pechinchaOn', false) === true)) { ultLeitura[a.chave] = agora(); for (const p of a.pedidos) pedir(p); }
   }, 30e3);
-  setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); gravar('radarLog', S.radarLog || []); gravar('diario', S.diario || {}); } catch (e) { /* nada */ } }, 10 * MIN);
+  setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); gravar('radarLog', S.radarLog || []); gravar('diario', S.diario || {}); if (S.nick === PRINCIPAL) gravar('arquivo', S.arquivo || {}); } catch (e) { /* nada */ } }, 10 * MIN);
   try {
     const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const P = W.WebSocket && W.WebSocket.prototype;
@@ -744,6 +772,9 @@
         ghSubir('vigia/' + S.nick + '/relatorio.txt', relatorioTxt(S, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', relatório', () => {
           if (S.nick === PRINCIPAL && S.vendas.length && agora() - vendasNoGitEm > 30 * MIN) { vendasNoGitEm = agora(); ghSubir('vigia/' + S.nick + '/vendas.json', JSON.stringify(S.vendas), 'vigia ' + VERSAO + ', base de vendas', () => {
             ghSubir('vigia/' + S.nick + '/diario.json', JSON.stringify(S.diario || {}, null, 1), 'vigia ' + VERSAO + ', diário', () => {
+              const dias = Object.keys(S.arquivoSujo || {}).sort();
+              const subirDia = (i) => { if (i >= dias.length) return; const k = dias[i]; delete S.arquivoSujo[k]; ghSubir('vigia/' + S.nick + '/vendas/' + k + '.csv', ((S.arquivo || {})[k] || []).join('\n') + '\n', 'vigia ' + VERSAO + ', vendas de ' + k, (r) => { if (!r.ok) S.arquivoSujo[k] = 1; subirDia(i + 1); }); };
+              subirDia(0);
               if (S.lista && S.lista.length) ghSubir('vigia/' + S.nick + '/anuncios.json', JSON.stringify({ lidoEm: S.listaLidaEm, total: S.listaTotal, linhas: S.lista }), 'vigia ' + VERSAO + ', anúncios de shiny', () => {});
             });
           }); }
