@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.7
+// @version      0.9.8
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.7';
+  const VERSAO = '0.9.8';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -365,7 +365,7 @@
     const est = Math.round(m.valor * SHINY_COEF), teto = est < SHINY_BARATO ? SHINY_TETO_BARATO : SHINY_TETO;
     return l.preco <= teto * est ? { modelo: m.valor, n: m.n, est, pct: Math.round(100 * l.preco / est), teto } : null;
   }
-  function textoShinyBarato(l, a) { return textoOportunidade(l, a.est, 'modelo de shiny, ' + fmt(a.n) + ' vendas da espécie'); }
+  function textoShinyBarato(l, a) { return textoOportunidade(l, a.est); }
   /* reforço barato de PvP. Decide: quando um shiny anunciado vira aviso para ela olhar. Pedido dela em 29/12/2026 12h42: "comprar um de 500
      gemas, esse de 600 gemas aí, esse shine, se for bom, vale a pena". Números: nível 1.500 ou mais (o nível quase não entra no preço do
      shiny e pesa na arena) e até 600 Gemas. É só aviso: espécie, alcance e compra ficam com ela. */
@@ -497,18 +497,16 @@
      vê as mensagens do script antigo ... comprado por, valor de revenda esperado tanto, lucro de X"): um texto só para toda oportunidade,
      uma informação por linha, com o preço pedido primeiro. A taxa é a de pokemon em Gemas, por faixa (13% até 500, 10% até 5.000, 7,5% acima). */
   const taxaVenda = (v) => 0.13 * Math.min(v, 500) + 0.10 * Math.max(0, Math.min(v, 5000) - 500) + 0.075 * Math.max(0, v - 5000);
-  function textoOportunidade(l, revenda, base) {
+  /* 0.9.8 (29/12/2026 16h01, ela: "a mensagem já tá longa ... era coisa de 2 linhas, 3 no máximo ... se você mandar essa mensagem é pra eu
+     comprar, ponto ... não precisa botar os IVs ... o valor do anúncio, o valor esperado e porcentagem de lucro"): duas linhas, no jeito
+     das mensagens do bot antigo. O lucro é sobre o preço pedido, já descontada a taxa de venda. */
+  function textoOportunidade(l, revenda) {
     const f = l.ficha, h = l.compravelEm ? new Date(l.compravelEm).toLocaleTimeString('pt-BR').slice(0, 5) : '';
-    const lucro = Math.round(revenda - taxaVenda(revenda) - l.preco);
-    return ['🔎 Oportunidade no RMT: ' + fichaTxt(f),
-      'Preço pedido: ' + fmt(l.preco) + ' Gemas',
-      'Revenda esperada: ' + fmt(revenda) + ' Gemas (' + base + ')',
-      'Lucro esperado: ' + fmt(lucro) + ' Gemas, já sem a taxa',
-      (h ? 'Libera às ' + h + '. ' : '') + 'Vendedor ' + String(l.vendedor || '?') + ', anúncio ' + l.id,
-      ivTxt(f.ivs),
-      'Fora das suas buscas do Radar: a compra é à mão.'].join('\n');
+    const lucro = revenda - taxaVenda(revenda) - l.preco, pct = l.preco > 0 ? Math.round(100 * lucro / l.preco) : 0;
+    return '🔎 COMPRAR: ' + fichaTxt(f) + ' por ' + fmt(l.preco) + ' Gemas. Vale ~' + fmt(revenda) + ' (lucro ~' + fmt(lucro) + ', ' + fmt(pct) + '%).\n' +
+      (h ? 'Libera às ' + h + '. ' : '') + 'Vendedor ' + String(l.vendedor || '?') + ', anúncio ' + l.id + '.';
   }
-  function textoPechincha(l, ps) { return textoOportunidade(l, ps.mediana, ps.n + ' vendas parecidas em 7 dias'); }
+  function textoPechincha(l, ps) { return textoOportunidade(l, ps.mediana); }
   /* 0.9.7 (mesmo pedido: "deixar essas mensagens do Telegram só pro que não tá dentro da regra automática ... nenhuma das 5 regras"):
      anúncio que uma busca ligada do Radar dela, com Compra sozinho e vaga, já pega não vira aviso; o jogo entra no sorteio sozinho.
      Família que o vigia não conhece conta como fora do Radar (avisa). */

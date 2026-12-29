@@ -2524,7 +2524,7 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   const anuncio = (preco) => ({ id: 900 + preco, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco, vendedor: 'alguem', compravelEm: t, ficha: { nome: 'Larvitar', nota: 6.3, level: 20, shiny: true, quality: 1.3, potencia: 1, ivs: { hp: 9, atk: 20, def: 9, spAtk: 9, spDef: 9, speed: 9 } } });
   igual(V.pechincha(S.vendas, anuncio(2250), t) !== null, true, 'anúncio a 2.250 com o quarto mais barato das parecidas a 4.500: pechincha');
   igual(V.pechincha(S.vendas, anuncio(2300), t), null, 'a 2.300 já não é');
-  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'vitrine', total: 2, pagina: 0, linhas: [anuncio(2000), anuncio(2900)] }), S, D, t).map((x) => x.texto.split('\n').slice(0, 3).join(' / ')).join('|'), '🔎 Oportunidade no RMT: Shiny Larvitar Nv 20 (P1, Q 1,3, nota 6,3) / Preço pedido: 2.000 Gemas / Revenda esperada: 6.500 Gemas (6 vendas parecidas em 7 dias)', 'a lista de anúncios vira aviso só para a pechincha (texto novo de 29/12 15h55, uma informação por linha)');
+  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'vitrine', total: 2, pagina: 0, linhas: [anuncio(2000), anuncio(2900)] }), S, D, t).map((x) => x.texto.split('\n')[0]).join('|'), '🔎 COMPRAR: Shiny Larvitar Nv 20 (P1, Q 1,3, nota 6,3) por 2.000 Gemas. Vale ~6.500 (lucro ~3.873, 194%).', 'a lista de anúncios vira aviso só para a pechincha (texto de 29/12 16h01, duas linhas)');
   igual(V.pedidoDeLeitura({ t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'caros', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' }), true, 'o pedido da lista de shiny é leitura');
   igual(V.tetosRadar(S, t).length, 0, 'teto de 1.500 com a segunda venda mais barata (ATK 11+) a 3.500: tem folga');
   V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, temMais: false, linhas: [venda(13, 'Larvitar', 6.0, 1500, 14), venda(14, 'Pupitar', 6.1, 1600, 13)] }), S, D, t);
@@ -2620,9 +2620,9 @@ caso('29/12 13h09, pedido dela ("o bot analisava todos os shines e via se havia 
   igual(V.shinyAbaixoDoPreco(null, an(10)), null, 'sem o modelo carregado não avisa nada');
   const a = V.shinyAbaixoDoPreco(M, an(Math.floor(0.1 * est)));
   const txt = V.textoShinyBarato(an(Math.floor(0.1 * est)), a).split('\n');
-  igual(txt[0], '🔎 Oportunidade no RMT: Shiny Tyranitar Nv 2000 (P3, Q 1,4, nota 6,5)', '29/12 15h55, ela ("eu achei que estava sendo vendido por 740"): a primeira linha é só o pokemon');
-  igual(/^Preço pedido: [\d.]+ Gemas$/.test(txt[1]) && /^Revenda esperada: [\d.]+ Gemas \(modelo de shiny, [\d.]+ vendas da espécie\)$/.test(txt[2]) && /^Lucro esperado: [\d.]+ Gemas, já sem a taxa$/.test(txt[3]), true, 'preço pedido, revenda esperada e lucro, cada um na sua linha');
-  igual(txt[4], 'Vendedor Fulano, anúncio 77', 'vendedor e número do anúncio');
+  igual(txt.length, 2, '29/12 16h01, ela ("era coisa de 2 linhas, 3 no máximo"): o aviso tem duas linhas');
+  igual(/^🔎 COMPRAR: Shiny Tyranitar Nv 2000 \(P3, Q 1,4, nota 6,5\) por [\d.]+ Gemas\. Vale ~[\d.]+ \(lucro ~[\d.]+, [\d.]+%\)\.$/.test(txt[0]), true, 'primeira linha: o que comprar, por quanto, quanto vale e o lucro');
+  igual(txt[1], 'Vendedor Fulano, anúncio 77.', 'segunda linha: vendedor e número do anúncio');
   const S = V.estadoNovo(); S.modeloShiny = M;
   igual(V.lerMercado(S, { aba: 'vitrine', total: 1, pagina: 0, linhas: [an(Math.floor(0.1 * est))] }, Date.UTC(2026, 11, 29, 16)).map((x) => x.chave).join(','), 'pechincha77', 'lido na lista, vira um aviso só');
 });
@@ -2673,5 +2673,5 @@ caso('29/12 15h34, aviso real: Shiny Squirtle Nv 308 a 2 Gemas chegou no Telegra
   igual(V.radarCobre(S, an('Squirtle', 5.36, 2, true)), false, 'com o Radar desligado no alto, nada é coberto');
   S.retrato.automation.radar.on = true; S.modeloShiny = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
   igual(V.lerMercado(S, { aba: 'vitrine', total: 9, pagina: 0, linhas: [Object.assign(an('Squirtle', 5.36, 2, true), { estado: 'aberto' })] }, Date.UTC(2026, 11, 29, 18, 34)).length, 0, 'lido no Mercado, o caso de 15h34 não gera mensagem');
-  igual(V.textoOportunidade(Object.assign(an('Squirtle', 5.36, 900, true), { id: 5 }), 3000, 'modelo de shiny, 103 vendas da espécie'), '🔎 Oportunidade no RMT: Shiny Squirtle Nv 308 (P1, Q 1,099, nota 5,36)\nPreço pedido: 900 Gemas\nRevenda esperada: 3.000 Gemas (modelo de shiny, 103 vendas da espécie)\nLucro esperado: 1.785 Gemas, já sem a taxa\nVendedor LuizZonetti1, anúncio 5\nIVs 20/20/27/2/29/30 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD)\nFora das suas buscas do Radar: a compra é à mão.', 'o texto novo inteiro; a taxa de 3.000 é 65 + 250 = 315');
+  igual(V.textoOportunidade(Object.assign(an('Squirtle', 5.36, 900, true), { id: 5 }), 3000), '🔎 COMPRAR: Shiny Squirtle Nv 308 (P1, Q 1,099, nota 5,36) por 900 Gemas. Vale ~3.000 (lucro ~1.785, 198%).\nVendedor LuizZonetti1, anúncio 5.', 'o texto inteiro, em duas linhas; a taxa de 3.000 é 65 + 250 = 315');
 });

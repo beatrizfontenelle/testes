@@ -171,7 +171,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 |---|---|---|
 | 1 a 356 | cabeçalho e começo do script | guardado, horaCurta, mandar, reenviarPendentes, mandarArquivo, ghChave, ghB64, ghUrl, ghShaDe, estadoSubir, ghSubir, ghMenuChave, relatorioChegou, paraPagina, situacao, lerQuadroTexto, entregar, minutos, leituraBoa, principalMuda, painelDaPrincipal, semLeitura, lerArquivo, lerFixada, lerQuadro, versaoMaior, versaoConferir, socorroDaAba |
 
-## pokeidle-vigia.user.js (versão 0.9.7, 1010 linhas, 19 seções)
+## pokeidle-vigia.user.js (versão 0.9.8, 1008 linhas, 19 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -186,11 +186,11 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 330 a 336 | ANÚNCIOS NOVOS NA HORA (0.9.6, 29/12/2026) |  |
 | 337 a 400 | SHINY ABAIXO DO PREÇO, PELO MODELO DE SHINY DO BOT ANTIGO (0.9.5, 29/12/2026) | arvoreDoModelo, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, reforcoBarato, textoReforco, fichaCurta, agendaLeitura |
 | 401 a 432 | DIÁRIO: TENDÊNCIA DIA A DIA (0.9.0, 29/12/2026) | diaDe, diaDoDiario, anotarTetos, anotarEconomia, diarioTxt |
-| 433 a 731 | ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) | nomeLimpo, nomesParecidos, linhaDeVenda, arquivarVenda, guardarVendaGlobal, podarVendas, quantil, faixaNivel, parecidas, pechincha, taxaVenda, textoOportunidade, textoPechincha, radarCobre, precoSugerido, textoPreco, nomesDeItens, nomeItem, conselhoItem, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
-| 732 a 740 | NAVEGADOR | agora, ler, gravar |
-| 741 a 774 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
-| 775 a 783 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
-| 784 a 833 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
-| 834 a 840 | RELÓGIO: problemas e sinal de vida |  |
-| 841 a 972 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
-| 973 a 1010 | MENU DO TAMPERMONKEY |  |
+| 433 a 729 | ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) | nomeLimpo, nomesParecidos, linhaDeVenda, arquivarVenda, guardarVendaGlobal, podarVendas, quantil, faixaNivel, parecidas, pechincha, taxaVenda, textoOportunidade, textoPechincha, radarCobre, precoSugerido, textoPreco, nomesDeItens, nomeItem, conselhoItem, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
+| 730 a 738 | NAVEGADOR | agora, ler, gravar |
+| 739 a 772 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
+| 773 a 781 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
+| 782 a 831 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
+| 832 a 838 | RELÓGIO: problemas e sinal de vida |  |
+| 839 a 970 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
+| 971 a 1008 | MENU DO TAMPERMONKEY |  |
