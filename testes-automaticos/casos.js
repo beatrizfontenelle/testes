@@ -2488,8 +2488,8 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   for (const ruim of [{ t: 'market.comprar', id: 1 }, { t: 'market.criar' }, { t: 'market.cancelar', id: 1 }, { t: 'pvp.time.salvar' }, { t: 'market.meus', id: 5 }, { t: 'market.itens', preco: 1 }, null, 'market.meus'])
     igual(V.pedidoDeLeitura(ruim), false, 'não sai: ' + JSON.stringify(ruim));
   igual(V.agendaLeitura('Vortek77', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra lê só o dela e o resumo dos fragmentos');
-  igual(V.agendaLeitura('biafontenelle', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp', 'a principal também lê a Tabela de preços e o ranking');
-  igual(V.agendaLeitura('biafontenelle', t, { itens: t - MIN, meus: t - MIN, minhas: t - MIN, vendas: t - 2 * MIN, pvp: t - MIN }).length, 0, 'dentro do intervalo não pede de novo');
+  igual(V.agendaLeitura('biafontenelle', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,lista', 'a principal também lê a Tabela de preços, o ranking e a lista de shiny');
+  igual(V.agendaLeitura('biafontenelle', t, { itens: t - MIN, meus: t - MIN, minhas: t - MIN, vendas: t - 2 * MIN, pvp: t - MIN, lista: t - MIN }).length, 0, 'dentro do intervalo não pede de novo');
   const S = V.estadoNovo(), D = V.diagNovo();
   V.interpretar(JSON.stringify({ t: 'welcome', itensNossos: [{ id: 70013, nome: 'Bicycle Fragment' }], estado: { nick: 'biafontenelle', orbs: 11147, items: { 70013: 1, 70000: 6 }, passe: { ultimo: 20815, degrau: 20 }, pvp: { pontos: 2350, partidas: 1179, vitorias: 598, derrotas: 581, sequencia: 1, tierId: 'diamante', divisaoNum: 'III', decaiEm: t + 2 * H },
     automation: { radar: { on: true, buscas: [{ id: 1, on: false, tipo: 'item', moeda: 'gold', precoGold: 55000000, itemId: 70000, compradas: 6 }, { id: 2, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 300, soShiny: true, comprar: 2 }, { id: 3, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 1500, busca: '+larvitar', soShiny: true, notaMin: 6, ivAtkMin: 11, comprar: 1 }] } } } }), S, D, t);
@@ -2508,9 +2508,15 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   igual(S.pedirMais, 1, 'página inteira de vendas novas: pede a seguinte');
   V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, temMais: true, linhas: pagina }), S, D, t); 
   igual(S.vendas.length, 8, 'a mesma venda não entra duas vezes');
-  igual(V.textoPreco(V.precoSugerido(S.vendas, { nome: 'Larvitar', nota: 6.2, shiny: true }, t)), 'menos de 5 vendas parecidas na base: sem preço sugerido', 'com 4 Larvitar parecidos ainda não sugere');
+  igual(V.textoPreco(V.precoSugerido(S.vendas, { nome: 'Larvitar', nota: 6.2, shiny: true, level: 20 }, t)), 'menos de 5 vendas parecidas na base: sem preço sugerido', 'com 4 Larvitar parecidos ainda não sugere');
   V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 1, temMais: false, linhas: [venda(11, 'Larvitar', 6.0, 4500, 28), venda(12, 'Larvitar', 6.5, 7000, 26)] }), S, D, t);
-  igual(V.textoPreco(V.precoSugerido(S.vendas, { nome: 'Larvitar', nota: 6.2, shiny: true }, t)), '6 vendas parecidas em 7 dias, de 4.500 a 7.000, mediana 6.500 Gemas', 'preço sugerido com a base e a faixa');
+  igual(V.textoPreco(V.precoSugerido(S.vendas, { nome: 'Larvitar', nota: 6.2, shiny: true, level: 20 }, t)), '6 vendas parecidas em 7 dias, de 4.500 a 7.000, mediana 6.500 Gemas', 'preço sugerido com a base e a faixa');
+  igual(V.precoSugerido(S.vendas, { nome: 'Larvitar', nota: 6.2, shiny: true, level: 1943 }, t), null, '0.8.0: pokemon de nível 1943 não é comparado com venda de nível 20 (erro visto em 28/12 22h02)');
+  const anuncio = (preco) => ({ id: 900 + preco, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco, vendedor: 'alguem', compravelEm: t, ficha: { nome: 'Larvitar', nota: 6.3, level: 20, shiny: true, quality: 1.3, potencia: 1, ivs: { hp: 9, atk: 20, def: 9, spAtk: 9, spDef: 9, speed: 9 } } });
+  igual(V.pechincha(S.vendas, anuncio(2250), t) !== null, true, 'anúncio a 2.250 com o quarto mais barato das parecidas a 4.500: pechincha');
+  igual(V.pechincha(S.vendas, anuncio(2300), t), null, 'a 2.300 já não é');
+  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'vitrine', total: 2, pagina: 0, linhas: [anuncio(2000), anuncio(2900)] }), S, D, t).map((x) => x.texto.slice(0, 93)).join('|'), '🔎 Pechincha no RMT: Shiny Larvitar Nv 20 (P1, Q 1,3, nota 6,3) a 2.000 Gemas, de alguem. IVs 9/', 'a lista de anúncios vira aviso só para a pechincha');
+  igual(V.pedidoDeLeitura({ t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'caros', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' }), true, 'o pedido da lista de shiny é leitura');
   igual(V.tetosRadar(S, t).length, 0, 'teto de 1.500 com a segunda venda mais barata (ATK 11+) a 3.500: tem folga');
   V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, temMais: false, linhas: [venda(13, 'Larvitar', 6.0, 1500, 14), venda(14, 'Pupitar', 6.1, 1600, 13)] }), S, D, t);
   const teto = V.tetosRadar(S, t);

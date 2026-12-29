@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.7.0
+// @version      0.8.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.7.0';
+  const VERSAO = '0.8.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -138,7 +138,7 @@
     const m = dado.slice(0, 60).match(/^\{"t":"([^"]{1,40})"/), tipo = m ? m[1] : '?';
     D.saida[tipo] = (D.saida[tipo] || 0) + 1;
     if (/^(chat|hello|login|auth|sessao|conta)/.test(tipo)) return;
-    const limpo = semSegredo(dado).slice(0, 500);
+    const limpo = semSegredo(dado).slice(0, 1800);
     const l = D.saidaAmostra[tipo] || (D.saidaAmostra[tipo] = []);
     if (l.length < 3 && l.indexOf(limpo) < 0 && Object.keys(D.saidaAmostra).length <= 120) l.push(limpo);
   }
@@ -283,12 +283,15 @@
      do mercado, leitura de mercado") e 21h09 ("se você já tem o formato da versão antiga, é para utilizar"). Os pedidos são os mesmos que o
      jogo fez quando ela abriu as telas em 28/12 (amostras no diagnóstico) e os mesmos do monitor antigo. Só a principal lê a Tabela de
      preços e o ranking; cada conta lê os próprios anúncios, as próprias vendas e o resumo dos fragmentos. */
-  const LEITURAS = ['market.itens', 'market.meus', 'market.historico', 'market.historicoGlobal', 'pvp.mensal'];
-  const CAMPOS_LEITURA = ['t', 'pagina', 'seq', 'tipo', 'moeda', 'soShiny', 'elementos', 'categoria'];
+  const LEITURAS = ['market.itens', 'market.meus', 'market.historico', 'market.historicoGlobal', 'pvp.mensal', 'market.listar'];
+  const CAMPOS_LEITURA = ['t', 'pagina', 'seq', 'tipo', 'moeda', 'soShiny', 'elementos', 'categoria', 'busca', 'ordem', 'criterios', 'tiposUnidos', 'notaMin', 'precoMax'];
   function pedidoDeLeitura(o) {
     return !!o && typeof o === 'object' && LEITURAS.indexOf(o.t) >= 0 && Object.keys(o).every((k) => CAMPOS_LEITURA.indexOf(k) >= 0);
   }
-  const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN };
+  const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN, lista: 3 * MIN };
+  /* 0.8.0 (28/12/2026 22h20): lista de anúncios abertos de shiny de nota 6+ até 3.000 Gemas, para a pechincha. O pedido usa os campos que o
+     jogo mandou quando ela abriu a aba Pokemon com Shiny às 22h08; os filtros de nota e de preço vão como texto, igual aos campos da tela. */
+  const PEDIDO_LISTA = { t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'caros', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' };
   function agendaLeitura(nick, agoraT, ult) {
     const out = [], vence = (k) => agoraT - (ult[k] || 0) >= RITMO[k];
     if (vence('itens')) out.push({ chave: 'itens', pedidos: [{ t: 'market.itens', elementos: [], categoria: 'fragment' }] });
@@ -297,6 +300,7 @@
     if (nick === PRINCIPAL) {
       if (vence('vendas')) out.push({ chave: 'vendas', pedidos: [{ t: 'market.historicoGlobal', pagina: 0, tipo: 'pokemon', moeda: 'orb' }] });
       if (vence('pvp')) out.push({ chave: 'pvp', pedidos: [{ t: 'pvp.mensal', pagina: 0 }, { t: 'pvp.mensal', pagina: 19 }] });
+      if (vence('lista')) out.push({ chave: 'lista', pedidos: [Object.assign({}, PEDIDO_LISTA)] });
     }
     return out;
   }
@@ -315,10 +319,24 @@
     if (ids.length > 30000) { S.vendaIds = {}; for (const v of S.vendas) S.vendaIds[v.id] = 1; }
   }
   const quantil = (a, p) => a[Math.min(a.length - 1, Math.floor(p * a.length))];
-  /* vendas parecidas: mesma espécie, shiny igual, nota a até 0,4 de distância, últimos 7 dias, sem venda de um nick para ele mesmo */
+  /* vendas parecidas: mesma espécie, shiny igual, mesma faixa de nível, nota a até 0,4 de distância, últimos 7 dias, sem venda de um nick
+     para ele mesmo. 0.8.0: a faixa de nível entrou porque em 28/12 22h02 o Tyranitar Nv 1943 dela foi comparado com vendas de nível baixo. */
+  const faixaNivel = (n) => (n <= 200 ? 0 : n < 1000 ? 1 : n < 2000 ? 2 : n < 3000 ? 3 : 4);
   function parecidas(vendas, f, agoraT) {
-    const nota = Number(f.nota) || 0;
-    return vendas.filter((v) => v.nome === f.nome && !!v.sh === !!f.shiny && Math.abs(v.nota - nota) <= 0.4 && agoraT - v.em <= 7 * 24 * H && v.de !== v.para).map((v) => v.bruto).sort((a, b) => a - b);
+    const nota = Number(f.nota) || 0, fx = faixaNivel(Number(f.level) || 0);
+    return vendas.filter((v) => v.nome === f.nome && !!v.sh === !!f.shiny && faixaNivel(v.level) === fx && Math.abs(v.nota - nota) <= 0.4 && agoraT - v.em <= 7 * 24 * H && v.de !== v.para).map((v) => v.bruto).sort((a, b) => a - b);
+  }
+  /* pechincha em anúncio aberto. Decide: quando um anúncio vira aviso. Pedido dela em 28/12 10h04: "teve um anúncio de shiny por 1.000 gemas
+     que tá muito abaixo do preço, e aí eu consigo, caso eu esteja no computador, fazer essa compra". Regra: 5 vendas parecidas ou mais e
+     preço pedido até metade do quarto mais barato delas. É só aviso: a compra é dela, no jogo. */
+  function pechincha(vendas, l, agoraT) {
+    if (!l || l.tipo !== 'pokemon' || l.moeda !== 'orb' || l.estado !== 'aberto' || !l.ficha || !(l.preco > 0)) return null;
+    const ps = precoSugerido(vendas, l.ficha, agoraT);
+    return ps && l.preco <= ps.p25 * 0.5 ? ps : null;
+  }
+  function textoPechincha(l, ps) {
+    const h = l.compravelEm ? new Date(l.compravelEm).toLocaleTimeString('pt-BR').slice(0, 5) : '';
+    return '🔎 Pechincha no RMT: ' + fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' Gemas, de ' + String(l.vendedor || '?') + '. ' + ivTxt(l.ficha.ivs) + '. Base: ' + textoPreco(ps) + '.' + (h ? ' Anunciado às ' + h + '.' : '') + ' Se quiser, a compra é sua, no jogo.';
   }
   function precoSugerido(vendas, f, agoraT) {
     const p = parecidas(vendas, f, agoraT);
@@ -417,7 +435,10 @@
     const out = [], nick = S.nick || 'conta';
     if (o.aba === 'itens') S.itensMercado = { em: agoraT, resumo: o.resumo || {}, medias: o.medias || {} };
     else if (o.aba === 'meus') S.meus = { em: agoraT, linhas: (o.linhas || []).map((l) => ({ id: l.id, tipo: l.tipo, itemId: l.itemId, qtd: l.qtd, preco: l.preco, moeda: l.moeda, expiraEm: l.expiraEm, ficha: l.ficha ? { nome: l.ficha.nome, level: l.ficha.level, nota: l.ficha.nota, potencia: l.ficha.potencia, quality: l.ficha.quality, shiny: !!l.ficha.shiny, ivs: l.ficha.ivs } : null })) };
-    else if (o.aba === 'historico') {
+    else if (o.aba === 'vitrine') {
+      S.listaLidaEm = agoraT; S.listaTotal = o.total;
+      for (const l of o.linhas || []) { const ps = pechincha(S.vendas, l, agoraT); if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) }); }
+    } else if (o.aba === 'historico') {
       let maior = S.vendaVista || 0;
       for (const l of o.linhas || []) {
         if (!l || !l.id) continue;
@@ -468,7 +489,7 @@
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
     bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + textoPreco(precoSugerido(S.vendas, p, agoraT)) + ')'));
-    L.push('', 'Base de vendas em Gemas (shiny, P4+ e nota 3,5+): ' + S.vendas.length + ' guardadas; última leitura ' + hm(S.vendasLidasEm) + '. Resumo dos itens lido ' + hm((S.itensMercado || {}).em) + '.');
+    L.push('', 'Base de vendas em Gemas (shiny, P4+ e nota 3,5+): ' + S.vendas.length + ' guardadas; última leitura ' + hm(S.vendasLidasEm) + '. Resumo dos itens lido ' + hm((S.itensMercado || {}).em) + '. Lista de shiny de nota 6+ até 3.000 lida ' + hm(S.listaLidaEm) + (S.listaTotal !== undefined ? ' (' + S.listaTotal + ' anúncios)' : '') + '.');
     return L.join('\n');
   }
   const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0, vendas: [], vendaIds: {}, vendaVista: null, pedirMais: 0 });
@@ -478,7 +499,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas });
     return;
   }
 
