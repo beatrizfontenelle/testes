@@ -2352,8 +2352,11 @@ caso('28/12 10h16, pedido dela ("começa do zero", "reescreva cada linha", "máx
   igual(V.problemas(S, t + 40 * MIN).map((x) => x.chave)[0], 'muda', '15 min sem mensagem: conexão');
   igual(V.interpretar('lixo', S, D, t).length, 0, 'texto que não é do jogo não quebra');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
-  igual(/\.send\s*\(|sendOrig|market\.|shop\.buy|auto\.set/.test(fonte), false, 'nenhuma chamada de envio pela conexão do jogo nem nome de pedido de compra, venda ou ajuste');
-  igual((fonte.match(/enviarDoJogo/g) || []).length, 2, 'o envio do próprio jogo aparece duas vezes: guardado e repassado');
+  igual(/\.send\s*\(|sendOrig|shop\.buy|auto\.set/.test(fonte), false, 'nenhuma chamada solta de envio pela conexão do jogo');
+  const pedidosNoArquivo = (fonte.match(/'(?:market|pvp|shop|auto|prey|torre|equipe|hunt|leilao|guild|pokemon)\.[A-Za-z.]+'/g) || []).map((x) => x.slice(1, -1)).filter((x, i, l) => l.indexOf(x) === i).sort();
+  igual(pedidosNoArquivo.join(','), V.LEITURAS.slice().sort().join(','), 'todo nome de pedido ao jogo escrito no arquivo está na lista de leituras (0.7.0)');
+  igual((fonte.match(/enviarDoJogo\.call\(/g) || []).length, 2, 'o envio do jogo é chamado em dois lugares: o repasse do que o jogo envia e o pedido de leitura');
+  igual(fonte.indexOf('if (!o || !pedidoDeLeitura(o) || !wsJogo') > 0, true, 'o pedido de leitura é conferido de novo na hora de sair');
   igual(fonte.indexOf('return enviarDoJogo.call(this, dado);') > 0, true, 'o que o jogo envia é repassado sem mudança');
   igual((fonte.match(/@connect\s+\S+/g) || []).map((x) => x.split(/\s+/)[1]).join(','), 'api.telegram.org,hc-ping.com,api.github.com', 'as únicas saídas de rede são o Telegram, o Healthchecks e o GitHub');
 });
@@ -2471,4 +2474,65 @@ caso('28/12 20h35, pedido dela ("eu não quero que fique mandando individualment
   igual(V.resumoExportar({ biafontenelle: t + 5e3, CapivaraZen: t - 11 * MIN, CoxinhaFria: null, Vortek77: t + 4e3 }, t).replace(/versão [0-9.]+ ou/, 'versão 0.6.0 ou'), '⚠️ Relatórios no GitHub: 2 de 4. Faltou CapivaraZen (último às 20h13), CoxinhaFria (nunca gravou). Confira se a aba está aberta e se a vigia dela está na versão 0.6.0 ou mais nova.', 'o caso de 28/12 20h24: duas contas em versão antiga não gravaram');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
   igual(fonte.indexOf("if (S.nick !== PRINCIPAL) return;") > 0, true, 'as extras gravam caladas');
+});
+
+/* ---------- vigia 0.7.0: leitura do Mercado e do ranking, preço sugerido, tetos do Radar e lembretes (28/12, pedidos dela das 10h01, 10h18, 18h09 e 21h09) ---------- */
+caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura de mercado"; "se você já tem o formato da versão antiga, é para utilizar"): a vigia só pede telas de leitura, guarda as vendas, sugere preço com os detalhes e avisa teto sem folga, item novo, compra do Radar, saída do top 2.000, relógio do PvP e Passe', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const H = 3600e3, MIN = 60e3, t = new Date(2026, 11, 28, 15, 0).getTime();
+  igual(V.pedidoDeLeitura({ t: 'market.historicoGlobal', pagina: 0, seq: 900001, tipo: 'pokemon', moeda: 'orb' }), true, 'Tabela de preços: leitura');
+  igual(V.pedidoDeLeitura({ t: 'pvp.mensal', pagina: 19 }), true, 'ranking do mês: leitura');
+  for (const ruim of [{ t: 'market.comprar', id: 1 }, { t: 'market.criar' }, { t: 'market.cancelar', id: 1 }, { t: 'pvp.time.salvar' }, { t: 'market.meus', id: 5 }, { t: 'market.itens', preco: 1 }, null, 'market.meus'])
+    igual(V.pedidoDeLeitura(ruim), false, 'não sai: ' + JSON.stringify(ruim));
+  igual(V.agendaLeitura('Vortek77', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra lê só o dela e o resumo dos fragmentos');
+  igual(V.agendaLeitura('biafontenelle', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp', 'a principal também lê a Tabela de preços e o ranking');
+  igual(V.agendaLeitura('biafontenelle', t, { itens: t - MIN, meus: t - MIN, minhas: t - MIN, vendas: t - 2 * MIN, pvp: t - MIN }).length, 0, 'dentro do intervalo não pede de novo');
+  const S = V.estadoNovo(), D = V.diagNovo();
+  V.interpretar(JSON.stringify({ t: 'welcome', itensNossos: [{ id: 70013, nome: 'Bicycle Fragment' }], estado: { nick: 'biafontenelle', orbs: 11147, items: { 70013: 1, 70000: 6 }, passe: { ultimo: 20815, degrau: 20 }, pvp: { pontos: 2350, partidas: 1179, vitorias: 598, derrotas: 581, sequencia: 1, tierId: 'diamante', divisaoNum: 'III', decaiEm: t + 2 * H },
+    automation: { radar: { on: true, buscas: [{ id: 1, on: false, tipo: 'item', moeda: 'gold', precoGold: 55000000, itemId: 70000, compradas: 6 }, { id: 2, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 300, soShiny: true, comprar: 2 }, { id: 3, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 1500, busca: '+larvitar', soShiny: true, notaMin: 6, ivAtkMin: 11, comprar: 1 }] } } } }), S, D, t);
+  igual(V.interpretar('{"t":"market","aba":"itens","resumo":{"70013":{"anuncios":476,"unidades":784,"minGold":705800000,"minOrb":105},"70017":{"anuncios":125,"unidades":217,"minOrb":395},"70018":{"anuncios":2862,"minOrb":4}},"medias":{"70013":{"orb":{"media":92,"unidades":19461}},"70017":{"orb":{"media":423,"unidades":1306}}}}', S, D, t).length, 0, 'o resumo dos itens não avisa nada sozinho');
+  igual(V.conselhoItem(S, 70013, 1).texto, '1 Bicycle Fragment: menor anúncio aberto 105 Gemas (476 anúncios), média de 7 dias 92. Para vender logo, 104; sem pressa, 104.', 'conselho de item com as duas referências (formato real de 28/12 21h10)');
+  const drop = V.interpretar(JSON.stringify({ t: 'estado', estado: { items: { 70013: 2, 70018: 9 } } }), S, D, t);
+  igual(drop.length, 1, 'fragmento novo que vale 30 Gemas ou mais avisa; o de 4 Gemas não');
+  igual(/^📦 biafontenelle ganhou Bicycle Fragment\. Na mochila: 2 Bicycle Fragment/.test(drop[0].texto), true, 'texto do item novo');
+  const comprou = V.interpretar(JSON.stringify({ t: 'estado', estado: { automation: { radar: { on: true, buscas: [{ id: 1, on: false, tipo: 'item', moeda: 'gold', precoGold: 55000000, itemId: 70000, compradas: 6 }, { id: 2, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 300, soShiny: true, comprar: 2, compradas: 1 }, { id: 3, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 1500, busca: '+larvitar', soShiny: true, notaMin: 6, ivAtkMin: 11, comprar: 1 }] } } } }), S, D, t);
+  igual(comprou.map((x) => x.texto).join('|'), '🛒 O Radar da biafontenelle COMPROU pela busca "Qualquer Pokemon shiny até 300 Gemas" (1 no total). Veja no Histórico de compras o que veio e me avise antes de mexer nele.', 'compra do Radar vista pelo contador da busca');
+  const venda = (id, nome, nota, bruto, atk, extra) => Object.assign({ id, descricao: nome, tipo: 'pokemon', moeda: 'orb', bruto, vendedor: 'a' + id, comprador: 'b' + id, em: t - H, pokemonId: id, ficha: { nome, nota, level: 20, shiny: true, quality: 1.2, potencia: 1, ivs: { hp: 9, atk, def: 9, spAtk: 9, spDef: 9, speed: 9 } } }, extra || {});
+  const pagina = [venda(1, 'Larvitar', 6.1, 5500, 25), venda(2, 'Pupitar', 6.3, 2200, 9), venda(3, 'Tyranitar', 6.0, 2978, 12), venda(4, 'Larvitar', 6.2, 3500, 22), venda(5, 'Tyranitar', 6.6, 9000, 30), venda(6, 'Larvitar', 6.4, 6500, 15), venda(7, 'Larvitar', 6.2, 8000, 18),
+    { id: 8, descricao: '26× Earth Stone', tipo: 'item', moeda: 'gold', bruto: 1533168, em: t, ficha: null }, venda(9, 'Furious Scizor', 3.58, 4, 20, { ficha: { nome: 'Furious Scizor', nota: 3.58, level: 100, shiny: false, quality: 1.767, potencia: 2, ivs: { hp: 26, atk: 20, def: 8, spAtk: 32, spDef: 4, speed: 25 } } }), venda(10, 'Zubat', 2.0, 1, 5, { ficha: { nome: 'Zubat', nota: 2, shiny: false, potencia: 1 } })];
+  V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, porPagina: 30, temMais: true, linhas: pagina }), S, D, t);
+  igual(S.vendas.length, 8, 'ficam as vendas em Gemas de shiny e de nota 3,5+; item em Coins e comum de nota 2 não');
+  igual(S.pedirMais, 1, 'página inteira de vendas novas: pede a seguinte');
+  V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, temMais: true, linhas: pagina }), S, D, t); 
+  igual(S.vendas.length, 8, 'a mesma venda não entra duas vezes');
+  igual(V.textoPreco(V.precoSugerido(S.vendas, { nome: 'Larvitar', nota: 6.2, shiny: true }, t)), 'menos de 5 vendas parecidas na base: sem preço sugerido', 'com 4 Larvitar parecidos ainda não sugere');
+  V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 1, temMais: false, linhas: [venda(11, 'Larvitar', 6.0, 4500, 28), venda(12, 'Larvitar', 6.5, 7000, 26)] }), S, D, t);
+  igual(V.textoPreco(V.precoSugerido(S.vendas, { nome: 'Larvitar', nota: 6.2, shiny: true }, t)), '6 vendas parecidas em 7 dias, de 4.500 a 7.000, mediana 6.500 Gemas', 'preço sugerido com a base e a faixa');
+  igual(V.tetosRadar(S, t).length, 0, 'teto de 1.500 com a segunda venda mais barata (ATK 11+) a 3.500: tem folga');
+  V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, temMais: false, linhas: [venda(13, 'Larvitar', 6.0, 1500, 14), venda(14, 'Pupitar', 6.1, 1600, 13)] }), S, D, t);
+  const teto = V.tetosRadar(S, t);
+  igual(teto.length, 1, 'duas vendas da classe a 1.500 e 1.600: o teto de 1.500 ficou sem folga');
+  igual(/busca "Família de Larvitar shiny, nota 6\+ até 1\.500 Gemas": o teto ficou sem folga\. Em 7 dias foram 10 vendas dessa classe e a segunda mais barata saiu a 1\.600 \(1\.440 líquidos\)/.test(teto[0].texto), true, 'texto do teto com a conta');
+  S.itensMercado.medias[70017].orb.media = 372;
+  igual(/Fragmento de Ovo Shiny está em 372 Gemas/.test(V.tetosRadar(S, t).map((x) => x.texto).join(' ')), true, 'piso: avisa quando o fragmento chega perto de 380, número dela');
+  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'historico', linhas: [{ id: 50, descricao: 'Charizard Nv 1532', bruto: 199, moeda: 'orb', comprador: 'fulano' }] }), S, D, t).length, 0, 'a primeira leitura das minhas vendas só marca o ponto');
+  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'historico', linhas: [{ id: 51, descricao: 'Bicycle Fragment', bruto: 104, moeda: 'orb', comprador: 'beltrano' }, { id: 50, descricao: 'Charizard Nv 1532', bruto: 199, moeda: 'orb' }] }), S, D, t).map((x) => x.texto).join('|'), '💰 biafontenelle vendeu Bicycle Fragment por 104 Gemas para beltrano.', 'venda nova avisa uma vez');
+  const mensal = (pagina, linhas) => JSON.stringify({ t: 'pvpMensal', mes: '2027-01', fimEm: t + 30 * 24 * H, pool: 1035040, partidasMin: 10, faixas: [], eu: { pos: null, pontos: S.pvpPontosTeste, partidas: 1178, vitorias: 597, derrotas: 581 }, tabela: { pagina, porPagina: 100, total: 2500, linhas } });
+  S.pvpPontosTeste = 2341;
+  igual(V.interpretar(mensal(19, [[1999, 1999, 'x', 2400, 1, 1, 2, ''], [2000, 2000, 'y', 2398, 1, 1, 2, '']]), S, D, t).length, 0, 'primeira leitura do corte: só anota (fora, folga de 57)');
+  igual(S.pvpMensal.corte.pontos + '/' + S.pvpDentro, '2398/false', 'corte do 2.000º lido da página 19');
+  S.pvpPontosTeste = 2410;
+  igual(V.interpretar(mensal(0, [[1, 1, 'aXt', 3156, 555, 359, 914, '']]), S, D, t + MIN).map((x) => x.texto).join('|'), '🏆 PvP Mensal: você ENTROU no top 2.000. 2.410 pontos contra 2.398 do 2.000º (folga de +12).', 'entrou no top 2.000');
+  const p1 = V.problemas(S, t).map((x) => x.chave.replace(/_.*/, ''));
+  igual(p1.indexOf('pvprelogio') >= 0, true, 'relógio de inatividade a 2 h: avisa');
+  igual(p1.indexOf('passe20815') >= 0, false, 'Passe resgatado hoje: não lembra');
+  S.retrato.passe.ultimo = 20814;
+  igual(V.problemas(S, t).some((x) => /^passe/.test(x.chave)), false, 'às 15h ainda não lembra do Passe');
+  igual(V.problemas(S, new Date(2026, 11, 28, 21, 30).getTime()).filter((x) => /^passe/.test(x.chave)).map((x) => x.texto).join(''), '📅 biafontenelle: o prêmio do Passe de hoje ainda não foi resgatado. O dia vira à meia-noite.', 'às 21h30 lembra do Passe não resgatado');
+  const rel = V.relatorioTxt(S, t);
+  for (const pedaco of ['== PvP', 'folga 12', '== Radar do RMT', 'ligada: Família de Larvitar shiny, nota 6+ até 1.500 Gemas, compra 1', '== Mochila que tem preço no Mercado', '2 Bicycle Fragment: menor anúncio aberto 105 Gemas', 'Base de vendas em Gemas'])
+    igual(rel.indexOf(pedaco) >= 0, true, 'o relatório traz: ' + pedaco);
 });

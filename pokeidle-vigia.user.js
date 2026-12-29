@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.6.1
+// @version      0.7.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.6.1';
+  const VERSAO = '0.7.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -28,7 +28,9 @@
      e avisos no Telegram caso eu precise tomar alguma providência".
      Base: resposta da equipe no Discord em 28/12/2026 09h46, itens B e C ("script que lê minha conta no jogo e me avisa no Telegram").
      Regra do jogo desde 27/12/2026: nada de fora pode jogar, clicar, negociar ou mandar comandos.
-     Por isso este arquivo não manda nada pela conexão do jogo, não clica e não faz pedido ao servidor do jogo.
+     Este arquivo não clica, não compra, não vende, não anuncia, não entra em sorteio e não muda nada na conta.
+     Desde a 0.7.0 ele PEDE ao jogo, sozinho, cinco telas de leitura (lista em LEITURAS): itens do Mercado, meus anúncios, minhas vendas,
+     Tabela de preços e ranking do PvP Mensal. São os itens E e F da resposta da equipe ("ok" e "ok, só leitura"). Nenhum outro pedido sai.
      Desde a 0.4.0 ele também OLHA o que o próprio jogo envia (só o nome do tipo e uma amostra), repassando o dado sem mudar nada,
      para eu saber como o jogo pede as telas de Mercado e de ranking quando ela mesma abre.
      As únicas saídas de rede são api.telegram.org (avisos), hc-ping.com (sinal de vida do computador) e api.github.com (relatório no repositório privado dela). */
@@ -169,7 +171,13 @@
       let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
       fundirEstado(S, o.estado, agoraT);
       guardarEstado(S, o.estado, tipo === 'welcome');
+      if (tipo === 'welcome') { try { S.nomesItem = nomesDeItens(o); } catch (e) { /* nada */ } }
+      try { for (const a of mudancasDoEstado(S, o.estado, tipo === 'welcome')) avisos.push(a); } catch (e) { /* nada */ }
       return avisos;
+    }
+    if (tipo === 'market') {
+      let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
+      return lerMercado(S, o, agoraT);
     }
     if (tipo === 'mercado.radar') {
       let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
@@ -178,8 +186,7 @@
     }
     if (tipo === 'pvpMensal') {
       let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
-      S.pvpMensal = { lidoEm: agoraT, mes: o.mes, fimEm: o.fimEm, pool: o.pool, faixas: o.faixas, eu: o.eu, total: o.tabela && o.tabela.total };
-      return avisos;
+      return lerPvpMensal(S, o, agoraT);
     }
     if (tipo !== 'batalha') return avisos;
     if (txt.indexOf('"k":"capturado"') < 0 && txt.indexOf('"k":"market') < 0 && txt.indexOf('"shiny":true') < 0) {
@@ -211,6 +218,10 @@
     if (!S.nick) return out;
     if (S.msgEm && agoraT - S.msgEm > MUDA_MIN * MIN) out.push({ chave: 'muda', texto: '⚠️ ' + nick + ': há ' + Math.round((agoraT - S.msgEm) / MIN) + ' min o jogo não manda nada para a aba. A conexão pode ter caído: olhe a aba e, se preciso, dê F5.' });
     else if (S.xpEm && agoraT - S.xpEm > PARADA_MIN * MIN) out.push({ chave: 'parada', texto: '⚠️ ' + nick + ': há ' + Math.round((agoraT - S.xpEm) / MIN) + ' min sem ganhar XP. Confira se a conta está caçando (pode estar no Centro, na Torre ou sem bola).' });
+    const r = S.retrato || {}, dia = Math.floor((agoraT - 3 * H) / (24 * H)), hora = new Date(agoraT - 3 * H).getUTCHours();
+    if (r.pvp && r.pvp.decaiEm && (r.pvp.pontos || 0) >= 1500 && r.pvp.decaiEm - agoraT > 0 && r.pvp.decaiEm - agoraT < 3 * H) out.push({ chave: 'pvprelogio', texto: '⏰ PvP da ' + nick + ': faltam ' + Math.floor((r.pvp.decaiEm - agoraT) / H) + ' h ' + Math.floor(((r.pvp.decaiEm - agoraT) % H) / MIN) + ' min para o relógio de inatividade (sem ranqueada, cai para menos de 1.500 PR). Confira se a Fila PvP está ligada.' });
+    if (r.passe && typeof r.passe.ultimo === 'number' && hora >= 21 && r.passe.ultimo < dia) out.push({ chave: 'passe' + dia, texto: '📅 ' + nick + ': o prêmio do Passe de hoje ainda não foi resgatado. O dia vira à meia-noite.' });
+    try { for (const t of tetosRadar(S, agoraT)) out.push({ chave: t.chave + '_' + dia, texto: t.texto }); } catch (e) { /* nada */ }
     const b = S.bolaEmUso;
     if (b && typeof S.balls[b] === 'number' && S.balls[b] < BOLA_BAIXA && agoraT - (S.arremessoEm || 0) < 30 * MIN) out.push({ chave: 'bola', texto: '⚠️ ' + nick + ': a bola em uso está em ' + fmt(S.balls[b]) + '. Confira o Repor itens.' });
     return out;
@@ -224,6 +235,7 @@
       'Última mensagem do jogo há ' + idade(S.msgEm) + '; último ganho de XP há ' + idade(S.xpEm),
       'Capturas vistas desde que a aba abriu: ' + S.capturas,
       'Sinal de vida (Healthchecks): ' + (D.sinal ? 'link colado' : 'sem link'),
+      'Pedidos de leitura feitos ao jogo: ' + (Object.keys(D.pedidos || {}).map((k) => k + ' ' + D.pedidos[k]).join(', ') || 'nenhum') + '; vendas na base: ' + (S.vendas ? S.vendas.length : 0),
       'Mensagens por tipo: ' + Object.keys(D.tipos).map((k) => k + ' ' + D.tipos[k]).join(', '),
       'Eventos de batalha vistos: ' + (Object.keys(D.eventos).map((k) => k + ' ' + D.eventos[k]).join(', ') || 'nenhum com captura, Mercado ou shiny')
     ].join('\n');
@@ -266,20 +278,215 @@
     return '⚠️ Relatórios no GitHub: ' + (CONTAS.length - faltou.length) + ' de ' + CONTAS.length + '. Faltou ' +
       faltou.map((n) => n + (horas[n] ? ' (último às ' + hm(horas[n]) + ')' : ' (nunca gravou)')).join(', ') + '. Confira se a aba está aberta e se a vigia dela está na versão ' + VERSAO + ' ou mais nova.';
   }
-  const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0 });
-  const diagNovo = () => ({ tipos: {}, eventos: {}, amostras: {}, porTipo: {}, chaves: {}, saida: {}, saidaAmostra: {} });
+  /* ===== LEITURA DO MERCADO E DO RANKING (0.7.0, 28/12/2026) =====
+     Decide: quais telas o vigia pede ao jogo e de quanto em quanto tempo. Pedido dela em 28/12/2026 18h09 ("pegar tudo, analisar os preços
+     do mercado, leitura de mercado") e 21h09 ("se você já tem o formato da versão antiga, é para utilizar"). Os pedidos são os mesmos que o
+     jogo fez quando ela abriu as telas em 28/12 (amostras no diagnóstico) e os mesmos do monitor antigo. Só a principal lê a Tabela de
+     preços e o ranking; cada conta lê os próprios anúncios, as próprias vendas e o resumo dos fragmentos. */
+  const LEITURAS = ['market.itens', 'market.meus', 'market.historico', 'market.historicoGlobal', 'pvp.mensal'];
+  const CAMPOS_LEITURA = ['t', 'pagina', 'seq', 'tipo', 'moeda', 'soShiny', 'elementos', 'categoria'];
+  function pedidoDeLeitura(o) {
+    return !!o && typeof o === 'object' && LEITURAS.indexOf(o.t) >= 0 && Object.keys(o).every((k) => CAMPOS_LEITURA.indexOf(k) >= 0);
+  }
+  const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN };
+  function agendaLeitura(nick, agoraT, ult) {
+    const out = [], vence = (k) => agoraT - (ult[k] || 0) >= RITMO[k];
+    if (vence('itens')) out.push({ chave: 'itens', pedidos: [{ t: 'market.itens', elementos: [], categoria: 'fragment' }] });
+    if (vence('meus')) out.push({ chave: 'meus', pedidos: [{ t: 'market.meus' }] });
+    if (vence('minhas')) out.push({ chave: 'minhas', pedidos: [{ t: 'market.historico', pagina: 0 }] });
+    if (nick === PRINCIPAL) {
+      if (vence('vendas')) out.push({ chave: 'vendas', pedidos: [{ t: 'market.historicoGlobal', pagina: 0, tipo: 'pokemon', moeda: 'orb' }] });
+      if (vence('pvp')) out.push({ chave: 'pvp', pedidos: [{ t: 'pvp.mensal', pagina: 0 }, { t: 'pvp.mensal', pagina: 19 }] });
+    }
+    return out;
+  }
+  /* base de vendas: só Gemas, só pokemon que pode valer anúncio (shiny, P4+, nota 3,5+) */
+  function guardarVendaGlobal(S, l) {
+    if (!l || !l.id || S.vendaIds[l.id]) return false;
+    S.vendaIds[l.id] = 1;
+    const f = l.ficha;
+    if (l.tipo !== 'pokemon' || l.moeda !== 'orb' || !f || !(l.bruto > 0) || !pokemonVale(f)) return true;
+    S.vendas.push({ id: l.id, em: l.em || 0, nome: String(f.nome || ''), level: f.level || 0, nota: Number(f.nota) || 0, pot: f.potencia || 1, q: Number(f.quality) || 0, sh: f.shiny ? 1 : 0, ivs: f.ivs ? ORDEM_IV.map((k) => Number(f.ivs[k]) || 0) : null, bruto: l.bruto, de: String(l.vendedor || ''), para: String(l.comprador || '') });
+    return true;
+  }
+  function podarVendas(S, agoraT) {
+    S.vendas = S.vendas.filter((v) => agoraT - v.em <= 8 * 24 * H).slice(-8000);
+    const ids = Object.keys(S.vendaIds);
+    if (ids.length > 30000) { S.vendaIds = {}; for (const v of S.vendas) S.vendaIds[v.id] = 1; }
+  }
+  const quantil = (a, p) => a[Math.min(a.length - 1, Math.floor(p * a.length))];
+  /* vendas parecidas: mesma espécie, shiny igual, nota a até 0,4 de distância, últimos 7 dias, sem venda de um nick para ele mesmo */
+  function parecidas(vendas, f, agoraT) {
+    const nota = Number(f.nota) || 0;
+    return vendas.filter((v) => v.nome === f.nome && !!v.sh === !!f.shiny && Math.abs(v.nota - nota) <= 0.4 && agoraT - v.em <= 7 * 24 * H && v.de !== v.para).map((v) => v.bruto).sort((a, b) => a - b);
+  }
+  function precoSugerido(vendas, f, agoraT) {
+    const p = parecidas(vendas, f, agoraT);
+    return p.length < 5 ? null : { n: p.length, p25: quantil(p, 0.25), mediana: quantil(p, 0.5), p75: quantil(p, 0.75) };
+  }
+  const textoPreco = (ps) => (ps ? ps.n + ' vendas parecidas em 7 dias, de ' + fmt(ps.p25) + ' a ' + fmt(ps.p75) + ', mediana ' + fmt(ps.mediana) + ' Gemas' : 'menos de 5 vendas parecidas na base: sem preço sugerido');
+  /* nomes dos itens, tirados do que o jogo manda ao entrar; os dois de baixo vieram do preço batendo com o print dela de 28/12 */
+  const NOME_ITEM_FIXO = { 70013: 'Fragmento de Bicicleta', 70017: 'Fragmento de Ovo Shiny' };
+  function nomesDeItens(w) {
+    const out = {};
+    const ver = (x, prof) => {
+      if (!x || typeof x !== 'object' || prof > 4) return;
+      if (Array.isArray(x)) { for (const y of x) ver(y, prof + 1); return; }
+      const id = x.id !== undefined ? x.id : x.itemId, nome = x.nome || x.name;
+      if (/^[0-9]+$/.test(String(id)) && typeof nome === 'string' && nome && out[id] === undefined) out[id] = nome;
+      for (const k of Object.keys(x)) {
+        const y = x[k];
+        if (y && typeof y === 'object' && /^[0-9]+$/.test(k) && typeof (y.nome || y.name) === 'string' && out[k] === undefined) out[k] = y.nome || y.name;
+        ver(y, prof + 1);
+      }
+    };
+    for (const k of ['itensNossos', 'itensTipos', 'itensCompraveis', 'pedrasEvolucao']) ver(w && w[k], 0);
+    return out;
+  }
+  const nomeItem = (S, id) => (S.nomesItem && S.nomesItem[id]) || NOME_ITEM_FIXO[id] || 'item ' + id;
+  /* conselho de preço de item. Decide: o texto, com as duas referências do jogo. Pedido dela em 28/12 10h18: "eu quero que me indique qual é
+     o preço que eu tenho que anunciar" e "é para botar os detalhes também". Não é regra de venda: ela escolhe e anuncia. */
+  function conselhoItem(S, id, qtd) {
+    const im = S.itensMercado || {}, r = (im.resumo || {})[id], m = ((im.medias || {})[id] || {}).orb;
+    if (!r || !(r.minOrb > 0)) return null;
+    const media = m && m.media > 0 ? Math.round(m.media) : null, logo = Math.max(1, r.minOrb - 1);
+    return { min: r.minOrb, media, texto: fmt(qtd) + ' ' + nomeItem(S, id) + ': menor anúncio aberto ' + fmt(r.minOrb) + ' Gemas (' + fmt(r.anuncios) + ' anúncios)' + (media ? ', média de 7 dias ' + fmt(media) : '') + '. Para vender logo, ' + fmt(logo) + '; sem pressa, ' + fmt(Math.max(logo, media || 0)) + '.' };
+  }
+  /* buscas do Radar: texto e vigia do teto. Decide: quando avisar que um teto ficou sem folga. Pedido dela em 28/12 10h01: "essa ordem de
+     compra do Larvitar tem que ficar sendo analisada, e caso o bot identifique que esses valores já não são mais válidos, me avisar".
+     Família: a segunda venda mais barata da classe (tirando erro de preço), menos 10% de comissão, tem de ficar 15% acima do teto.
+     Piso: número dela, "só mexe se chegar perto de 380" no Fragmento de Ovo Shiny (média de 7 dias). */
+  const FAMILIAS = { larvitar: ['Larvitar', 'Pupitar', 'Tyranitar'], charmander: ['Charmander', 'Charmeleon', 'Charizard'], dratini: ['Dratini', 'Dragonair', 'Dragonite'] };
+  const IV_DA_BUSCA = { ivHpMin: 0, ivAtkMin: 1, ivDefMin: 2, ivSpAtkMin: 3, ivSpDefMin: 4, ivSpeedMin: 5, ivSpdMin: 5 };
+  const PISO_FRAGMENTO = 380;
+  function buscaTxt(S, b) {
+    if (b.tipo === 'item') return nomeItem(S, b.itemId) + ' até ' + fmt(b.moeda === 'orb' ? b.precoOrb : b.precoGold) + ' ' + moedaTxt(b.moeda);
+    const fam = String(b.busca || '').replace(/^\+/, '');
+    return (fam ? 'Família de ' + fam.charAt(0).toUpperCase() + fam.slice(1) : 'Qualquer Pokemon') + (b.soShiny ? ' shiny' : '') + (b.notaMin ? ', nota ' + virg(b.notaMin, 1) + '+' : '') + ' até ' + fmt(b.moeda === 'orb' ? b.precoOrb : b.precoGold) + ' ' + moedaTxt(b.moeda);
+  }
+  function vendasDaBusca(vendas, b, agoraT) {
+    const fam = FAMILIAS[String(b.busca || '').replace(/^\+/, '').toLowerCase()];
+    if (!fam) return null;
+    return vendas.filter((v) => {
+      if (fam.indexOf(v.nome) < 0 || (b.soShiny && !v.sh) || v.nota < (b.notaMin || 0) || agoraT - v.em > 7 * 24 * H || v.de === v.para) return false;
+      for (const k of Object.keys(IV_DA_BUSCA)) if (b[k] && !(v.ivs && v.ivs[IV_DA_BUSCA[k]] >= b[k])) return false;
+      return true;
+    }).map((v) => v.bruto).sort((x, y) => x - y);
+  }
+  function tetosRadar(S, agoraT) {
+    const out = [], radar = S.retrato && S.retrato.automation && S.retrato.automation.radar;
+    for (const b of (radar && radar.buscas) || []) {
+      if (!b || !b.on || b.tipo !== 'pokemon' || b.moeda !== 'orb' || !b.comprar) continue;
+      if (!b.busca) {
+        const id = Object.keys(S.nomesItem || {}).find((k) => /ovo.*shiny|shiny.*egg/i.test(S.nomesItem[k])) || 70017, m = (((S.itensMercado || {}).medias || {})[id] || {}).orb;
+        if (b.soShiny && m && m.media > 0 && m.media <= PISO_FRAGMENTO) out.push({ chave: 'teto' + b.id, texto: '📉 Radar da ' + S.nick + ', busca "' + buscaTxt(S, b) + '": o ' + nomeItem(S, id) + ' está em ' + fmt(m.media) + ' Gemas na média de 7 dias (você disse para olhar o teto se chegasse perto de ' + PISO_FRAGMENTO + '). Vendido, ele rende ' + fmt(m.media * 0.85) + ' líquidos.' });
+        continue;
+      }
+      const p = vendasDaBusca(S.vendas, b, agoraT);
+      if (!p || p.length < 5) continue;
+      const limpos = p.filter((x) => x >= quantil(p, 0.5) * 0.2), segundo = limpos[Math.min(1, limpos.length - 1)], liquido = Math.round(segundo * 0.9);
+      if (liquido < b.precoOrb * 1.15) out.push({ chave: 'teto' + b.id, texto: '📉 Radar da ' + S.nick + ', busca "' + buscaTxt(S, b) + '": o teto ficou sem folga. Em 7 dias foram ' + p.length + ' vendas dessa classe e a segunda mais barata saiu a ' + fmt(segundo) + ' (' + fmt(liquido) + ' líquidos). Mediana ' + fmt(quantil(p, 0.5)) + '. Vale baixar o teto ou desligar a busca.' });
+    }
+    return out;
+  }
+  /* o que mudou no estado e pede aviso: item novo que vale anunciar e compra feita pelo Radar */
+  function mudancasDoEstado(S, e, inteiro) {
+    const out = [];
+    if (e && e.items && typeof e.items === 'object') {
+      if (!inteiro && S.itens) {
+        for (const id of Object.keys(e.items)) {
+          const antes = S.itens[id] || 0, agoraQ = Number(e.items[id]) || 0, c = agoraQ > antes ? conselhoItem(S, id, agoraQ) : null;
+          if (c && c.min >= 30) out.push({ chave: 'item' + id + '_' + agoraQ, texto: '📦 ' + S.nick + ' ganhou ' + nomeItem(S, id) + '. Na mochila: ' + c.texto });
+        }
+      }
+      S.itens = Object.assign(inteiro ? {} : S.itens || {}, e.items);
+    }
+    const radar = e && e.automation && e.automation.radar;
+    if (radar && Array.isArray(radar.buscas)) {
+      const novo = {};
+      for (const b of radar.buscas) {
+        novo[b.id] = b.compradas || 0;
+        if (!inteiro && S.radarComp && novo[b.id] > (S.radarComp[b.id] || 0)) out.push({ chave: 'radarcomprou' + b.id + '_' + novo[b.id], texto: '🛒 O Radar da ' + S.nick + ' COMPROU pela busca "' + buscaTxt(S, b) + '" (' + novo[b.id] + ' no total). Veja no Histórico de compras o que veio e me avise antes de mexer nele.' });
+      }
+      S.radarComp = novo;
+    }
+    return out;
+  }
+  /* respostas do Mercado ("market", pela aba) e do ranking */
+  function lerMercado(S, o, agoraT) {
+    const out = [], nick = S.nick || 'conta';
+    if (o.aba === 'itens') S.itensMercado = { em: agoraT, resumo: o.resumo || {}, medias: o.medias || {} };
+    else if (o.aba === 'meus') S.meus = { em: agoraT, linhas: (o.linhas || []).map((l) => ({ id: l.id, tipo: l.tipo, itemId: l.itemId, qtd: l.qtd, preco: l.preco, moeda: l.moeda, expiraEm: l.expiraEm, ficha: l.ficha ? { nome: l.ficha.nome, level: l.ficha.level, nota: l.ficha.nota, potencia: l.ficha.potencia, quality: l.ficha.quality, shiny: !!l.ficha.shiny, ivs: l.ficha.ivs } : null })) };
+    else if (o.aba === 'historico') {
+      let maior = S.vendaVista || 0;
+      for (const l of o.linhas || []) {
+        if (!l || !l.id) continue;
+        if (S.vendaVista !== null && S.vendaVista !== undefined && l.id > S.vendaVista) out.push({ chave: 'minhavenda' + l.id, texto: '💰 ' + nick + ' vendeu ' + String(l.descricao || 'um anúncio') + ' por ' + fmt(l.bruto || 0) + ' ' + moedaTxt(l.moeda) + (l.comprador ? ' para ' + l.comprador : '') + '.' });
+        if (l.id > maior) maior = l.id;
+      }
+      S.vendaVista = maior;
+    } else if (o.aba === 'historicoGlobal') {
+      let novas = 0; const linhas = o.linhas || [];
+      for (const l of linhas) if (guardarVendaGlobal(S, l)) novas += 1;
+      S.vendasLidasEm = agoraT;
+      if (linhas.length && novas === linhas.length && o.temMais && (o.pagina || 0) < 2) S.pedirMais = (o.pagina || 0) + 1;
+    }
+    return out;
+  }
+  function lerPvpMensal(S, o, agoraT) {
+    const out = [], t = o.tabela || {}, linhas = t.linhas || [];
+    S.pvpMensal = Object.assign(S.pvpMensal || {}, { lidoEm: agoraT, mes: o.mes, fimEm: o.fimEm, pool: o.pool, faixas: o.faixas, eu: o.eu, total: t.total, partidasMin: o.partidasMin });
+    if (t.pagina === 19 && linhas.length) { const u = linhas[linhas.length - 1]; S.pvpMensal.corte = { pos: u[0], pontos: u[3], em: agoraT }; }
+    const pm = S.pvpMensal;
+    if (pm.eu && pm.corte && typeof pm.eu.pontos === 'number' && (pm.eu.partidas || 0) >= (pm.partidasMin || 0)) {
+      const dentro = pm.eu.pontos >= pm.corte.pontos, folga = pm.eu.pontos - pm.corte.pontos;
+      if (S.pvpDentro !== undefined && S.pvpDentro !== null && dentro !== S.pvpDentro) out.push({ chave: 'pvp' + (dentro ? 'in' : 'out') + Math.floor(agoraT / (6 * H)), texto: (dentro ? '🏆 PvP Mensal: você ENTROU no top 2.000. ' : '🏆 PvP Mensal: você SAIU do top 2.000. ') + fmt(pm.eu.pontos) + ' pontos contra ' + fmt(pm.corte.pontos) + ' do ' + fmt(pm.corte.pos) + 'º (folga de ' + (folga >= 0 ? '+' : '') + fmt(folga) + ').' });
+      S.pvpDentro = dentro;
+    }
+    return out;
+  }
+  /* relatório legível de uma conta, para o chat ler no repositório */
+  function relatorioTxt(S, agoraT) {
+    const L = [], r = S.retrato || {}, hm = (t) => (t ? new Date(t).toLocaleString('pt-BR').slice(0, 17) : '?');
+    const bloco = (titulo, f) => { try { const x = f(); if (x && x.length) { L.push('', '== ' + titulo); for (const y of x) L.push(y); } } catch (e) { L.push('', '== ' + titulo, '(erro ao montar: ' + String(e && e.message).slice(0, 80) + ')'); } };
+    L.push('Vigia ' + VERSAO + ', ' + (S.nick || '?') + ', ' + hm(agoraT));
+    L.push('Treinadora Nv ' + (S.level || '?') + '; Gemas ' + (S.orbs === null ? '?' : fmt(S.orbs)) + '; Coins ' + (S.gold === null ? '?' : fmt(S.gold)) + '; caça ' + (r.huntSlug || '?') + '; Outland selecionada ' + (r.outlandTier ? r.outlandTier - 100 : '?'));
+    L.push('Bolas: ' + JSON.stringify(S.balls) + '; Depot ' + ((r.teto || {}).depot || 0) + ', Coleção ' + ((r.teto || {}).colecao || 0));
+    bloco('Passe e ovo', () => {
+      const dia = Math.floor((agoraT - 3 * H) / (24 * H)), p = r.passe, c = r.chocadeira, o = [];
+      if (p) o.push('Passe: ' + (p.ultimo >= dia ? 'resgatado hoje' : 'AINDA NÃO resgatado hoje') + ' (degrau ' + p.degrau + ')');
+      for (const ovo of (c && c.ovos) || []) o.push('Ovo ' + String(ovo.ovo).toUpperCase() + ' nasce em ' + hm(ovo.fim));
+      return o;
+    });
+    bloco('PvP', () => {
+      const p = r.pvp, pm = S.pvpMensal, o = [];
+      if (p && p.partidas) o.push('Semana: ' + fmt(p.pontos) + ' PR, ' + (p.tierId || '') + ' ' + (p.divisaoNum || '') + ', ' + p.vitorias + ' V e ' + p.derrotas + ' D, sequência ' + p.sequencia + (p.decaiEm ? '; relógio de inatividade em ' + hm(p.decaiEm) : ''));
+      if (pm && pm.eu) o.push('Mensal (' + pm.mes + ', lido ' + hm(pm.lidoEm) + '): ' + fmt(pm.eu.pontos) + ' pontos, ' + pm.eu.vitorias + ' V e ' + pm.eu.derrotas + ' D' + (pm.corte ? '; o ' + fmt(pm.corte.pos) + 'º tem ' + fmt(pm.corte.pontos) + ', folga ' + fmt(pm.eu.pontos - pm.corte.pontos) : '; corte ainda não lido'));
+      return o;
+    });
+    bloco('Radar do RMT', () => (((r.automation || {}).radar || {}).buscas || []).map((b) => (b.on ? 'ligada' : 'desligada') + ': ' + buscaTxt(S, b) + (b.comprar ? ', compra ' + b.comprar : '') + ', já comprou ' + (b.compradas || 0)).concat(tetosRadar(S, agoraT).map((x) => x.texto)));
+    bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
+    bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
+    bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + textoPreco(precoSugerido(S.vendas, p, agoraT)) + ')'));
+    L.push('', 'Base de vendas em Gemas (shiny, P4+ e nota 3,5+): ' + S.vendas.length + ' guardadas; última leitura ' + hm(S.vendasLidasEm) + '. Resumo dos itens lido ' + hm((S.itensMercado || {}).em) + '.');
+    return L.join('\n');
+  }
+  const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0, vendas: [], vendaIds: {}, vendaVista: null, pedirMais: 0 });
+  const diagNovo = () => ({ tipos: {}, eventos: {}, amostras: {}, porTipo: {}, chaves: {}, saida: {}, saidaAmostra: {}, pedidos: {} });
   function diagnosticoTxt(S, D, agoraT) {
     return JSON.stringify({ versao: VERSAO, quando: new Date(agoraT).toISOString(), situacao: situacaoTxt(S, D, agoraT), estado: { nick: S.nick, level: S.level, gold: S.gold, orbs: S.orbs, balls: S.balls, capturas: S.capturas }, diag: D }, null, 1);
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS });
     return;
   }
 
   /* ===== NAVEGADOR ===== */
   const agora = () => Date.now();
   const S = estadoNovo(), D = diagNovo();
+  let wsJogo = null, enviarDoJogo = null;
+  try { S.vendas = ler('vendas', []) || []; for (const v of S.vendas) S.vendaIds[v.id] = 1; S.vendaVista = ler('vendaVista', null); } catch (e) { S.vendas = []; }
   const ler = (k, padrao) => { try { const v = GM_getValue(k, null); return v === null || v === undefined ? padrao : v; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { GM_setValue(k, v); } catch (e) { /* nada */ } };
 
@@ -322,7 +529,29 @@
     let avisos = [];
     try { avisos = interpretar(dado, S, D, agora()); } catch (e) { /* nada */ }
     for (const a of avisos) avisarUmaVez((S.nick || '') + '|' + a.chave, a.texto, 3 * 24 * H);
+    if (S.pedirMais) { const pg = S.pedirMais; S.pedirMais = 0; pedir({ t: 'market.historicoGlobal', pagina: pg, tipo: 'pokemon', moeda: 'orb' }); }
+    if (S.vendaVista !== vendaVistaGravada) { vendaVistaGravada = S.vendaVista; gravar('vendaVista', S.vendaVista); }
   }
+  /* ===== PEDIDOS DE LEITURA AO JOGO (0.7.0) =====
+     Decide: nada. Só manda o que pedidoDeLeitura aceita, um pedido a cada 5 segundos, pela mesma conexão e do mesmo jeito que a tela do jogo. */
+  let vendaVistaGravada = S.vendaVista, seqLeitura = 900000;
+  const filaLeitura = [], ultLeitura = {};
+  function pedir(o) {
+    if (!pedidoDeLeitura(o)) return;
+    if (!ler('leituraOn', true)) return;
+    if (/^market\.historico/.test(o.t)) o.seq = seqLeitura++;
+    if (filaLeitura.length < 20) filaLeitura.push(o);
+  }
+  setInterval(() => {
+    const o = filaLeitura.shift();
+    if (!o || !pedidoDeLeitura(o) || !wsJogo || wsJogo.readyState !== 1 || !enviarDoJogo) return;
+    try { enviarDoJogo.call(wsJogo, JSON.stringify(o)); D.pedidos[o.t] = (D.pedidos[o.t] || 0) + 1; } catch (e) { /* nada */ }
+  }, 5e3);
+  setInterval(() => {
+    if (!S.nick || !S.msgEm || agora() - S.msgEm > MIN) return;
+    for (const a of agendaLeitura(S.nick, agora(), ultLeitura)) { ultLeitura[a.chave] = agora(); for (const p of a.pedidos) pedir(p); }
+  }, 30e3);
+  setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); } catch (e) { /* nada */ } }, 10 * MIN);
   try {
     const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const P = W.WebSocket && W.WebSocket.prototype;
@@ -332,10 +561,11 @@
         if (ws.__vigia) return;
         try { Object.defineProperty(ws, '__vigia', { value: true }); } catch (e) { return; }
         if (!/pokeidle\.io/.test(String(ws.url || ''))) return;
+        wsJogo = ws;
         addOrig.call(ws, 'message', (e) => receber(e.data));
       };
       P.addEventListener = function (tipo, fn, op) { escutar(this); return addOrig.call(this, tipo, fn, op); };
-      const enviarDoJogo = P.send;
+      enviarDoJogo = P.send;
       P.send = function (dado) {
         try { if (this.__vigia && /pokeidle\.io/.test(String(this.url || ''))) olharSaida(D, dado); } catch (e) { /* nada */ }
         return enviarDoJogo.call(this, dado);
@@ -403,10 +633,15 @@
     if (!S.nick) return (fim || (() => {}))({ ok: false, motivo: 'ainda não li o nome da conta' });
     ghSubir('vigia/' + S.nick + '/diagnostico.json', diagnosticoTxt(S, D, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', ' + motivo, (r) => {
       if (r.ok) gravar('ghUltimo', agora());
-      if (r.ok && S.retrato) ghSubir('vigia/' + S.nick + '/estado.json', retratoTxt(S, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', estado', () => {});
+      if (r.ok && S.retrato) ghSubir('vigia/' + S.nick + '/estado.json', retratoTxt(S, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', estado', () => {
+        ghSubir('vigia/' + S.nick + '/relatorio.txt', relatorioTxt(S, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', relatório', () => {
+          if (S.nick === PRINCIPAL && S.vendas.length && agora() - vendasNoGitEm > 30 * MIN) { vendasNoGitEm = agora(); ghSubir('vigia/' + S.nick + '/vendas.json', JSON.stringify(S.vendas), 'vigia ' + VERSAO + ', base de vendas', () => {}); }
+        });
+      });
       if (fim) fim(r);
     });
   }
+  let vendasNoGitEm = 0;
   let ghEm = agora() - (GH_MIN - 3) * MIN;
   setInterval(() => { if (ghChave() && S.nick && agora() - ghEm >= GH_MIN * MIN) { ghEm = agora(); ghDiagnostico('automático'); } }, MIN);
 
@@ -472,6 +707,7 @@
     ghDiagnostico('primeiro envio', (r) => alert(r.ok ? 'Chave guardada e testada: gravei o diagnóstico no repositório. A partir de agora vai sozinho a cada ' + GH_MIN + ' min.' : 'Guardei a chave, mas o envio falhou: ' + r.motivo + '.'));
   });
   GM_registerMenuCommand('Vigia: gravar o relatório agora no GitHub', () => ghDiagnostico('pedido dela', (r) => alert(r.ok ? 'Gravado agora. Pode pedir ao chat para ler.' : 'Não gravei: ' + r.motivo + '.')));
+  GM_registerMenuCommand('Vigia: ligar ou desligar a leitura do Mercado e do ranking', () => { const on = !ler('leituraOn', true); gravar('leituraOn', on); alert(on ? 'Leitura LIGADA: o vigia pede ao jogo itens, meus anúncios, minhas vendas, Tabela de preços e ranking.' : 'Leitura DESLIGADA: o vigia volta a só escutar.'); });
   GM_registerMenuCommand('Vigia: situação', () => { D.sinal = linkSinalOk(ler('sinalUrl', '')); alert(situacaoTxt(S, D, agora())); });
   GM_registerMenuCommand('Vigia: baixar diagnóstico (para mandar ao chat)', () => {
     const corpo = diagnosticoTxt(S, D, agora());
