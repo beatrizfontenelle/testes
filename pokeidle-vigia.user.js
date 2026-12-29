@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.1
+// @version      0.9.2
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.1';
+  const VERSAO = '0.9.2';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -319,7 +319,10 @@
   const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN, lista: 3 * MIN, economia: 60 * MIN };
   /* 0.8.0 (28/12/2026 22h20): lista de anúncios abertos de shiny de nota 6+ até 3.000 Gemas, para a pechincha. O pedido usa os campos que o
      jogo mandou quando ela abriu a aba Pokemon com Shiny às 22h08; os filtros de nota e de preço vão como texto, igual aos campos da tela. */
-  const PEDIDO_LISTA = { t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'caros', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' };
+  /* 0.9.2 (29/12/2026 11h49, ela: "a leitura do mercado já era feita antes pelo outro script e, obviamente, pegava os valores menores"):
+     a ordem era 'caros' e a página trazia só os 24 anúncios mais caros. Passa a 'baratos', o valor que o monitor antigo usava neste
+     mesmo pedido: a página traz os 24 mais baratos de nota 6+. */
+  const PEDIDO_LISTA = { t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'baratos', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' };
   /* 0.8.1 (28/12/2026 22h50): a lista de anúncios para pechincha nasce DESLIGADA. Os Termos revisados em 28/12 (seção 5) proíbem a automação
      "usada de má-fé, para levar vantagem sobre outros jogadores, mesmo que a ferramenta só faça consultas". Avisar anúncio barato para ela
      comprar antes dos outros é o que mais se parece com isso. Só liga pelo menu, por decisão dela. */
