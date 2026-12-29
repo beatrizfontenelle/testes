@@ -2488,7 +2488,9 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   for (const ruim of [{ t: 'market.comprar', id: 1 }, { t: 'market.criar' }, { t: 'market.cancelar', id: 1 }, { t: 'pvp.time.salvar' }, { t: 'market.meus', id: 5 }, { t: 'market.itens', preco: 1 }, null, 'market.meus'])
     igual(V.pedidoDeLeitura(ruim), false, 'não sai: ' + JSON.stringify(ruim));
   igual(V.agendaLeitura('Vortek77', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra lê só o dela e o resumo dos fragmentos');
-  igual(V.agendaLeitura('biafontenelle', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,lista', 'a principal também lê a Tabela de preços, o ranking e a lista de shiny');
+  igual(V.agendaLeitura('biafontenelle', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp', 'a principal também lê a Tabela de preços e o ranking; a lista de anúncios nasce desligada (0.8.1, cláusula de má-fé dos Termos de 28/12)');
+  igual(V.agendaLeitura('biafontenelle', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,lista', 'com o aviso de pechincha ligado por ela, a principal lê também a lista');
+  igual(V.agendaLeitura('Vortek77', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra nunca lê a lista');
   igual(V.agendaLeitura('biafontenelle', t, { itens: t - MIN, meus: t - MIN, minhas: t - MIN, vendas: t - 2 * MIN, pvp: t - MIN, lista: t - MIN }).length, 0, 'dentro do intervalo não pede de novo');
   const S = V.estadoNovo(), D = V.diagNovo();
   V.interpretar(JSON.stringify({ t: 'welcome', itensNossos: [{ id: 70013, nome: 'Bicycle Fragment' }], estado: { nick: 'biafontenelle', orbs: 11147, items: { 70013: 1, 70000: 6 }, passe: { ultimo: 20815, degrau: 20 }, pvp: { pontos: 2350, partidas: 1179, vitorias: 598, derrotas: 581, sequencia: 1, tierId: 'diamante', divisaoNum: 'III', decaiEm: t + 2 * H },

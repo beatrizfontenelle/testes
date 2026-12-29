@@ -171,7 +171,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 |---|---|---|
 | 1 a 356 | cabeçalho e começo do script | guardado, horaCurta, mandar, reenviarPendentes, mandarArquivo, ghChave, ghB64, ghUrl, ghShaDe, estadoSubir, ghSubir, ghMenuChave, relatorioChegou, paraPagina, situacao, lerQuadroTexto, entregar, minutos, leituraBoa, principalMuda, painelDaPrincipal, semLeitura, lerArquivo, lerFixada, lerQuadro, versaoMaior, versaoConferir, socorroDaAba |
 
-## pokeidle-vigia.user.js (versão 0.8.0, 741 linhas, 15 seções)
+## pokeidle-vigia.user.js (versão 0.8.1, 745 linhas, 15 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -182,11 +182,11 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 243 a 250 | SINAL DE VIDA (0.2.0, 28/12/2026) | linkSinalOk, sinalQuer |
 | 251 a 268 | COMANDO "exportar" PELO TELEGRAM (0.5.0, 28/12/2026) | comandosNovos |
 | 269 a 280 | UMA RESPOSTA SÓ PARA O "exportar" (0.6.0, 28/12/2026) | resumoExportar |
-| 281 a 505 | LEITURA DO MERCADO E DO RANKING (0.7.0, 28/12/2026) | pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, quantil, faixaNivel, parecidas, pechincha, textoPechincha, precoSugerido, textoPreco, nomesDeItens, nomeItem, conselhoItem, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
-| 506 a 513 | NAVEGADOR | agora, ler, gravar |
-| 514 a 547 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
-| 548 a 555 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
-| 556 a 598 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
-| 599 a 609 | RELÓGIO: problemas e sinal de vida |  |
-| 610 a 704 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghUltimaGravacao, ghDiagnostico |
-| 705 a 741 | MENU DO TAMPERMONKEY |  |
+| 281 a 508 | LEITURA DO MERCADO E DO RANKING (0.7.0, 28/12/2026) | pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, quantil, faixaNivel, parecidas, pechincha, textoPechincha, precoSugerido, textoPreco, nomesDeItens, nomeItem, conselhoItem, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
+| 509 a 516 | NAVEGADOR | agora, ler, gravar |
+| 517 a 550 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
+| 551 a 558 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
+| 559 a 601 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
+| 602 a 612 | RELÓGIO: problemas e sinal de vida |  |
+| 613 a 707 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghUltimaGravacao, ghDiagnostico |
+| 708 a 745 | MENU DO TAMPERMONKEY |  |

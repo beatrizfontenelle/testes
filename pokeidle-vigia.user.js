@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.8.0
+// @version      0.8.1
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.8.0';
+  const VERSAO = '0.8.1';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -292,7 +292,10 @@
   /* 0.8.0 (28/12/2026 22h20): lista de anúncios abertos de shiny de nota 6+ até 3.000 Gemas, para a pechincha. O pedido usa os campos que o
      jogo mandou quando ela abriu a aba Pokemon com Shiny às 22h08; os filtros de nota e de preço vão como texto, igual aos campos da tela. */
   const PEDIDO_LISTA = { t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'caros', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' };
-  function agendaLeitura(nick, agoraT, ult) {
+  /* 0.8.1 (28/12/2026 22h50): a lista de anúncios para pechincha nasce DESLIGADA. Os Termos revisados em 28/12 (seção 5) proíbem a automação
+     "usada de má-fé, para levar vantagem sobre outros jogadores, mesmo que a ferramenta só faça consultas". Avisar anúncio barato para ela
+     comprar antes dos outros é o que mais se parece com isso. Só liga pelo menu, por decisão dela. */
+  function agendaLeitura(nick, agoraT, ult, comLista) {
     const out = [], vence = (k) => agoraT - (ult[k] || 0) >= RITMO[k];
     if (vence('itens')) out.push({ chave: 'itens', pedidos: [{ t: 'market.itens', elementos: [], categoria: 'fragment' }] });
     if (vence('meus')) out.push({ chave: 'meus', pedidos: [{ t: 'market.meus' }] });
@@ -300,7 +303,7 @@
     if (nick === PRINCIPAL) {
       if (vence('vendas')) out.push({ chave: 'vendas', pedidos: [{ t: 'market.historicoGlobal', pagina: 0, tipo: 'pokemon', moeda: 'orb' }] });
       if (vence('pvp')) out.push({ chave: 'pvp', pedidos: [{ t: 'pvp.mensal', pagina: 0 }, { t: 'pvp.mensal', pagina: 19 }] });
-      if (vence('lista')) out.push({ chave: 'lista', pedidos: [Object.assign({}, PEDIDO_LISTA)] });
+      if (comLista && vence('lista')) out.push({ chave: 'lista', pedidos: [Object.assign({}, PEDIDO_LISTA)] });
     }
     return out;
   }
@@ -570,7 +573,7 @@
   }, 5e3);
   setInterval(() => {
     if (!S.nick || !S.msgEm || agora() - S.msgEm > MIN) return;
-    for (const a of agendaLeitura(S.nick, agora(), ultLeitura)) { ultLeitura[a.chave] = agora(); for (const p of a.pedidos) pedir(p); }
+    for (const a of agendaLeitura(S.nick, agora(), ultLeitura, ler('pechinchaOn', false) === true)) { ultLeitura[a.chave] = agora(); for (const p of a.pedidos) pedir(p); }
   }, 30e3);
   setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); } catch (e) { /* nada */ } }, 10 * MIN);
   try {
@@ -729,6 +732,7 @@
   });
   GM_registerMenuCommand('Vigia: gravar o relatório agora no GitHub', () => ghDiagnostico('pedido dela', (r) => alert(r.ok ? 'Gravado agora. Pode pedir ao chat para ler.' : 'Não gravei: ' + r.motivo + '.')));
   GM_registerMenuCommand('Vigia: ligar ou desligar a leitura do Mercado e do ranking', () => { const on = !ler('leituraOn', true); gravar('leituraOn', on); alert(on ? 'Leitura LIGADA: o vigia pede ao jogo itens, meus anúncios, minhas vendas, Tabela de preços e ranking.' : 'Leitura DESLIGADA: o vigia volta a só escutar.'); });
+  GM_registerMenuCommand('Vigia: ligar ou desligar o aviso de pechincha (lista de anúncios)', () => { const on = !(ler('pechinchaOn', false) === true); gravar('pechinchaOn', on); alert(on ? 'Aviso de pechincha LIGADO: a principal lê a lista de shiny de nota 6+ a cada 3 minutos.' : 'Aviso de pechincha DESLIGADO.'); });
   GM_registerMenuCommand('Vigia: situação', () => { D.sinal = linkSinalOk(ler('sinalUrl', '')); alert(situacaoTxt(S, D, agora())); });
   GM_registerMenuCommand('Vigia: baixar diagnóstico (para mandar ao chat)', () => {
     const corpo = diagnosticoTxt(S, D, agora());
