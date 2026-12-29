@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.8.2
+// @version      0.8.3
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.8.2';
+  const VERSAO = '0.8.3';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -62,10 +62,12 @@
   }
   /* 0.3.0 (28/12/2026, diagnóstico dela das 11h24): o evento de captura não traz mais a nota nem o código do pokemon; traz "paraDepot" e
      "vendidoAuto". Quem separa a captura boa é o Auto Coleção dela no jogo (shiny, lendário e nota 3,5+): o que ele guarda vai para a
-     Coleção (paraDepot falso). Por isso a captura guardada na Coleção vira aviso, além de shiny e P4+. */
+     Coleção (paraDepot falso). Por isso a captura guardada na Coleção vira aviso, além de shiny e P5.
+     0.8.3 (29/12/2026 09h01, print dela com 4 avisos de P4 que foram para o Depot, "Q merda é essa?"): P4 sozinho não avisa mais, como
+     no bot antigo (P5, nota 3,5 ou mais e shiny). */
   function capturaMerece(p, ev) {
     if (!p) return false;
-    if (p.shiny || (Number(p.potencia) || 1) >= POTENCIA_AVISO || (typeof p.nota === 'number' && p.nota >= NOTA_AVISO)) return true;
+    if (p.shiny || (Number(p.potencia) || 1) >= 5 || (typeof p.nota === 'number' && p.nota >= NOTA_AVISO)) return true;
     return !!ev && ev.paraDepot === false;
   }
   /* guarda até 2 amostras de cada tipo de mensagem para o diagnóstico; conversa do chat e mensagens repetitivas ficam de fora */
@@ -626,10 +628,6 @@
     let ps = [];
     try { ps = problemas(S, agora()); } catch (e) { /* nada */ }
     for (const p of ps) avisarUmaVez((S.nick || '') + '|' + p.chave, p.texto, REPETE_H * H);
-    if (S.nick && !ler('ligou_' + S.nick + '_' + new Date().toDateString(), false)) {
-      gravar('ligou_' + S.nick + '_' + new Date().toDateString(), true);
-      enviar('👁️ Vigia ' + VERSAO + ' ligada na ' + S.nick + ' (só leitura). Gemas: ' + (S.orbs === null ? '?' : fmt(S.orbs)) + '.');
-    }
   }, MIN);
 
   /* ===== GITHUB (0.3.0, 28/12/2026) =====

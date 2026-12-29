@@ -2343,7 +2343,9 @@ caso('28/12 10h16, pedido dela ("começa do zero", "reescreva cada linha", "máx
   igual(a[1], '🛒 Vortek77 comprou no RMT: Shiny Dratini Nv 30 por 1.400 Gemas. Me avise antes de mexer nele.', 'texto da compra');
   igual(a[2], '💰 Vortek77 vendeu Bicycle Fragment por 92 Gemas.', 'texto da venda');
   igual(V.capturaMerece({ shiny: true, nota: 1 }), true, 'shiny sempre avisa');
-  igual(V.capturaMerece({ potencia: 4, nota: 1 }), true, 'P4 avisa');
+  igual(V.capturaMerece({ potencia: 4, nota: 1 }, { paraDepot: true }), false, '29/12/2026 09h01, print dela ("Q merda é essa?"): P4 que foi para o Depot não avisa mais');
+  igual(V.capturaMerece({ potencia: 5, nota: 1 }, { paraDepot: true }), true, 'P5 avisa');
+  igual(V.capturaMerece({ potencia: 4 }, { paraDepot: false }), true, 'o que o Auto Coleção guardou avisa');
   igual(V.capturaMerece({ potencia: 3, nota: 3.49 }), false, 'P3 de nota 3,49 não avisa');
   V.interpretar(JSON.stringify({ t: 'estado', estado: { balls: { 3: 400 } } }), S, D, t + MIN);
   igual(V.problemas(S, t + MIN).map((x) => x.chave).join(','), 'bola', 'bola em uso abaixo de 500');
