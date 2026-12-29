@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.8.1
+// @version      0.8.2
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.8.1';
+  const VERSAO = '0.8.2';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -98,6 +98,22 @@
   }
   function textoVenda(nick, ev) {
     return '💰 ' + nick + ' vendeu ' + String(ev.descricao || 'item') + ' por ' + fmt(ev.bruto || 0) + ' ' + moedaTxt(ev.moeda) + '.';
+  }
+  /* registro dos achados do Radar e dos sorteios (0.8.2). Decide: nada; só guarda os últimos 60 para o relatório. O evento de sorteio usa os
+     campos do código antigo (fase, total, quem, perdeu, ok); se o jogo mudou o nome, a linha fica sem o resultado. */
+  function anotarAchado(S, a, agoraT) {
+    const l = S.radarLog || (S.radarLog = []);
+    if (l.some((x) => x.id === a.id)) return;
+    const f = a.ficha || {};
+    l.push({ id: a.id, em: agoraT, oque: a.tipo === 'pokemon' ? fichaTxt(f) : String(a.nome || a.tipo || 'item'), ivs: f.ivs ? ORDEM_IV.map((k) => Number(f.ivs[k]) || 0).join('/') : '', preco: a.preco, moeda: a.moeda, de: a.de && a.de.preco ? a.de.preco : null, entrou: !!a.compra, total: 0, fim: '' });
+    if (l.length > 60) l.splice(0, l.length - 60);
+  }
+  function anotarSorteio(S, ev, agoraT) {
+    const l = S.radarLog || (S.radarLog = []);
+    let x = l.find((y) => y.id === ev.id);
+    if (!x) { x = { id: ev.id, em: agoraT, oque: 'anúncio ' + ev.id + ' (entrada sem achado do Radar)', ivs: '', preco: null, moeda: '', de: null, entrou: true, total: 0, fim: '' }; l.push(x); if (l.length > 60) l.splice(0, l.length - 60); }
+    x.total = Math.max(x.total || 0, Number(ev.total) || 0, Array.isArray(ev.quem) ? ev.quem.length : 0);
+    if (ev.fase === 'fim') x.fim = ev.perdeu ? 'perdeu' : ev.ok ? 'GANHOU' : String(ev.msg || 'terminou').slice(0, 60);
   }
   /* 0.4.0 (28/12/2026): achado do Radar do RMT. Decide: o texto do aviso. Pedido dela em 28/12 10h16: "agora vai ter que ter de compra
      também do radar do RMT", e toda indicação "com os detalhes". O formato veio do diagnóstico das 17h34 (mensagem "mercado.radar"). */
@@ -181,7 +197,10 @@
     }
     if (tipo === 'mercado.radar') {
       let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
-      for (const a of o.achados || []) if (a && a.id) avisos.push({ chave: 'radar' + a.id, texto: textoRadar(S.nick || 'conta', a) });
+      /* 0.8.2 (28/12/2026 22h27, pedido dela: "o aviso, eu não quero que avise se não tiver ganho ... é para deixar anotado no histórico,
+         no relatório, para ter uma noção de quantos sorteios está entrando, quantas pessoas por sorteio, qual foi o ativo, o valor"):
+         o achado do Radar não vai mais para o Telegram; fica no registro. O aviso que sobra é o de compra feita. */
+      for (const a of o.achados || []) if (a && a.id) anotarAchado(S, a, agoraT);
       return avisos;
     }
     if (tipo === 'pvpMensal') {
@@ -189,7 +208,7 @@
       return lerPvpMensal(S, o, agoraT);
     }
     if (tipo !== 'batalha') return avisos;
-    if (txt.indexOf('"k":"capturado"') < 0 && txt.indexOf('"k":"market') < 0 && txt.indexOf('"shiny":true') < 0) {
+    if (txt.indexOf('"k":"capturado"') < 0 && txt.indexOf('"k":"market') < 0 && txt.indexOf('"k":"mkt') < 0 && txt.indexOf('"shiny":true') < 0) {
       if (D.amostraBatalha === undefined) D.amostraBatalha = txt.slice(0, 600);
       return avisos;
     }
@@ -204,6 +223,8 @@
         if (capturaMerece(ev.pokemon, ev)) avisos.push({ chave: 'cap' + (ev.pokemon.id || agoraT + '_' + S.capturas), texto: textoCaptura(nick, ev) });
       } else if (ev.k === 'bola' && ev.shiny && ev.sucesso) {
         avisos.push({ chave: 'shinybola' + Math.floor(agoraT / MIN), texto: '✨✨ SHINY CAPTURADO na ' + nick + '! A ficha vem na mensagem seguinte.' });
+      } else if (ev.k === 'mktSorteio' && ev.id) {
+        anotarSorteio(S, ev, agoraT);
       } else if (ev.k === 'marketComprado') {
         avisos.push({ chave: 'compra' + (ev.id || agoraT), texto: textoCompra(nick, ev) });
       } else if (ev.k === 'marketVendido') {
@@ -489,6 +510,7 @@
       return o;
     });
     bloco('Radar do RMT', () => (((r.automation || {}).radar || {}).buscas || []).map((b) => (b.on ? 'ligada' : 'desligada') + ': ' + buscaTxt(S, b) + (b.comprar ? ', compra ' + b.comprar : '') + ', já comprou ' + (b.compradas || 0)).concat(tetosRadar(S, agoraT).map((x) => x.texto)));
+    bloco('Achados do Radar e sorteios (mais novo primeiro)', () => (S.radarLog || []).slice().reverse().slice(0, 30).map((x) => hm(x.em) + ': ' + x.oque + (x.ivs ? ' IVs ' + x.ivs : '') + (x.preco !== null ? ' a ' + fmt(x.preco) + ' ' + moedaTxt(x.moeda) : '') + (x.de ? ' (antes ' + fmt(x.de) + ')' : '') + '; ' + (x.entrou ? 'entrou no sorteio' : 'só aviso') + (x.total ? ', ' + x.total + ' participantes' : '') + (x.fim ? ', ' + x.fim : '')));
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
     bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + textoPreco(precoSugerido(S.vendas, p, agoraT)) + ')'));
@@ -502,7 +524,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio });
     return;
   }
 
@@ -510,7 +532,7 @@
   const agora = () => Date.now();
   const S = estadoNovo(), D = diagNovo();
   let wsJogo = null, enviarDoJogo = null;
-  try { S.vendas = ler('vendas', []) || []; for (const v of S.vendas) S.vendaIds[v.id] = 1; S.vendaVista = ler('vendaVista', null); } catch (e) { S.vendas = []; }
+  try { S.vendas = ler('vendas', []) || []; for (const v of S.vendas) S.vendaIds[v.id] = 1; S.vendaVista = ler('vendaVista', null); S.radarLog = ler('radarLog', []) || []; } catch (e) { S.vendas = []; }
   const ler = (k, padrao) => { try { const v = GM_getValue(k, null); return v === null || v === undefined ? padrao : v; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { GM_setValue(k, v); } catch (e) { /* nada */ } };
 
@@ -575,7 +597,7 @@
     if (!S.nick || !S.msgEm || agora() - S.msgEm > MIN) return;
     for (const a of agendaLeitura(S.nick, agora(), ultLeitura, ler('pechinchaOn', false) === true)) { ultLeitura[a.chave] = agora(); for (const p of a.pedidos) pedir(p); }
   }, 30e3);
-  setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); } catch (e) { /* nada */ } }, 10 * MIN);
+  setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); gravar('radarLog', S.radarLog || []); } catch (e) { /* nada */ } }, 10 * MIN);
   try {
     const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const P = W.WebSocket && W.WebSocket.prototype;

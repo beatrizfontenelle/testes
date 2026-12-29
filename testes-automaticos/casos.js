@@ -2409,9 +2409,14 @@ caso('28/12 18h09, pedido dela ("pegar tudo, analisar os preços do mercado, lei
   V.interpretar(JSON.stringify({ t: 'welcome', estado: { nick: 'biafontenelle', orbs: 11147, items: { bossToken: 3 }, pokedex: { a: 1 }, pokemons: [{ id: 1, nome: 'Zubat', nota: 2 }, { id: 2, nome: 'Larvitar', shiny: true, nota: 6.1 }, { id: 3, nome: 'Magikarp', potencia: 3, nota: 3.7 }] } }), S, D, t);
   const real = '{"t":"mercado.radar","achados":[{"id":4631316,"tipo":"pokemon","preco":4,"moeda":"orb","compravelEm":1798477791618,"ficha":{"nome":"Nincada","level":40,"shiny":true,"speciesId":290,"quality":1.092,"potencia":1,"nota":5.137,"ivs":{"hp":24,"atk":27,"def":19,"spAtk":15,"spDef":21,"speed":21}},"compra":true}],"mais":0}';
   const a = V.interpretar(real, S, D, t);
-  igual(a.length, 1, 'um achado, um aviso');
-  igual(a[0].chave, 'radar4631316', 'o mesmo anúncio não avisa duas vezes');
-  igual(a[0].texto, '🎯 Radar da biafontenelle achou: Shiny Nincada Nv 40 (P1, Q 1,092, nota 5,14) por 4 Gemas. IVs 24/27/19/15/21/21 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD). O jogo entrou no sorteio por você; se comprar, me avise antes de mexer nele.', 'texto do achado com compra automática');
+  igual(a.length, 0, '0.8.2, pedido dela de 28/12 22h27 ("eu não quero que avise se não tiver ganho"): achado do Radar não vai para o Telegram');
+  V.interpretar(real, S, D, t);
+  igual(S.radarLog.length, 1, 'o achado fica no registro, uma vez só');
+  V.interpretar(JSON.stringify({ t: 'batalha', ev: [{ k: 'mktSorteio', id: 4631316, fase: 'entrou', total: 37 }] }), S, D, t);
+  V.interpretar(JSON.stringify({ t: 'batalha', ev: [{ k: 'mktSorteio', id: 4631316, fase: 'fim', perdeu: true, total: 41 }] }), S, D, t);
+  S.retrato = S.retrato || {};
+  igual(/Shiny Nincada Nv 40 \(P1, Q 1,092, nota 5,14\) IVs 24\/27\/19\/15\/21\/21 a 4 Gemas; entrou no sorteio, 41 participantes, perdeu/.test(V.relatorioTxt(S, t)), true, 'o relatório traz o ativo, o preço, os participantes e o resultado do sorteio');
+  igual(V.textoRadar('biafontenelle', JSON.parse(real).achados[0]), '🎯 Radar da biafontenelle achou: Shiny Nincada Nv 40 (P1, Q 1,092, nota 5,14) por 4 Gemas. IVs 24/27/19/15/21/21 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD). O jogo entrou no sorteio por você; se comprar, me avise antes de mexer nele.', 'o texto do achado segue existindo para o registro');
   igual(/só avisa/.test(V.textoRadar('x', { id: 1, tipo: 'item', nome: 'Boss Token', preco: 5e7, moeda: 'gold', compra: false })), true, 'busca sem compra: a compra é dela');
   V.interpretar(JSON.stringify({ t: 'estado', estado: { orbs: 11000, pkMud: [{ id: 9 }] } }), S, D, t);
   const r = JSON.parse(V.retratoTxt(S, t));
