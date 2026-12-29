@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.4
+// @version      0.9.5
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.4';
+  const VERSAO = '0.9.5';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -326,7 +326,42 @@
   /* 0.9.3 (29/12/2026 12h42, ela: "a leitura do mercado sua não era para ficar só vendo a partir de nota 6, era para ver todos os shines que
      estão sendo anunciados"): sai o filtro de nota e de preço. A primeira página (os 24 mais baratos) é lida a cada 3 minutos; de 30 em 30
      minutos a lista inteira, página a página, até LISTA_PAGINAS. */
-  const LISTA_PAGINAS = 80, LISTA_CHEIA = 30 * MIN;
+  const LISTA_PAGINAS = 130, LISTA_CHEIA = 30 * MIN;
+  /* ===== SHINY ABAIXO DO PREÇO, PELO MODELO DE SHINY DO BOT ANTIGO (0.9.5, 29/12/2026) =====
+     Decide: quando um shiny anunciado vira aviso de pechincha no Telegram. Pedido dela em 29/12/2026 13h09: "o bot analisava todos os
+     shines ... e via se havia uma pechincha entre eles. E não necessariamente só para o PVP ... se tiver um pokemon de 2.000 gemas sendo
+     anunciado e que ele na verdade custa 20.000 ... eu quero saber disso ... veja o que estava sendo feito no script anterior e adapte".
+     É a trilha de shiny do monitor, sem a compra e sem a IA: as mesmas árvores (modelo-shiny.json, treinado toda noite), o coeficiente de
+     mercado de 0,7 que ela aprovou em 14/12, o teto de 40% da estimativa (6/12) e de 25% quando a estimativa fica abaixo de 1.500 (30/11).
+     É só aviso: a compra é dela, no jogo. */
+  const SHINY_COEF = 0.7, SHINY_TETO = 0.4, SHINY_TETO_BARATO = 0.25, SHINY_BARATO = 1500;
+  function arvoreDoModelo(t, x) {
+    let k = t.raiz;
+    while (k >= 0) {
+      const v = x[t.f[k]], th = t.t[k];
+      const esq = Array.isArray(th) ? th.includes(Math.round(v)) : t.m[k] === 1 && Math.abs(v) <= 1e-35 ? t.d[k] === 1 : t.m[k] === 2 && Number.isNaN(v) ? t.d[k] === 1 : v <= th;
+      k = esq ? t.l[k] : t.r[k];
+    }
+    return t.v[-1 - k];
+  }
+  function preverShiny(M, f) {
+    if (!M || !Array.isArray(M.arvores) || !M.esp || !f || !(f.quality > 0) || !(f.nota > 0) || !(f.level > 0)) return null;
+    const e = M.esp[f.nome], x = [Math.log(Math.max(1, f.level)), f.nota, f.quality, Number(f.potencia) || 1, f.ivTotal || 0, (f.tmAoe || f.tmElemental || f.refinoTotal > 0) ? 1 : 0, /^Mega /.test(String(f.nome)) ? 1 : 0, e ? e[0] : M.global, e ? e[1] : 0, 0];
+    let sm = 0; for (const t of M.arvores) sm += arvoreDoModelo(t, x);
+    const v = Math.exp(sm);
+    return Number.isFinite(v) && v > 0 ? { valor: Math.round(v), n: e ? e[1] : 0 } : null;
+  }
+  function shinyAbaixoDoPreco(M, l) {
+    const f = l && l.ficha;
+    if (!f || !f.shiny || f.desmoralizado === true || l.tipo === 'item' || l.moeda !== 'orb' || (l.estado && l.estado !== 'aberto') || !(l.preco > 0)) return null;
+    const m = preverShiny(M, f); if (!m) return null;
+    const est = Math.round(m.valor * SHINY_COEF), teto = est < SHINY_BARATO ? SHINY_TETO_BARATO : SHINY_TETO;
+    return l.preco <= teto * est ? { modelo: m.valor, n: m.n, est, pct: Math.round(100 * l.preco / est), teto } : null;
+  }
+  function textoShinyBarato(l, a) {
+    const f = l.ficha, h = l.compravelEm ? new Date(l.compravelEm).toLocaleTimeString('pt-BR').slice(0, 5) : '';
+    return '🔎 Shiny abaixo do preço no RMT: ' + fichaTxt(f) + ' a ' + fmt(l.preco) + ' Gemas, de ' + String(l.vendedor || '?') + '. ' + ivTxt(f.ivs) + '. O modelo de shiny dá ' + fmt(a.modelo) + ' (' + fmt(a.n) + ' vendas da espécie); com o desconto de mercado de 0,7, ' + fmt(a.est) + '. O pedido é ' + a.pct + '% disso (aviso até ' + Math.round(100 * a.teto) + '%).' + (h ? ' Libera às ' + h + '.' : '') + ' Anúncio ' + l.id + '. Se quiser, a compra é sua, no jogo.';
+  }
   /* reforço barato de PvP. Decide: quando um shiny anunciado vira aviso para ela olhar. Pedido dela em 29/12/2026 12h42: "comprar um de 500
      gemas, esse de 600 gemas aí, esse shine, se for bom, vale a pena". Números: nível 1.500 ou mais (o nível quase não entra no preço do
      shiny e pesa na arena) e até 600 Gemas. É só aviso: espécie, alcance e compra ficam com ela. */
@@ -569,6 +604,7 @@
         acum[l.id] = { id: l.id, preco: l.preco, moeda: l.moeda, de: String(l.vendedor || ''), compravelEm: l.compravelEm || 0, expiraEm: l.expiraEm || 0, ficha: fichaCurta(l.ficha) };
         const ps = pechincha(S.vendas, l, agoraT);
         if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) });
+        else { const sb = shinyAbaixoDoPreco(S.modeloShiny, l); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
       }
       if (S.varrer) {
         const acabou = !linhas.length || (pg + 1) * (o.porPagina || 24) >= (o.total || 0) || pg + 1 >= LISTA_PAGINAS;
@@ -628,7 +664,7 @@
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
     bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + textoPreco(precoSugerido(S.vendas, p, agoraT)) + ')'));
-    L.push('', 'Base de vendas em Gemas (shiny, P4+ e nota 3,5+): ' + S.vendas.length + ' guardadas; última leitura ' + hm(S.vendasLidasEm) + '. Resumo dos itens lido ' + hm((S.itensMercado || {}).em) + '. Lista de shiny anunciados em Gemas lida ' + hm(S.listaLidaEm) + (S.listaTotal !== undefined ? ' (' + S.listaTotal + ' anúncios; lista inteira guardada ' + hm(S.listaCheiaEm) + ', ' + (S.lista || []).length + ' linhas)' : '') + '.');
+    L.push('', 'Base de vendas em Gemas (shiny, P4+ e nota 3,5+): ' + S.vendas.length + ' guardadas; última leitura ' + hm(S.vendasLidasEm) + '. Resumo dos itens lido ' + hm((S.itensMercado || {}).em) + '. Modelo de shiny ' + (S.modeloShiny ? 'carregado (versão ' + S.modeloShiny.versao + ')' : 'NÃO carregado') + '. Lista de shiny anunciados em Gemas lida ' + hm(S.listaLidaEm) + (S.listaTotal !== undefined ? ' (' + S.listaTotal + ' anúncios; lista inteira guardada ' + hm(S.listaCheiaEm) + ', ' + (S.lista || []).length + ' linhas)' : '') + '.');
     return L.join('\n');
   }
   const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0, vendas: [], vendaIds: {}, vendaVista: null, pedirMais: 0 });
@@ -638,7 +674,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, reforcoBarato, textoReforco });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, reforcoBarato, textoReforco, preverShiny, shinyAbaixoDoPreco, textoShinyBarato });
     return;
   }
 
@@ -825,6 +861,19 @@
       if (fim) fim(r);
     });
   }
+  /* modelo de shiny: arquivo público do repositório testes, o mesmo que o monitor lia; só a principal, de 6 em 6 horas */
+  let modeloLidoEm = 0;
+  setInterval(() => {
+    if (S.nick !== PRINCIPAL || agora() - modeloLidoEm < 6 * H) return;
+    modeloLidoEm = agora();
+    try {
+      GM_xmlhttpRequest({
+        method: 'GET', timeout: 60000, url: 'https://api.github.com/repos/beatrizfontenelle/testes/contents/modelo-shiny.json?ref=scripts', headers: { Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        onload: (r) => { let o = null; try { o = r.status === 200 ? JSON.parse(r.responseText) : null; } catch (e) { /* nada */ } if (o && Array.isArray(o.arvores) && o.arvores.length && o.esp) S.modeloShiny = o; else modeloLidoEm = agora() - 6 * H + 10 * MIN; },
+        onerror: () => { modeloLidoEm = agora() - 6 * H + 10 * MIN; }, ontimeout: () => { modeloLidoEm = agora() - 6 * H + 10 * MIN; }
+      });
+    } catch (e) { /* nada */ }
+  }, MIN);
   let vendasNoGitEm = 0, baseLidaEm = 0;
   setInterval(() => {
     if (!S.nick || S.nick === PRINCIPAL || !ghChave() || agora() - baseLidaEm < 30 * MIN) return;

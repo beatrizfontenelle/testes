@@ -2603,3 +2603,23 @@ caso('29/12 12h42, pedido dela ("era para ver todos os shines que estão sendo a
   igual(/== Shiny de nível 1\.500 ou mais anunciados até 600 Gemas[^\n]*\n🥊 Shiny de nível alto barato no RMT: Shiny Chimchar Nv 2237[^\n]*Anúncio 1\./.test(V.relatorioTxt(S, t)), true, 'ele fica na lista do relatório, com o número do anúncio');
   igual(V.pedidoDeLeitura({ t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'baratos', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, pagina: 3 }), true, 'o pedido de página da lista é leitura');
 });
+
+caso('29/12 13h09, pedido dela ("o bot analisava todos os shines e via se havia uma pechincha ... se tiver um pokemon de 2.000 gemas sendo anunciado e que ele na verdade custa 20.000, eu quero saber"): a vigia usa o modelo de shiny do bot antigo e avisa o anúncio a até 40% da estimativa', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const M = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
+  const f = { nome: 'Tyranitar', level: 2000, nota: 6.5, quality: 1.4, potencia: 3, ivTotal: 130, shiny: true, ivs: { hp: 20, atk: 25, def: 20, spAtk: 20, spDef: 20, speed: 25 } };
+  const m = V.preverShiny(M, f);
+  igual(m && m.valor > 3000, true, 'o modelo do repositório avalia um Tyranitar shiny bom em milhares de Gemas (deu ' + (m && m.valor) + ')');
+  const est = Math.round(m.valor * 0.7), an = (preco) => ({ id: 77, tipo: 'pokemon', moeda: 'orb', preco, vendedor: 'Fulano', ficha: f });
+  igual(!!V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * est))), true, 'a 40% da estimativa com o desconto de mercado, avisa');
+  igual(V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * est) + 20)), null, 'acima de 40%, não');
+  igual(V.shinyAbaixoDoPreco(M, Object.assign(an(10), { ficha: Object.assign({}, f, { shiny: false }) })), null, 'comum não entra nesta regra');
+  igual(V.shinyAbaixoDoPreco(null, an(10)), null, 'sem o modelo carregado não avisa nada');
+  const a = V.shinyAbaixoDoPreco(M, an(Math.floor(0.1 * est)));
+  igual(/^🔎 Shiny abaixo do preço no RMT: Shiny Tyranitar Nv 2000 \(P3, Q 1,4, nota 6,5\) a [\d.]+ Gemas, de Fulano\. IVs 20\/25\/20\/20\/20\/25 .*O modelo de shiny dá [\d.]+ \([\d.]+ vendas da espécie\); com o desconto de mercado de 0,7, [\d.]+\. O pedido é 10% disso \(aviso até 40%\)\. Anúncio 77\. Se quiser, a compra é sua, no jogo\.$/.test(V.textoShinyBarato(an(Math.floor(0.1 * est)), a)), true, 'o aviso diz o preço, a estimativa, a porcentagem e o número do anúncio');
+  const S = V.estadoNovo(); S.modeloShiny = M;
+  igual(V.lerMercado(S, { aba: 'vitrine', total: 1, pagina: 0, linhas: [an(Math.floor(0.1 * est))] }, Date.UTC(2026, 11, 29, 16)).map((x) => x.chave).join(','), 'pechincha77', 'lido na lista, vira um aviso só');
+});
