@@ -171,7 +171,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 |---|---|---|
 | 1 a 356 | cabeçalho e começo do script | guardado, horaCurta, mandar, reenviarPendentes, mandarArquivo, ghChave, ghB64, ghUrl, ghShaDe, estadoSubir, ghSubir, ghMenuChave, relatorioChegou, paraPagina, situacao, lerQuadroTexto, entregar, minutos, leituraBoa, principalMuda, painelDaPrincipal, semLeitura, lerArquivo, lerFixada, lerQuadro, versaoMaior, versaoConferir, socorroDaAba |
 
-## pokeidle-vigia.user.js (versão 0.9.5, 959 linhas, 18 seções)
+## pokeidle-vigia.user.js (versão 0.9.6, 983 linhas, 19 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -183,13 +183,14 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 279 a 296 | COMANDO "exportar" PELO TELEGRAM (0.5.0, 28/12/2026) | comandosNovos |
 | 297 a 308 | UMA RESPOSTA SÓ PARA O "exportar" (0.6.0, 28/12/2026) | resumoExportar |
 | 309 a 329 | LEITURA DO MERCADO E DO RANKING (0.7.0, 28/12/2026) | pedidoDeLeitura |
-| 330 a 395 | SHINY ABAIXO DO PREÇO, PELO MODELO DE SHINY DO BOT ANTIGO (0.9.5, 29/12/2026) | arvoreDoModelo, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, reforcoBarato, textoReforco, fichaCurta, agendaLeitura |
-| 396 a 427 | DIÁRIO: TENDÊNCIA DIA A DIA (0.9.0, 29/12/2026) | diaDe, diaDoDiario, anotarTetos, anotarEconomia, diarioTxt |
-| 428 a 680 | ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) | nomeLimpo, nomesParecidos, linhaDeVenda, arquivarVenda, guardarVendaGlobal, podarVendas, quantil, faixaNivel, parecidas, pechincha, textoPechincha, precoSugerido, textoPreco, nomesDeItens, nomeItem, conselhoItem, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
-| 681 a 689 | NAVEGADOR | agora, ler, gravar |
-| 690 a 723 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
-| 724 a 732 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
-| 733 a 782 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
-| 783 a 789 | RELÓGIO: problemas e sinal de vida |  |
-| 790 a 921 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
-| 922 a 959 | MENU DO TAMPERMONKEY |  |
+| 330 a 336 | ANÚNCIOS NOVOS NA HORA (0.9.6, 29/12/2026) |  |
+| 337 a 403 | SHINY ABAIXO DO PREÇO, PELO MODELO DE SHINY DO BOT ANTIGO (0.9.5, 29/12/2026) | arvoreDoModelo, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, reforcoBarato, textoReforco, fichaCurta, agendaLeitura |
+| 404 a 435 | DIÁRIO: TENDÊNCIA DIA A DIA (0.9.0, 29/12/2026) | diaDe, diaDoDiario, anotarTetos, anotarEconomia, diarioTxt |
+| 436 a 704 | ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) | nomeLimpo, nomesParecidos, linhaDeVenda, arquivarVenda, guardarVendaGlobal, podarVendas, quantil, faixaNivel, parecidas, pechincha, textoPechincha, precoSugerido, textoPreco, nomesDeItens, nomeItem, conselhoItem, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
+| 705 a 713 | NAVEGADOR | agora, ler, gravar |
+| 714 a 747 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
+| 748 a 756 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
+| 757 a 806 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
+| 807 a 813 | RELÓGIO: problemas e sinal de vida |  |
+| 814 a 945 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
+| 946 a 983 | MENU DO TAMPERMONKEY |  |

@@ -2496,9 +2496,9 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
     igual(V.pedidoDeLeitura(ruim), false, 'não sai: ' + JSON.stringify(ruim));
   igual(V.agendaLeitura('Vortek77', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra lê só o dela e o resumo dos fragmentos');
   igual(V.agendaLeitura('biafontenelle', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,economia', 'a principal também lê a Tabela de preços e o ranking; a lista de anúncios nasce desligada (0.8.1, cláusula de má-fé dos Termos de 28/12)');
-  igual(V.agendaLeitura('biafontenelle', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,economia,lista', 'com o aviso de pechincha ligado por ela, a principal lê também a lista');
+  igual(V.agendaLeitura('biafontenelle', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,economia,lista,feed', 'com o aviso de pechincha ligado por ela, a principal lê também a lista');
   igual(V.agendaLeitura('Vortek77', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra nunca lê a lista');
-  igual(V.agendaLeitura('biafontenelle', t, { itens: t - MIN, meus: t - MIN, minhas: t - MIN, vendas: t - 2 * MIN, pvp: t - MIN, lista: t - MIN, economia: t - MIN }).length, 0, 'dentro do intervalo não pede de novo');
+  igual(V.agendaLeitura('biafontenelle', t, { itens: t - MIN, meus: t - MIN, minhas: t - MIN, vendas: t - 2 * MIN, pvp: t - MIN, lista: t - MIN, economia: t - MIN, feed: t - 5e3 }).length, 0, 'dentro do intervalo não pede de novo');
   const S = V.estadoNovo(), D = V.diagNovo();
   V.interpretar(JSON.stringify({ t: 'welcome', itensNossos: [{ id: 70013, nome: 'Bicycle Fragment' }], estado: { nick: 'biafontenelle', orbs: 11147, items: { 70013: 1, 70000: 6 }, passe: { ultimo: 20815, degrau: 20 }, pvp: { pontos: 2350, partidas: 1179, vitorias: 598, derrotas: 581, sequencia: 1, tierId: 'diamante', divisaoNum: 'III', decaiEm: t + 2 * H },
     automation: { radar: { on: true, buscas: [{ id: 1, on: false, tipo: 'item', moeda: 'gold', precoGold: 55000000, itemId: 70000, compradas: 6 }, { id: 2, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 300, soShiny: true, comprar: 2 }, { id: 3, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 1500, busca: '+larvitar', soShiny: true, notaMin: 6, ivAtkMin: 11, comprar: 1 }] } } } }), S, D, t);
@@ -2594,7 +2594,7 @@ caso('29/12 12h42, pedido dela ("era para ver todos os shines que estão sendo a
   igual(V.reforcoBarato(an(3, 500, 1499, true)), false, 'abaixo do nível 1.500 não');
   igual(V.reforcoBarato(an(4, 500, 2237, false)), false, 'comum não');
   igual(V.textoReforco(an(1, 573, 2237, true)), '🥊 Shiny de nível alto barato no RMT: Shiny Chimchar Nv 2237 (P1, Q 1,113, nota 5,52) a 573 Gemas, de Fulano. IVs 1/2/3/4/5/6 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD). Tipos: FIRE. Poder 9.000. Confira espécie e alcance antes; a compra é sua, no jogo.', 'texto do aviso, com a ficha, os IVs, os tipos e o poder');
-  S.varrer = true;
+  S.varrer = true; S.esperaVitrine = [{ k: 'lista', em: t }, { k: 'lista', em: t }];
   const a0 = V.lerMercado(S, { aba: 'vitrine', total: 30, pagina: 0, porPagina: 24, linhas: [an(1, 573, 2237, true), an(5, 900, 100, true)] }, t);
   igual(a0.length, 0, '29/12 12h55, ela ("eu não quero que fique me avisando todos"): o barato de nível alto não vai para o Telegram');
   igual(S.pedirPagLista, 1, 'com mais anúncios do que cabem na página, pede a seguinte');
@@ -2622,4 +2622,27 @@ caso('29/12 13h09, pedido dela ("o bot analisava todos os shines e via se havia 
   igual(/^🔎 Shiny abaixo do preço no RMT: Shiny Tyranitar Nv 2000 \(P3, Q 1,4, nota 6,5\) a [\d.]+ Gemas, de Fulano\. IVs 20\/25\/20\/20\/20\/25 .*O modelo de shiny dá [\d.]+ \([\d.]+ vendas da espécie\); com o desconto de mercado de 0,7, [\d.]+\. O pedido é 10% disso \(aviso até 40%\)\. Anúncio 77\. Se quiser, a compra é sua, no jogo\.$/.test(V.textoShinyBarato(an(Math.floor(0.1 * est)), a)), true, 'o aviso diz o preço, a estimativa, a porcentagem e o número do anúncio');
   const S = V.estadoNovo(); S.modeloShiny = M;
   igual(V.lerMercado(S, { aba: 'vitrine', total: 1, pagina: 0, linhas: [an(Math.floor(0.1 * est))] }, Date.UTC(2026, 11, 29, 16)).map((x) => x.chave).join(','), 'pechincha77', 'lido na lista, vira um aviso só');
+});
+
+caso('29/12 13h17, correção dela ("antes o bot conseguia entrar em todos os sorteios assim que eram publicados ... retido de 2 minutos ... daria tempo de me mandar uma mensagem no Telegram"): a vigia pede os anúncios novos a cada 20 s com o pedido do monitor antigo, e a resposta dele não mexe na varredura da lista', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 29, 16, 20), S = V.estadoNovo();
+  const feed = V.agendaLeitura('biafontenelle', t, {}, true).filter((x) => x.chave === 'feed')[0];
+  igual(JSON.stringify(feed.pedidos[0]), '{"t":"market.listar","tipo":"pokemon","ordem":"menor_preco","moeda":"orb","busca":"","criterios":[],"elemento":""}', 'o pedido é o mesmo do monitor antigo (V3_PEDIDO_FEED em Gemas)');
+  igual(V.pedidoDeLeitura(feed.pedidos[0]), true, 'e é leitura');
+  igual(V.agendaLeitura('biafontenelle', t, { feed: t - 19e3 }, true).some((x) => x.chave === 'feed'), false, 'antes de 20 s não pede de novo');
+  igual(V.agendaLeitura('biafontenelle', t, {}, false).some((x) => x.chave === 'feed'), false, 'com a pechincha desligada no menu não pede');
+  igual(V.agendaLeitura('Vortek77', t, {}, true).some((x) => x.chave === 'feed'), false, 'extra não pede');
+  S.modeloShiny = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
+  S.varrer = true; S.listaAcum = { 1: { id: 1 } }; S.esperaVitrine = [{ k: 'feed', em: t }];
+  const f = { nome: 'Tyranitar', level: 2000, nota: 6.5, quality: 1.4, potencia: 3, ivTotal: 130, shiny: true, ivs: { hp: 20, atk: 25, def: 20, spAtk: 20, spDef: 20, speed: 25 } };
+  const a = V.lerMercado(S, { aba: 'vitrine', total: 9000, pagina: 0, porPagina: 24, ordem: 'menor_preco', linhas: [{ id: 88, tipo: 'pokemon', moeda: 'orb', preco: 200, estado: 'aberto', vendedor: 'Fulano', criadoEm: t - 30e3, compravelEm: t + 90e3, ficha: f }] }, t);
+  igual(a.map((x) => x.chave).join(','), 'pechincha88', 'shiny novo muito abaixo da estimativa vira aviso na hora');
+  igual(/Libera às \d\d:\d\d\./.test(a[0].texto), true, 'o aviso diz a que horas o anúncio libera');
+  igual([S.varrer, Object.keys(S.listaAcum).join(','), S.pedirPagLista || 0, S.feed.maisNovoHa, S.feed.ordem].join('|'), 'true|1|0|30|menor_preco', 'a resposta dos novos não zera nem avança a varredura; fica anotado há quanto tempo foi criado o mais novo e a ordem que o jogo devolveu');
+  igual(V.lerMercado(S, { aba: 'vitrine', total: 50, pagina: 0, linhas: [] }, t).length, 0, 'lista que veio da tela dela (sem pedido do vigia) também não mexe na varredura');
+  igual(S.varrer, true, 'varredura intacta');
 });
