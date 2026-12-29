@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.10
+// @version      0.9.11
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.10';
+  const VERSAO = '0.9.11';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -514,14 +514,9 @@
     const nota = Number(f.nota) || 0, fx = faixaNivel(Number(f.level) || 0), gp = grupoPot(f.potencia);
     return vendas.filter((v) => v.nome === f.nome && !!v.sh === !!f.shiny && faixaNivel(v.level) === fx && grupoPot(v.pot) === gp && Math.abs(v.nota - nota) <= 0.4 && agoraT - v.em <= 7 * 24 * H && v.de !== v.para).map((v) => v.bruto).sort((a, b) => a - b);
   }
-  /* pechincha em anúncio aberto. Decide: quando um anúncio vira aviso. Pedido dela em 28/12 10h04: "teve um anúncio de shiny por 1.000 gemas
-     que tá muito abaixo do preço, e aí eu consigo, caso eu esteja no computador, fazer essa compra". Regra: 5 vendas parecidas ou mais e
-     preço pedido até metade do quarto mais barato delas. É só aviso: a compra é dela, no jogo. */
-  function pechincha(vendas, l, agoraT) {
-    if (!l || l.tipo !== 'pokemon' || l.moeda !== 'orb' || l.estado !== 'aberto' || !l.ficha || !(l.preco > 0)) return null;
-    const ps = precoSugerido(vendas, l.ficha, agoraT);
-    return ps && l.preco <= ps.p25 * 0.5 ? ps : null;
-  }
+  /* 0.9.11 (29/12/2026 16h24, ela: "os avisos pra eu comprar é só de Shiny ... a revenda de pokemon comum não existe mais ... o modelo já
+     tá pronto e já leva isso em consideração"): o aviso de compra por vendas parecidas saiu. Só shiny avisa, e só pelo modelo de shiny
+     do bot antigo (shinyAbaixoDoPreco), que já pesa potência, nível, nota e qualidade. */
   /* 0.9.7 (29/12/2026 15h55, ela: "tá um pouco confuso a mensagem, tem muita informação ... eu achei que estava sendo vendido por 740 ...
      vê as mensagens do script antigo ... comprado por, valor de revenda esperado tanto, lucro de X"): um texto só para toda oportunidade,
      uma informação por linha, com o preço pedido primeiro. A taxa é a de pokemon em Gemas, por faixa (13% até 500, 10% até 5.000, 7,5% acima). */
@@ -535,7 +530,6 @@
     return '🔎 COMPRAR: ' + fichaTxt(f) + ' por ' + fmt(l.preco) + ' Gemas. Vale ~' + fmt(revenda) + ' (lucro ~' + fmt(lucro) + ', ' + fmt(pct) + '%).\n' +
       (h ? 'Libera às ' + h + '. ' : '') + 'Vendedor ' + String(l.vendedor || '?') + ', anúncio ' + l.id + '.';
   }
-  function textoPechincha(l, ps) { return textoOportunidade(l, ps.mediana); }
   /* 0.9.7 (mesmo pedido: "deixar essas mensagens do Telegram só pro que não tá dentro da regra automática ... nenhuma das 5 regras"):
      anúncio que uma busca ligada do Radar dela, com Compra sozinho e vaga, já pega não vira aviso; o jogo entra no sorteio sozinho.
      Família que o vigia não conhece conta como fora do Radar (avisa). */
@@ -673,9 +667,8 @@
           if (l.criadoEm && (!novo || l.criadoEm > novo)) novo = l.criadoEm;
           if (l.criadoEm && (!maisVelho || l.criadoEm < maisVelho)) maisVelho = l.criadoEm;
           if (pend[l.id] || (S.avisados || {})[l.id] || radarCobre(S, l)) continue;
-          const ps = pechincha(S.vendas, l, agoraT);
-          const sb = ps ? null : shinyAbaixoDoPreco(S.modeloShiny, l, l.ficha && l.ficha.shiny ? shinyGiro(S, l.ficha.nome, agoraT) : null);
-          if (ps || sb) pend[l.id] = { criadoEm: l.criadoEm || agoraT, texto: ps ? textoPechincha(l, ps) : textoShinyBarato(l, sb) };
+          const sb = l.ficha && l.ficha.shiny ? shinyAbaixoDoPreco(S.modeloShiny, l, shinyGiro(S, l.ficha.nome, agoraT)) : null;
+          if (sb) pend[l.id] = { criadoEm: l.criadoEm || agoraT, texto: textoShinyBarato(l, sb) };
         }
         for (const id of Object.keys(pend)) {
           const p = pend[id], aqui = naPagina[id], aberto = aqui && (!aqui.estado || aqui.estado === 'aberto');
@@ -695,9 +688,7 @@
       for (const l of linhas) {
         if (!l || !l.id) continue;
         acum[l.id] = { id: l.id, preco: l.preco, moeda: l.moeda, de: String(l.vendedor || ''), compravelEm: l.compravelEm || 0, expiraEm: l.expiraEm || 0, ficha: fichaCurta(l.ficha) };
-        const ps = radarCobre(S, l) ? null : pechincha(S.vendas, l, agoraT);
-        if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) });
-        else if (!radarCobre(S, l)) { const sb = shinyAbaixoDoPreco(S.modeloShiny, l, l.ficha && l.ficha.shiny ? shinyGiro(S, l.ficha.nome, agoraT) : null); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
+        if (l.ficha && l.ficha.shiny && !radarCobre(S, l)) { const sb = shinyAbaixoDoPreco(S.modeloShiny, l, shinyGiro(S, l.ficha.nome, agoraT)); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
       }
       if (S.varrer) {
         const acabou = !linhas.length || (pg + 1) * (o.porPagina || 24) >= (o.total || 0) || pg + 1 >= LISTA_PAGINAS;
@@ -767,7 +758,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, reforcoBarato, textoReforco, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, reforcoBarato, textoReforco, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido });
     return;
   }
 

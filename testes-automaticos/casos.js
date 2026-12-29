@@ -2522,9 +2522,7 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   igual(V.textoPreco(V.precoSugerido(S.vendas, { nome: 'Larvitar', nota: 6.2, shiny: true, level: 20 }, t)), '6 vendas parecidas em 7 dias, de 4.500 a 7.000, mediana 6.500 Gemas', 'preço sugerido com a base e a faixa');
   igual(V.precoSugerido(S.vendas, { nome: 'Larvitar', nota: 6.2, shiny: true, level: 1943 }, t), null, '0.8.0: pokemon de nível 1943 não é comparado com venda de nível 20 (erro visto em 28/12 22h02)');
   const anuncio = (preco) => ({ id: 900 + preco, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco, vendedor: 'alguem', compravelEm: t, ficha: { nome: 'Larvitar', nota: 6.3, level: 20, shiny: true, quality: 1.3, potencia: 1, ivs: { hp: 9, atk: 20, def: 9, spAtk: 9, spDef: 9, speed: 9 } } });
-  igual(V.pechincha(S.vendas, anuncio(2250), t) !== null, true, 'anúncio a 2.250 com o quarto mais barato das parecidas a 4.500: pechincha');
-  igual(V.pechincha(S.vendas, anuncio(2300), t), null, 'a 2.300 já não é');
-  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'vitrine', total: 2, pagina: 0, linhas: [anuncio(2000), anuncio(2900)] }), S, D, t).map((x) => x.texto.split('\n')[0]).join('|'), '🔎 COMPRAR: Shiny Larvitar Nv 20 (P1, Q 1,3, nota 6,3) por 2.000 Gemas. Vale ~6.500 (lucro ~3.873, 194%).', 'a lista de anúncios vira aviso só para a pechincha (texto de 29/12 16h01, duas linhas)');
+  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'vitrine', total: 2, pagina: 0, linhas: [anuncio(2000), anuncio(2900)] }), S, D, t).length, 0, '29/12 16h24, ela ("os avisos pra eu comprar é só de Shiny" e pelo modelo): vendas parecidas não geram mais aviso de compra; sem o modelo de shiny carregado, nada é mandado');
   igual(V.pedidoDeLeitura({ t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'caros', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' }), true, 'o pedido da lista de shiny é leitura');
   igual(V.tetosRadar(S, t).length, 0, 'teto de 1.500 com a segunda venda mais barata (ATK 11+) a 3.500: tem folga');
   V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, temMais: false, linhas: [venda(13, 'Larvitar', 6.0, 1500, 14), venda(14, 'Pupitar', 6.1, 1600, 13)] }), S, D, t);
@@ -2722,6 +2720,7 @@ caso('29/12 16h15, aviso real: Venusaur Nv 148 P2 a 5 Gemas saiu como pechincha 
   for (let i = 0; i < 8; i++) vendas.push({ id: i, em: t - 3600e3, nome: 'Venusaur', level: 150, nota: 3.6, pot: 5, q: 1.2, sh: 0, bruto: 115 + 80 * i, de: 'a', para: 'b' });
   const f = { nome: 'Venusaur', level: 148, nota: 3.57, potencia: 2, quality: 1.8, shiny: false };
   igual(V.parecidas(vendas, f, t).length, 0, 'venda de P5 não é parecida com um P2');
-  igual(V.pechincha(vendas, { id: 1, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco: 5, ficha: f }, t), null, 'sem vendas do mesmo grupo de potência, não há aviso');
+  const S = V.estadoNovo(); S.vendas = vendas; S.modeloShiny = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
+  igual(V.lerMercado(S, { aba: 'vitrine', total: 1, pagina: 0, linhas: [{ id: 1, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco: 5, vendedor: 'WipaBoss2', ficha: f }] }, t).length, 0, '29/12 16h24, ela ("os avisos pra eu comprar é só de Shiny ... a revenda de pokemon comum não existe mais"): comum nunca vira aviso de compra');
   igual(V.parecidas(vendas, Object.assign({}, f, { potencia: 5 }), t).length, 8, 'um P5 da mesma faixa continua sendo comparado com elas');
 });
