@@ -2642,10 +2642,22 @@ caso('29/12 13h17, correção dela ("antes o bot conseguia entrar em todos os so
   S.modeloShiny = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
   S.varrer = true; S.listaAcum = { 1: { id: 1 } }; S.esperaVitrine = [{ k: 'feed', em: t }];
   const f = { nome: 'Tyranitar', level: 2000, nota: 6.5, quality: 1.4, potencia: 3, ivTotal: 130, shiny: true, ivs: { hp: 20, atk: 25, def: 20, spAtk: 20, spDef: 20, speed: 25 } };
-  const a = V.lerMercado(S, { aba: 'vitrine', total: 9000, pagina: 0, porPagina: 24, ordem: 'menor_preco', linhas: [{ id: 88, tipo: 'pokemon', moeda: 'orb', preco: 200, estado: 'aberto', vendedor: 'Fulano', criadoEm: t - 30e3, compravelEm: t + 90e3, ficha: f }] }, t);
-  igual(a.map((x) => x.chave).join(','), 'pechincha88', 'shiny novo muito abaixo da estimativa vira aviso na hora');
-  igual(/Libera às \d\d:\d\d\./.test(a[0].texto), true, 'o aviso diz a que horas o anúncio libera');
+  const linha = { id: 88, tipo: 'pokemon', moeda: 'orb', preco: 200, estado: 'aberto', vendedor: 'Fulano', criadoEm: t - 30e3, compravelEm: t + 90e3, ficha: f };
+  const pagina = (ls) => ({ aba: 'vitrine', total: 9000, pagina: 0, porPagina: 24, ordem: 'menor_preco', linhas: ls });
+  const a0 = V.lerMercado(S, pagina([linha]), t);
+  igual(a0.length, 0, '29/12 16h18, ela ("faz uma checagem depois de alguns segundos pra ver se ainda tá lá, e aí, se tiver, me manda"): com 30 s de criado ainda não avisa');
   igual([S.varrer, Object.keys(S.listaAcum).join(','), S.pedirPagLista || 0, S.feed.maisNovoHa, S.feed.ordem].join('|'), 'true|1|0|30|menor_preco', 'a resposta dos novos não zera nem avança a varredura; fica anotado há quanto tempo foi criado o mais novo e a ordem que o jogo devolveu');
+  S.esperaVitrine.push({ k: 'feed', em: t + 20e3 });
+  const a = V.lerMercado(S, pagina([linha]), t + 20e3);
+  igual(a.map((x) => x.chave).join(','), 'pechincha88', 'com 50 s de criado e ainda na lista, o shiny muito abaixo da estimativa vira aviso');
+  igual(/Libera às \d\d:\d\d\./.test(a[0].texto), true, 'o aviso diz a que horas o anúncio libera');
+  S.esperaVitrine.push({ k: 'feed', em: t + 40e3 });
+  igual(V.lerMercado(S, pagina([linha]), t + 40e3).length, 0, 'e não repete');
+  const outro = Object.assign({}, linha, { id: 89, criadoEm: t + 50e3 }), velho = Object.assign({}, linha, { id: 90, preco: 999999, criadoEm: t - 600e3 });
+  S.esperaVitrine.push({ k: 'feed', em: t + 60e3 }); V.lerMercado(S, pagina([outro, velho]), t + 60e3);
+  S.esperaVitrine.push({ k: 'feed', em: t + 100e3 });
+  igual(V.lerMercado(S, pagina([velho]), t + 100e3).length, 0, 'anúncio que saiu da lista antes da conferência (a lista ainda chega a anúncios mais velhos que ele) não vira aviso');
+  S.esperaVitrine = [];
   igual(V.lerMercado(S, { aba: 'vitrine', total: 50, pagina: 0, linhas: [] }, t).length, 0, 'lista que veio da tela dela (sem pedido do vigia) também não mexe na varredura');
   igual(S.varrer, true, 'varredura intacta');
 });
@@ -2699,4 +2711,17 @@ caso('29/12 16h08, pedido dela ("o ajuste de giro também, porque eu não quero 
   const an = (preco) => ({ id: 1, tipo: 'pokemon', moeda: 'orb', preco, ficha: f });
   igual(!!V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * 0.7 * m) - 5)), true, 'sem giro informado vale o desconto de mercado sozinho');
   igual(V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * 0.7 * m) - 5), { classe: 'lenta', coef: 0.42 }), null, 'o mesmo preço numa espécie lenta já não é aviso');
+});
+
+caso('29/12 16h15, aviso real: Venusaur Nv 148 P2 a 5 Gemas saiu como pechincha com "8 vendas parecidas, mediana 419", comparado com vendas de P4 e P5. A potência entra na comparação', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 29, 19, 15), vendas = [];
+  for (let i = 0; i < 8; i++) vendas.push({ id: i, em: t - 3600e3, nome: 'Venusaur', level: 150, nota: 3.6, pot: 5, q: 1.2, sh: 0, bruto: 115 + 80 * i, de: 'a', para: 'b' });
+  const f = { nome: 'Venusaur', level: 148, nota: 3.57, potencia: 2, quality: 1.8, shiny: false };
+  igual(V.parecidas(vendas, f, t).length, 0, 'venda de P5 não é parecida com um P2');
+  igual(V.pechincha(vendas, { id: 1, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco: 5, ficha: f }, t), null, 'sem vendas do mesmo grupo de potência, não há aviso');
+  igual(V.parecidas(vendas, Object.assign({}, f, { potencia: 5 }), t).length, 8, 'um P5 da mesma faixa continua sendo comparado com elas');
 });

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.9
+// @version      0.9.10
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.9';
+  const VERSAO = '0.9.10';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -333,6 +333,7 @@
      mensagem no Telegram". O pedido é o mesmo que o monitor antigo fazia (o do Rotom Sniper, gravado em "Pedidos gravados"), a cada 20 s
      em vez de 2 s: o anúncio fica retido 2 minutos (compravelEm = criadoEm + 120 s, visto na lista de 29/12), então 20 s bastam para o
      aviso chegar a tempo. É leitura; nada entra em sorteio. */
+  const CONFIRMA_MS = 40e3;
   const PEDIDO_FEED = { t: 'market.listar', tipo: 'pokemon', ordem: 'menor_preco', moeda: 'orb', busca: '', criterios: [], elemento: '' };
   /* ===== SHINY ABAIXO DO PREÇO, PELO MODELO DE SHINY DO BOT ANTIGO (0.9.5, 29/12/2026) =====
      Decide: quando um shiny anunciado vira aviso de pechincha no Telegram. Pedido dela em 29/12/2026 13h09: "o bot analisava todos os
@@ -505,10 +506,13 @@
   const quantil = (a, p) => a[Math.min(a.length - 1, Math.floor(p * a.length))];
   /* vendas parecidas: mesma espécie, shiny igual, mesma faixa de nível, nota a até 0,4 de distância, últimos 7 dias, sem venda de um nick
      para ele mesmo. 0.8.0: a faixa de nível entrou porque em 28/12 22h02 o Tyranitar Nv 1943 dela foi comparado com vendas de nível baixo. */
+  const grupoPot = (p) => ((Number(p) || 1) >= 5 ? 2 : (Number(p) || 1) >= 4 ? 1 : 0);
   const faixaNivel = (n) => (n <= 200 ? 0 : n < 1000 ? 1 : n < 2000 ? 2 : n < 3000 ? 3 : 4);
   function parecidas(vendas, f, agoraT) {
-    const nota = Number(f.nota) || 0, fx = faixaNivel(Number(f.level) || 0);
-    return vendas.filter((v) => v.nome === f.nome && !!v.sh === !!f.shiny && faixaNivel(v.level) === fx && Math.abs(v.nota - nota) <= 0.4 && agoraT - v.em <= 7 * 24 * H && v.de !== v.para).map((v) => v.bruto).sort((a, b) => a - b);
+    /* 0.9.10 (29/12/2026 16h15, aviso real: Venusaur Nv 148 P2 a 5 Gemas saiu como pechincha com "mediana 419", comparado com vendas de P4
+       e P5): a potência entra na comparação, por grupo (P1 a P3, P4, P5), como no modelo de preço do monitor. */
+    const nota = Number(f.nota) || 0, fx = faixaNivel(Number(f.level) || 0), gp = grupoPot(f.potencia);
+    return vendas.filter((v) => v.nome === f.nome && !!v.sh === !!f.shiny && faixaNivel(v.level) === fx && grupoPot(v.pot) === gp && Math.abs(v.nota - nota) <= 0.4 && agoraT - v.em <= 7 * 24 * H && v.de !== v.para).map((v) => v.bruto).sort((a, b) => a - b);
   }
   /* pechincha em anúncio aberto. Decide: quando um anúncio vira aviso. Pedido dela em 28/12 10h04: "teve um anúncio de shiny por 1.000 gemas
      que tá muito abaixo do preço, e aí eu consigo, caso eu esteja no computador, fazer essa compra". Regra: 5 vendas parecidas ou mais e
@@ -658,15 +662,30 @@
       while (fila.length && agoraT - fila[0].em > 30e3) fila.shift();
       const de = fila.length ? fila.shift().k : 'tela';
       if (de !== 'lista') {
-        let novo = 0;
+        /* 0.9.10 (29/12/2026 16h18, ela: "evitar que eu fique recebendo uns anúncios que já expiraram muito rápido ... faz uma checagem
+           depois de alguns segundos pra ver se ainda tá lá, e aí, se tiver, me manda"): o anúncio novo que seria aviso espera CONFIRMA_MS
+           desde a criação e só é mandado se ainda estiver na lista de novos. Se a lista já chega a anúncios mais velhos que ele e ele não
+           está, foi tirado: nada é mandado. Se a lista andou e não o alcança mais, não dá para conferir: manda. */
+        let novo = 0, maisVelho = 0; const naPagina = {}, pend = S.pendentes || (S.pendentes = {});
         for (const l of linhas) {
           if (!l || !l.id) continue;
+          naPagina[l.id] = l;
           if (l.criadoEm && (!novo || l.criadoEm > novo)) novo = l.criadoEm;
-          if (radarCobre(S, l)) continue;
+          if (l.criadoEm && (!maisVelho || l.criadoEm < maisVelho)) maisVelho = l.criadoEm;
+          if (pend[l.id] || (S.avisados || {})[l.id] || radarCobre(S, l)) continue;
           const ps = pechincha(S.vendas, l, agoraT);
-          if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) });
-          else { const sb = shinyAbaixoDoPreco(S.modeloShiny, l, l.ficha && l.ficha.shiny ? shinyGiro(S, l.ficha.nome, agoraT) : null); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
+          const sb = ps ? null : shinyAbaixoDoPreco(S.modeloShiny, l, l.ficha && l.ficha.shiny ? shinyGiro(S, l.ficha.nome, agoraT) : null);
+          if (ps || sb) pend[l.id] = { criadoEm: l.criadoEm || agoraT, texto: ps ? textoPechincha(l, ps) : textoShinyBarato(l, sb) };
         }
+        for (const id of Object.keys(pend)) {
+          const p = pend[id], aqui = naPagina[id], aberto = aqui && (!aqui.estado || aqui.estado === 'aberto');
+          const tirado = aqui ? !aberto : (maisVelho > 0 && maisVelho < p.criadoEm) || (de === 'feed' && !linhas.length);
+          if (tirado) { delete pend[id]; continue; }
+          if (agoraT - p.criadoEm < CONFIRMA_MS && de === 'feed') continue;
+          out.push({ chave: 'pechincha' + id, texto: p.texto });
+          (S.avisados || (S.avisados = {}))[id] = agoraT; delete pend[id];
+        }
+        const av = Object.keys(S.avisados || {}); if (av.length > 400) for (const k of av.slice(0, 200)) delete S.avisados[k];
         if (de === 'feed') S.feed = { em: agoraT, ordem: o.ordem, total: o.total, linhas: linhas.length, maisNovoHa: novo ? Math.round((agoraT - novo) / 1000) : null, n: ((S.feed || {}).n || 0) + 1 };
         return out;
       }
