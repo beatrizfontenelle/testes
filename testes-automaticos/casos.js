@@ -2581,3 +2581,24 @@ caso('29/12 09h45, pedido dela de 28/12 22h41 ("guarde essa informação diária
     igual(txt.indexOf(pedaco) >= 0, true, 'o diário traz: ' + pedaco);
   igual(V.relatorioTxt(S, t).indexOf('== Diário') >= 0, true, 'o diário entra no relatório');
 });
+
+caso('29/12 12h42, pedido dela ("era para ver todos os shines que estão sendo anunciados"; "comprar um de 500, 600 gemas, se for bom, vale a pena"): a lista de shiny vem sem filtro de nota, página a página, e shiny de nível alto barato vira aviso', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 29, 15, 0), S = V.estadoNovo();
+  const an = (id, preco, level, shiny) => ({ id, tipo: 'pokemon', moeda: 'orb', preco, vendedor: 'Fulano', ficha: { nome: 'Chimchar', level, shiny, quality: 1.113, potencia: 1, nota: 5.516, tipos: ['FIRE'], poder: 9000, ivs: { hp: 1, atk: 2, def: 3, spAtk: 4, spDef: 5, speed: 6 } } });
+  igual(V.reforcoBarato(an(1, 573, 2237, true)), true, 'shiny Nv 2237 a 573 avisa');
+  igual(V.reforcoBarato(an(2, 601, 2237, true)), false, 'acima de 600 não');
+  igual(V.reforcoBarato(an(3, 500, 1499, true)), false, 'abaixo do nível 1.500 não');
+  igual(V.reforcoBarato(an(4, 500, 2237, false)), false, 'comum não');
+  igual(V.textoReforco(an(1, 573, 2237, true)), '🥊 Shiny de nível alto barato no RMT: Shiny Chimchar Nv 2237 (P1, Q 1,113, nota 5,52) a 573 Gemas, de Fulano. IVs 1/2/3/4/5/6 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD). Tipos: FIRE. Poder 9.000. Confira espécie e alcance antes; a compra é sua, no jogo.', 'texto do aviso, com a ficha, os IVs, os tipos e o poder');
+  S.varrer = true;
+  const a0 = V.lerMercado(S, { aba: 'vitrine', total: 30, pagina: 0, porPagina: 24, linhas: [an(1, 573, 2237, true), an(5, 900, 100, true)] }, t);
+  igual(a0.map((x) => x.chave).join(','), 'reforco1', 'a primeira página avisa o barato de nível alto');
+  igual(S.pedirPagLista, 1, 'com mais anúncios do que cabem na página, pede a seguinte');
+  V.lerMercado(S, { aba: 'vitrine', total: 30, pagina: 1, porPagina: 24, linhas: [an(6, 5000, 300, true)] }, t);
+  igual([S.varrer, S.lista.length, S.lista[0].ficha.poder].join(','), 'false,3,9000', 'na última página a lista inteira fica guardada, com a ficha');
+  igual(V.pedidoDeLeitura({ t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'baratos', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, pagina: 3 }), true, 'o pedido de página da lista é leitura');
+});

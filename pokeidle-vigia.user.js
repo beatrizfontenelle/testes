@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.2
+// @version      0.9.3
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.2';
+  const VERSAO = '0.9.3';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -322,7 +322,24 @@
   /* 0.9.2 (29/12/2026 11h49, ela: "a leitura do mercado já era feita antes pelo outro script e, obviamente, pegava os valores menores"):
      a ordem era 'caros' e a página trazia só os 24 anúncios mais caros. Passa a 'baratos', o valor que o monitor antigo usava neste
      mesmo pedido: a página traz os 24 mais baratos de nota 6+. */
-  const PEDIDO_LISTA = { t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'baratos', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' };
+  const PEDIDO_LISTA = { t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'baratos', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true };
+  /* 0.9.3 (29/12/2026 12h42, ela: "a leitura do mercado sua não era para ficar só vendo a partir de nota 6, era para ver todos os shines que
+     estão sendo anunciados"): sai o filtro de nota e de preço. A primeira página (os 24 mais baratos) é lida a cada 3 minutos; de 30 em 30
+     minutos a lista inteira, página a página, até LISTA_PAGINAS. */
+  const LISTA_PAGINAS = 80, LISTA_CHEIA = 30 * MIN;
+  /* reforço barato de PvP. Decide: quando um shiny anunciado vira aviso para ela olhar. Pedido dela em 29/12/2026 12h42: "comprar um de 500
+     gemas, esse de 600 gemas aí, esse shine, se for bom, vale a pena". Números: nível 1.500 ou mais (o nível quase não entra no preço do
+     shiny e pesa na arena) e até 600 Gemas. É só aviso: espécie, alcance e compra ficam com ela. */
+  const REFORCO_NIVEL = 1500, REFORCO_PRECO = 600;
+  function reforcoBarato(l) {
+    const f = l && l.ficha;
+    return !!f && l.tipo !== 'item' && l.moeda === 'orb' && (!l.estado || l.estado === 'aberto') && !!f.shiny && (f.level || 0) >= REFORCO_NIVEL && l.preco > 0 && l.preco <= REFORCO_PRECO;
+  }
+  function textoReforco(l) {
+    const f = l.ficha, h = l.compravelEm ? new Date(l.compravelEm).toLocaleTimeString('pt-BR').slice(0, 5) : '';
+    return '🥊 Shiny de nível alto barato no RMT: ' + fichaTxt(f) + ' a ' + fmt(l.preco) + ' Gemas, de ' + String(l.vendedor || '?') + '. ' + ivTxt(f.ivs) + '.' + (Array.isArray(f.tipos) && f.tipos.length ? ' Tipos: ' + f.tipos.join(' e ') + '.' : '') + (f.poder ? ' Poder ' + fmt(f.poder) + '.' : '') + (h ? ' Libera às ' + h + '.' : '') + ' Confira espécie e alcance antes; a compra é sua, no jogo.';
+  }
+  const fichaCurta = (f) => (f ? { nome: f.nome, speciesId: f.speciesId, level: f.level, nota: f.nota, quality: f.quality, potencia: f.potencia, shiny: !!f.shiny, ivs: f.ivs, ivTotal: f.ivTotal, poder: f.poder, tipos: f.tipos, tmAoe: f.tmAoe, tmElemental: f.tmElemental, refinoTotal: f.refinoTotal } : null);
   /* 0.8.1 (28/12/2026 22h50): a lista de anúncios para pechincha nasce DESLIGADA. Os Termos revisados em 28/12 (seção 5) proíbem a automação
      "usada de má-fé, para levar vantagem sobre outros jogadores, mesmo que a ferramenta só faça consultas". Avisar anúncio barato para ela
      comprar antes dos outros é o que mais se parece com isso. Só liga pelo menu, por decisão dela. */
@@ -541,9 +558,21 @@
     }
     else if (o.aba === 'meus') S.meus = { em: agoraT, linhas: (o.linhas || []).map((l) => ({ id: l.id, tipo: l.tipo, itemId: l.itemId, qtd: l.qtd, preco: l.preco, moeda: l.moeda, expiraEm: l.expiraEm, ficha: l.ficha ? { nome: l.ficha.nome, level: l.ficha.level, nota: l.ficha.nota, potencia: l.ficha.potencia, quality: l.ficha.quality, shiny: !!l.ficha.shiny, ivs: l.ficha.ivs } : null })) };
     else if (o.aba === 'vitrine') {
+      const pg = o.pagina || 0, linhas = o.linhas || [];
       S.listaLidaEm = agoraT; S.listaTotal = o.total;
-      S.lista = (o.linhas || []).map((l) => ({ id: l.id, preco: l.preco, moeda: l.moeda, de: String(l.vendedor || ''), compravelEm: l.compravelEm || 0, expiraEm: l.expiraEm || 0, ficha: l.ficha || null }));
-      for (const l of o.linhas || []) { const ps = pechincha(S.vendas, l, agoraT); if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) }); }
+      if (pg === 0 && S.varrer) S.listaAcum = {};
+      const acum = S.listaAcum || (S.listaAcum = {});
+      for (const l of linhas) {
+        if (!l || !l.id) continue;
+        acum[l.id] = { id: l.id, preco: l.preco, moeda: l.moeda, de: String(l.vendedor || ''), compravelEm: l.compravelEm || 0, expiraEm: l.expiraEm || 0, ficha: fichaCurta(l.ficha) };
+        const ps = pechincha(S.vendas, l, agoraT);
+        if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) });
+        else if (reforcoBarato(l)) out.push({ chave: 'reforco' + l.id, texto: textoReforco(l) });
+      }
+      if (S.varrer) {
+        const acabou = !linhas.length || (pg + 1) * (o.porPagina || 24) >= (o.total || 0) || pg + 1 >= LISTA_PAGINAS;
+        if (acabou) { S.varrer = false; S.listaCheiaEm = agoraT; S.lista = Object.keys(acum).map((k) => acum[k]); } else S.pedirPagLista = pg + 1;
+      }
     } else if (o.aba === 'historico') {
       let maior = S.vendaVista || 0;
       for (const l of o.linhas || []) {
@@ -597,7 +626,7 @@
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
     bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + textoPreco(precoSugerido(S.vendas, p, agoraT)) + ')'));
-    L.push('', 'Base de vendas em Gemas (shiny, P4+ e nota 3,5+): ' + S.vendas.length + ' guardadas; última leitura ' + hm(S.vendasLidasEm) + '. Resumo dos itens lido ' + hm((S.itensMercado || {}).em) + '. Lista de shiny de nota 6+ até 3.000 lida ' + hm(S.listaLidaEm) + (S.listaTotal !== undefined ? ' (' + S.listaTotal + ' anúncios)' : '') + '.');
+    L.push('', 'Base de vendas em Gemas (shiny, P4+ e nota 3,5+): ' + S.vendas.length + ' guardadas; última leitura ' + hm(S.vendasLidasEm) + '. Resumo dos itens lido ' + hm((S.itensMercado || {}).em) + '. Lista de shiny anunciados em Gemas lida ' + hm(S.listaLidaEm) + (S.listaTotal !== undefined ? ' (' + S.listaTotal + ' anúncios; lista inteira guardada ' + hm(S.listaCheiaEm) + ', ' + (S.lista || []).length + ' linhas)' : '') + '.');
     return L.join('\n');
   }
   const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0, vendas: [], vendaIds: {}, vendaVista: null, pedirMais: 0 });
@@ -607,7 +636,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, reforcoBarato, textoReforco });
     return;
   }
 
@@ -660,6 +689,7 @@
     try { avisos = interpretar(dado, S, D, agora()); } catch (e) { /* nada */ }
     for (const a of avisos) avisarUmaVez((S.nick || '') + '|' + a.chave, a.texto, 3 * 24 * H);
     if (S.pedirMais) { const pg = S.pedirMais; S.pedirMais = 0; pedir({ t: 'market.historicoGlobal', pagina: pg, tipo: 'pokemon', moeda: 'orb' }); }
+    if (S.pedirPagLista) { const pg = S.pedirPagLista; S.pedirPagLista = 0; pedir(Object.assign({}, PEDIDO_LISTA, { pagina: pg })); }
     if (S.vendaVista !== vendaVistaGravada) { vendaVistaGravada = S.vendaVista; gravar('vendaVista', S.vendaVista); }
   }
   /* ===== PEDIDOS DE LEITURA AO JOGO (0.7.0) =====
@@ -679,7 +709,14 @@
   }, 5e3);
   setInterval(() => {
     if (!S.nick || !S.msgEm || agora() - S.msgEm > MIN) return;
-    for (const a of agendaLeitura(S.nick, agora(), ultLeitura, ler('pechinchaOn', false) === true)) { ultLeitura[a.chave] = agora(); for (const p of a.pedidos) pedir(p); }
+    for (const a of agendaLeitura(S.nick, agora(), ultLeitura, ler('pechinchaOn', false) === true)) {
+      ultLeitura[a.chave] = agora();
+      if (a.chave === 'lista') {
+        if (S.varrer && agora() - (S.varrerDesde || 0) < 15 * MIN) continue;
+        S.varrer = agora() - (S.listaCheiaEm || 0) >= LISTA_CHEIA; S.varrerDesde = agora();
+      }
+      for (const p of a.pedidos) pedir(p);
+    }
   }, 30e3);
   setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); gravar('radarLog', S.radarLog || []); gravar('diario', S.diario || {}); if (S.nick === PRINCIPAL) gravar('arquivo', S.arquivo || {}); } catch (e) { /* nada */ } }, 10 * MIN);
   try {
