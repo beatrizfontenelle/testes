@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.3
+// @version      0.9.4
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.3';
+  const VERSAO = '0.9.4';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -330,6 +330,8 @@
   /* reforço barato de PvP. Decide: quando um shiny anunciado vira aviso para ela olhar. Pedido dela em 29/12/2026 12h42: "comprar um de 500
      gemas, esse de 600 gemas aí, esse shine, se for bom, vale a pena". Números: nível 1.500 ou mais (o nível quase não entra no preço do
      shiny e pesa na arena) e até 600 Gemas. É só aviso: espécie, alcance e compra ficam com ela. */
+  /* 0.9.4 (29/12/2026 12h55, ela: "eu não quero que fique me avisando todos ... somente me mande oportunidade de compra"): o shiny de nível
+     alto barato NÃO vai mais para o Telegram; fica numa lista do relatório, para o chat analisar e dizer a ela qual comprar. */
   const REFORCO_NIVEL = 1500, REFORCO_PRECO = 600;
   function reforcoBarato(l) {
     const f = l && l.ficha;
@@ -567,7 +569,6 @@
         acum[l.id] = { id: l.id, preco: l.preco, moeda: l.moeda, de: String(l.vendedor || ''), compravelEm: l.compravelEm || 0, expiraEm: l.expiraEm || 0, ficha: fichaCurta(l.ficha) };
         const ps = pechincha(S.vendas, l, agoraT);
         if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) });
-        else if (reforcoBarato(l)) out.push({ chave: 'reforco' + l.id, texto: textoReforco(l) });
       }
       if (S.varrer) {
         const acabou = !linhas.length || (pg + 1) * (o.porPagina || 24) >= (o.total || 0) || pg + 1 >= LISTA_PAGINAS;
@@ -623,6 +624,7 @@
     bloco('Radar do RMT', () => (((r.automation || {}).radar || {}).buscas || []).map((b) => (b.on ? 'ligada' : 'desligada') + ': ' + buscaTxt(S, b) + (b.comprar ? ', compra ' + b.comprar : '') + ', já comprou ' + (b.compradas || 0)).concat(tetosRadar(S, agoraT).map((x) => x.texto)));
     bloco('Achados do Radar e sorteios (mais novo primeiro)', () => (S.radarLog || []).slice().reverse().slice(0, 30).map((x) => hm(x.em) + ': ' + x.oque + (x.ivs ? ' IVs ' + x.ivs : '') + (x.preco !== null ? ' a ' + fmt(x.preco) + ' ' + moedaTxt(x.moeda) : '') + (x.de ? ' (antes ' + fmt(x.de) + ')' : '') + '; ' + (x.entrou ? 'entrou no sorteio' : 'só aviso') + (x.total ? ', ' + x.total + ' participantes' : '') + (x.fim ? ', ' + x.fim : '')));
     bloco('Diário: vendas, fragmentos, Outland contra o teto e o jogo inteiro (até 10 dias)', () => diarioTxt(S, agoraT));
+    bloco('Shiny de nível ' + fmt(REFORCO_NIVEL) + ' ou mais anunciados até ' + REFORCO_PRECO + ' Gemas (lista inteira lida ' + hm(S.listaCheiaEm) + ')', () => (S.lista || []).filter((l) => reforcoBarato({ moeda: l.moeda, preco: l.preco, ficha: l.ficha })).sort((a, b) => a.preco - b.preco).slice(0, 40).map((l) => textoReforco({ preco: l.preco, vendedor: l.de, compravelEm: l.compravelEm, ficha: l.ficha }) + ' Anúncio ' + l.id + '.'));
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
     bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + textoPreco(precoSugerido(S.vendas, p, agoraT)) + ')'));
