@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.9.6
+// @version      0.9.7
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.9.6';
+  const VERSAO = '0.9.7';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -304,7 +304,7 @@
     const faltou = CONTAS.filter((n) => !(horas[n] && horas[n] >= pedidoMs - 90e3));
     if (!faltou.length) return '✅ Relatórios das ' + CONTAS.length + ' contas no GitHub.';
     return '⚠️ Relatórios no GitHub: ' + (CONTAS.length - faltou.length) + ' de ' + CONTAS.length + '. Faltou ' +
-      faltou.map((n) => n + (horas[n] ? ' (último às ' + hm(horas[n]) + ')' : ' (nunca gravou)')).join(', ') + '. Confira se a aba está aberta e se a vigia dela está na versão ' + VERSAO + ' ou mais nova.';
+      faltou.map((n) => n + (horas[n] ? ' (último às ' + hm(horas[n]) + ')' : ' (nunca gravou)')).join(', ') + '. Elas gravam sozinhas a cada 15 minutos; se a hora estiver velha, confira se a aba está aberta.';
   }
   /* ===== LEITURA DO MERCADO E DO RANKING (0.7.0, 28/12/2026) =====
      Decide: quais telas o vigia pede ao jogo e de quanto em quanto tempo. Pedido dela em 28/12/2026 18h09 ("pegar tudo, analisar os preços
@@ -365,10 +365,7 @@
     const est = Math.round(m.valor * SHINY_COEF), teto = est < SHINY_BARATO ? SHINY_TETO_BARATO : SHINY_TETO;
     return l.preco <= teto * est ? { modelo: m.valor, n: m.n, est, pct: Math.round(100 * l.preco / est), teto } : null;
   }
-  function textoShinyBarato(l, a) {
-    const f = l.ficha, h = l.compravelEm ? new Date(l.compravelEm).toLocaleTimeString('pt-BR').slice(0, 5) : '';
-    return '🔎 Shiny abaixo do preço no RMT: ' + fichaTxt(f) + ' a ' + fmt(l.preco) + ' Gemas, de ' + String(l.vendedor || '?') + '. ' + ivTxt(f.ivs) + '. O modelo de shiny dá ' + fmt(a.modelo) + ' (' + fmt(a.n) + ' vendas da espécie); com o desconto de mercado de 0,7, ' + fmt(a.est) + '. O pedido é ' + a.pct + '% disso (aviso até ' + Math.round(100 * a.teto) + '%).' + (h ? ' Libera às ' + h + '.' : '') + ' Anúncio ' + l.id + '. Se quiser, a compra é sua, no jogo.';
-  }
+  function textoShinyBarato(l, a) { return textoOportunidade(l, a.est, 'modelo de shiny, ' + fmt(a.n) + ' vendas da espécie'); }
   /* reforço barato de PvP. Decide: quando um shiny anunciado vira aviso para ela olhar. Pedido dela em 29/12/2026 12h42: "comprar um de 500
      gemas, esse de 600 gemas aí, esse shine, se for bom, vale a pena". Números: nível 1.500 ou mais (o nível quase não entra no preço do
      shiny e pesa na arena) e até 600 Gemas. É só aviso: espécie, alcance e compra ficam com ela. */
@@ -496,9 +493,38 @@
     const ps = precoSugerido(vendas, l.ficha, agoraT);
     return ps && l.preco <= ps.p25 * 0.5 ? ps : null;
   }
-  function textoPechincha(l, ps) {
-    const h = l.compravelEm ? new Date(l.compravelEm).toLocaleTimeString('pt-BR').slice(0, 5) : '';
-    return '🔎 Pechincha no RMT: ' + fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' Gemas, de ' + String(l.vendedor || '?') + '. ' + ivTxt(l.ficha.ivs) + '. Base: ' + textoPreco(ps) + '.' + (h ? ' Anunciado às ' + h + '.' : '') + ' Se quiser, a compra é sua, no jogo.';
+  /* 0.9.7 (29/12/2026 15h55, ela: "tá um pouco confuso a mensagem, tem muita informação ... eu achei que estava sendo vendido por 740 ...
+     vê as mensagens do script antigo ... comprado por, valor de revenda esperado tanto, lucro de X"): um texto só para toda oportunidade,
+     uma informação por linha, com o preço pedido primeiro. A taxa é a de pokemon em Gemas, por faixa (13% até 500, 10% até 5.000, 7,5% acima). */
+  const taxaVenda = (v) => 0.13 * Math.min(v, 500) + 0.10 * Math.max(0, Math.min(v, 5000) - 500) + 0.075 * Math.max(0, v - 5000);
+  function textoOportunidade(l, revenda, base) {
+    const f = l.ficha, h = l.compravelEm ? new Date(l.compravelEm).toLocaleTimeString('pt-BR').slice(0, 5) : '';
+    const lucro = Math.round(revenda - taxaVenda(revenda) - l.preco);
+    return ['🔎 Oportunidade no RMT: ' + fichaTxt(f),
+      'Preço pedido: ' + fmt(l.preco) + ' Gemas',
+      'Revenda esperada: ' + fmt(revenda) + ' Gemas (' + base + ')',
+      'Lucro esperado: ' + fmt(lucro) + ' Gemas, já sem a taxa',
+      (h ? 'Libera às ' + h + '. ' : '') + 'Vendedor ' + String(l.vendedor || '?') + ', anúncio ' + l.id,
+      ivTxt(f.ivs),
+      'Fora das suas buscas do Radar: a compra é à mão.'].join('\n');
+  }
+  function textoPechincha(l, ps) { return textoOportunidade(l, ps.mediana, ps.n + ' vendas parecidas em 7 dias'); }
+  /* 0.9.7 (mesmo pedido: "deixar essas mensagens do Telegram só pro que não tá dentro da regra automática ... nenhuma das 5 regras"):
+     anúncio que uma busca ligada do Radar dela, com Compra sozinho e vaga, já pega não vira aviso; o jogo entra no sorteio sozinho.
+     Família que o vigia não conhece conta como fora do Radar (avisa). */
+  function radarCobre(S, l) {
+    const rd = ((S.retrato || {}).automation || {}).radar, f = l && l.ficha;
+    if (!rd || rd.on === false || !f || l.tipo === 'item') return false;
+    return (rd.buscas || []).some((b) => {
+      if (!b || !b.on || b.tipo !== 'pokemon' || !(b.comprar > 0) || (b.compradas || 0) >= b.comprar || b.moeda !== l.moeda) return false;
+      if (!(l.preco <= (b.moeda === 'orb' ? b.precoOrb : b.precoGold))) return false;
+      if ((b.soShiny && !f.shiny) || (Number(f.nota) || 0) < (b.notaMin || 0)) return false;
+      for (const k of Object.keys(IV_DA_BUSCA)) if (b[k] && !(f.ivs && Number(f.ivs[ORDEM_IV[IV_DA_BUSCA[k]]]) >= b[k])) return false;
+      const q = String(b.busca || '');
+      if (!q) return true;
+      if (q.charAt(0) === '+') { const fam = FAMILIAS[q.slice(1).toLowerCase()]; return !!fam && fam.indexOf(f.nome) >= 0; }
+      return String(f.nome || '').toLowerCase() === q.toLowerCase();
+    });
   }
   function precoSugerido(vendas, f, agoraT) {
     const p = parecidas(vendas, f, agoraT);
@@ -536,7 +562,7 @@
      compra do Larvitar tem que ficar sendo analisada, e caso o bot identifique que esses valores já não são mais válidos, me avisar".
      Família: a segunda venda mais barata da classe (tirando erro de preço), menos 10% de comissão, tem de ficar 15% acima do teto.
      Piso: número dela, "só mexe se chegar perto de 380" no Fragmento de Ovo Shiny (média de 7 dias). */
-  const FAMILIAS = { larvitar: ['Larvitar', 'Pupitar', 'Tyranitar'], charmander: ['Charmander', 'Charmeleon', 'Charizard'], dratini: ['Dratini', 'Dragonair', 'Dragonite'] };
+  const FAMILIAS = { larvitar: ['Larvitar', 'Pupitar', 'Tyranitar'], charmander: ['Charmander', 'Charmeleon', 'Charizard'], dratini: ['Dratini', 'Dragonair', 'Dragonite'], gible: ['Gible', 'Gabite', 'Garchomp'] };
   const IV_DA_BUSCA = { ivHpMin: 0, ivAtkMin: 1, ivDefMin: 2, ivSpAtkMin: 3, ivSpDefMin: 4, ivSpeedMin: 5, ivSpdMin: 5 };
   const PISO_FRAGMENTO = 380;
   function buscaTxt(S, b) {
@@ -613,6 +639,7 @@
         for (const l of linhas) {
           if (!l || !l.id) continue;
           if (l.criadoEm && (!novo || l.criadoEm > novo)) novo = l.criadoEm;
+          if (radarCobre(S, l)) continue;
           const ps = pechincha(S.vendas, l, agoraT);
           if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) });
           else { const sb = shinyAbaixoDoPreco(S.modeloShiny, l); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
@@ -626,9 +653,9 @@
       for (const l of linhas) {
         if (!l || !l.id) continue;
         acum[l.id] = { id: l.id, preco: l.preco, moeda: l.moeda, de: String(l.vendedor || ''), compravelEm: l.compravelEm || 0, expiraEm: l.expiraEm || 0, ficha: fichaCurta(l.ficha) };
-        const ps = pechincha(S.vendas, l, agoraT);
+        const ps = radarCobre(S, l) ? null : pechincha(S.vendas, l, agoraT);
         if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) });
-        else { const sb = shinyAbaixoDoPreco(S.modeloShiny, l); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
+        else if (!radarCobre(S, l)) { const sb = shinyAbaixoDoPreco(S.modeloShiny, l); if (sb) out.push({ chave: 'pechincha' + l.id, texto: textoShinyBarato(l, sb) }); }
       }
       if (S.varrer) {
         const acabou = !linhas.length || (pg + 1) * (o.porPagina || 24) >= (o.total || 0) || pg + 1 >= LISTA_PAGINAS;
@@ -698,7 +725,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, reforcoBarato, textoReforco, preverShiny, shinyAbaixoDoPreco, textoShinyBarato });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, reforcoBarato, textoReforco, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, radarCobre, textoOportunidade });
     return;
   }
 

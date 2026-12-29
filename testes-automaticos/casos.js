@@ -2478,7 +2478,7 @@ caso('28/12 20h35, pedido dela ("eu não quero que fique mandando individualment
   delete globalThis.__pokeidleVigiaTeste;
   const t = new Date(2026, 11, 28, 20, 24).getTime(), MIN = 60e3;
   igual(V.resumoExportar({ biafontenelle: t + 5e3, CapivaraZen: t + 9e3, CoxinhaFria: t + 20e3, Vortek77: t + 4e3 }, t), '✅ Relatórios das 4 contas no GitHub.', 'as quatro gravaram depois do pedido');
-  igual(V.resumoExportar({ biafontenelle: t + 5e3, CapivaraZen: t - 11 * MIN, CoxinhaFria: null, Vortek77: t + 4e3 }, t).replace(/versão [0-9.]+ ou/, 'versão 0.6.0 ou'), '⚠️ Relatórios no GitHub: 2 de 4. Faltou CapivaraZen (último às 20h13), CoxinhaFria (nunca gravou). Confira se a aba está aberta e se a vigia dela está na versão 0.6.0 ou mais nova.', 'o caso de 28/12 20h24: duas contas em versão antiga não gravaram');
+  igual(V.resumoExportar({ biafontenelle: t + 5e3, CapivaraZen: t - 11 * MIN, CoxinhaFria: null, Vortek77: t + 4e3 }, t), '⚠️ Relatórios no GitHub: 2 de 4. Faltou CapivaraZen (último às 20h13), CoxinhaFria (nunca gravou). Elas gravam sozinhas a cada 15 minutos; se a hora estiver velha, confira se a aba está aberta.', 'o caso de 28/12 20h24: duas contas não gravaram; 29/12 14h15: o texto não manda mais conferir a versão, porque as extras não precisam da mesma da principal');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
   igual(fonte.indexOf("if (S.nick !== PRINCIPAL) return;") > 0, true, 'as extras gravam caladas');
 });
@@ -2524,7 +2524,7 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   const anuncio = (preco) => ({ id: 900 + preco, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco, vendedor: 'alguem', compravelEm: t, ficha: { nome: 'Larvitar', nota: 6.3, level: 20, shiny: true, quality: 1.3, potencia: 1, ivs: { hp: 9, atk: 20, def: 9, spAtk: 9, spDef: 9, speed: 9 } } });
   igual(V.pechincha(S.vendas, anuncio(2250), t) !== null, true, 'anúncio a 2.250 com o quarto mais barato das parecidas a 4.500: pechincha');
   igual(V.pechincha(S.vendas, anuncio(2300), t), null, 'a 2.300 já não é');
-  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'vitrine', total: 2, pagina: 0, linhas: [anuncio(2000), anuncio(2900)] }), S, D, t).map((x) => x.texto.split(' IVs ')[0]).join('|'), '🔎 Pechincha no RMT: Shiny Larvitar Nv 20 (P1, Q 1,3, nota 6,3) a 2.000 Gemas, de alguem.', 'a lista de anúncios vira aviso só para a pechincha');
+  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'vitrine', total: 2, pagina: 0, linhas: [anuncio(2000), anuncio(2900)] }), S, D, t).map((x) => x.texto.split('\n').slice(0, 3).join(' / ')).join('|'), '🔎 Oportunidade no RMT: Shiny Larvitar Nv 20 (P1, Q 1,3, nota 6,3) / Preço pedido: 2.000 Gemas / Revenda esperada: 6.500 Gemas (6 vendas parecidas em 7 dias)', 'a lista de anúncios vira aviso só para a pechincha (texto novo de 29/12 15h55, uma informação por linha)');
   igual(V.pedidoDeLeitura({ t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'caros', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' }), true, 'o pedido da lista de shiny é leitura');
   igual(V.tetosRadar(S, t).length, 0, 'teto de 1.500 com a segunda venda mais barata (ATK 11+) a 3.500: tem folga');
   V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, temMais: false, linhas: [venda(13, 'Larvitar', 6.0, 1500, 14), venda(14, 'Pupitar', 6.1, 1600, 13)] }), S, D, t);
@@ -2619,7 +2619,10 @@ caso('29/12 13h09, pedido dela ("o bot analisava todos os shines e via se havia 
   igual(V.shinyAbaixoDoPreco(M, Object.assign(an(10), { ficha: Object.assign({}, f, { shiny: false }) })), null, 'comum não entra nesta regra');
   igual(V.shinyAbaixoDoPreco(null, an(10)), null, 'sem o modelo carregado não avisa nada');
   const a = V.shinyAbaixoDoPreco(M, an(Math.floor(0.1 * est)));
-  igual(/^🔎 Shiny abaixo do preço no RMT: Shiny Tyranitar Nv 2000 \(P3, Q 1,4, nota 6,5\) a [\d.]+ Gemas, de Fulano\. IVs 20\/25\/20\/20\/20\/25 .*O modelo de shiny dá [\d.]+ \([\d.]+ vendas da espécie\); com o desconto de mercado de 0,7, [\d.]+\. O pedido é 10% disso \(aviso até 40%\)\. Anúncio 77\. Se quiser, a compra é sua, no jogo\.$/.test(V.textoShinyBarato(an(Math.floor(0.1 * est)), a)), true, 'o aviso diz o preço, a estimativa, a porcentagem e o número do anúncio');
+  const txt = V.textoShinyBarato(an(Math.floor(0.1 * est)), a).split('\n');
+  igual(txt[0], '🔎 Oportunidade no RMT: Shiny Tyranitar Nv 2000 (P3, Q 1,4, nota 6,5)', '29/12 15h55, ela ("eu achei que estava sendo vendido por 740"): a primeira linha é só o pokemon');
+  igual(/^Preço pedido: [\d.]+ Gemas$/.test(txt[1]) && /^Revenda esperada: [\d.]+ Gemas \(modelo de shiny, [\d.]+ vendas da espécie\)$/.test(txt[2]) && /^Lucro esperado: [\d.]+ Gemas, já sem a taxa$/.test(txt[3]), true, 'preço pedido, revenda esperada e lucro, cada um na sua linha');
+  igual(txt[4], 'Vendedor Fulano, anúncio 77', 'vendedor e número do anúncio');
   const S = V.estadoNovo(); S.modeloShiny = M;
   igual(V.lerMercado(S, { aba: 'vitrine', total: 1, pagina: 0, linhas: [an(Math.floor(0.1 * est))] }, Date.UTC(2026, 11, 29, 16)).map((x) => x.chave).join(','), 'pechincha77', 'lido na lista, vira um aviso só');
 });
@@ -2645,4 +2648,30 @@ caso('29/12 13h17, correção dela ("antes o bot conseguia entrar em todos os so
   igual([S.varrer, Object.keys(S.listaAcum).join(','), S.pedirPagLista || 0, S.feed.maisNovoHa, S.feed.ordem].join('|'), 'true|1|0|30|menor_preco', 'a resposta dos novos não zera nem avança a varredura; fica anotado há quanto tempo foi criado o mais novo e a ordem que o jogo devolveu');
   igual(V.lerMercado(S, { aba: 'vitrine', total: 50, pagina: 0, linhas: [] }, t).length, 0, 'lista que veio da tela dela (sem pedido do vigia) também não mexe na varredura');
   igual(S.varrer, true, 'varredura intacta');
+});
+
+caso('29/12 15h34, aviso real: Shiny Squirtle Nv 308 a 2 Gemas chegou no Telegram, mas a busca "qualquer shiny até 300" do Radar dela já entrava no sorteio. Pedido dela (15h55): "deixar essas mensagens só pro que não tá dentro da regra automática"', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const S = V.estadoNovo();
+  S.retrato = { automation: { radar: { on: true, som: false, buscas: [
+    { id: 2, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 300, soShiny: true, comprar: 1 },
+    { id: 3, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 2000, busca: '+larvitar', soShiny: true, notaMin: 6, comprar: 1 },
+    { id: 1, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 2000, busca: '+gible', soShiny: true, notaMin: 6, comprar: 1 }] } } };
+  const an = (nome, nota, preco, shiny) => ({ id: 4749008, tipo: 'pokemon', moeda: 'orb', preco, vendedor: 'LuizZonetti1', ficha: { nome, level: 308, shiny, nota, quality: 1.099, potencia: 1, ivs: { hp: 20, atk: 20, def: 27, spAtk: 2, spDef: 29, speed: 30 } } });
+  igual(V.radarCobre(S, an('Squirtle', 5.36, 2, true)), true, 'o Squirtle shiny a 2 Gemas cai na busca de até 300: sem aviso');
+  igual(V.radarCobre(S, an('Squirtle', 5.36, 900, true)), false, 'o mesmo a 900 não cai em busca nenhuma: avisa');
+  igual(V.radarCobre(S, an('Tyranitar', 6.2, 1800, true)), true, 'família de Larvitar, nota 6+, até 2.000: o Radar pega');
+  igual(V.radarCobre(S, an('Tyranitar', 5.9, 1800, true)), false, 'nota abaixo de 6 fica fora da busca');
+  igual(V.radarCobre(S, an('Garchomp', 6.1, 2000, true)), true, 'família de Gible, que entrou em 29/12');
+  igual(V.radarCobre(S, an('Squirtle', 5.36, 2, false)), false, 'comum não é coberto pelas buscas de shiny');
+  S.retrato.automation.radar.buscas[0].compradas = 1;
+  igual(V.radarCobre(S, an('Squirtle', 5.36, 2, true)), false, 'busca que já comprou o que tinha de comprar não cobre mais');
+  S.retrato.automation.radar.buscas[0].compradas = 0; S.retrato.automation.radar.on = false;
+  igual(V.radarCobre(S, an('Squirtle', 5.36, 2, true)), false, 'com o Radar desligado no alto, nada é coberto');
+  S.retrato.automation.radar.on = true; S.modeloShiny = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
+  igual(V.lerMercado(S, { aba: 'vitrine', total: 9, pagina: 0, linhas: [Object.assign(an('Squirtle', 5.36, 2, true), { estado: 'aberto' })] }, Date.UTC(2026, 11, 29, 18, 34)).length, 0, 'lido no Mercado, o caso de 15h34 não gera mensagem');
+  igual(V.textoOportunidade(Object.assign(an('Squirtle', 5.36, 900, true), { id: 5 }), 3000, 'modelo de shiny, 103 vendas da espécie'), '🔎 Oportunidade no RMT: Shiny Squirtle Nv 308 (P1, Q 1,099, nota 5,36)\nPreço pedido: 900 Gemas\nRevenda esperada: 3.000 Gemas (modelo de shiny, 103 vendas da espécie)\nLucro esperado: 1.785 Gemas, já sem a taxa\nVendedor LuizZonetti1, anúncio 5\nIVs 20/20/27/2/29/30 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD)\nFora das suas buscas do Radar: a compra é à mão.', 'o texto novo inteiro; a taxa de 3.000 é 65 + 250 = 315');
 });
