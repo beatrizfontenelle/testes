@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.8.3
+// @version      0.9.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.8.3';
+  const VERSAO = '0.9.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -197,6 +197,11 @@
       let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
       return lerMercado(S, o, agoraT);
     }
+    if (tipo === 'tetosDoDia' || tipo === 'economia') {
+      let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
+      if (tipo === 'tetosDoDia') anotarTetos(S, o, agoraT); else anotarEconomia(S, o, agoraT);
+      return avisos;
+    }
     if (tipo === 'mercado.radar') {
       let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
       /* 0.8.2 (28/12/2026 22h27, pedido dela: "o aviso, eu não quero que avise se não tiver ganho ... é para deixar anotado no histórico,
@@ -306,12 +311,12 @@
      do mercado, leitura de mercado") e 21h09 ("se você já tem o formato da versão antiga, é para utilizar"). Os pedidos são os mesmos que o
      jogo fez quando ela abriu as telas em 28/12 (amostras no diagnóstico) e os mesmos do monitor antigo. Só a principal lê a Tabela de
      preços e o ranking; cada conta lê os próprios anúncios, as próprias vendas e o resumo dos fragmentos. */
-  const LEITURAS = ['market.itens', 'market.meus', 'market.historico', 'market.historicoGlobal', 'pvp.mensal', 'market.listar'];
+  const LEITURAS = ['market.itens', 'market.meus', 'market.historico', 'market.historicoGlobal', 'pvp.mensal', 'market.listar', 'wiki.economia'];
   const CAMPOS_LEITURA = ['t', 'pagina', 'seq', 'tipo', 'moeda', 'soShiny', 'elementos', 'categoria', 'busca', 'ordem', 'criterios', 'tiposUnidos', 'notaMin', 'precoMax'];
   function pedidoDeLeitura(o) {
     return !!o && typeof o === 'object' && LEITURAS.indexOf(o.t) >= 0 && Object.keys(o).every((k) => CAMPOS_LEITURA.indexOf(k) >= 0);
   }
-  const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN, lista: 3 * MIN };
+  const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN, lista: 3 * MIN, economia: 60 * MIN };
   /* 0.8.0 (28/12/2026 22h20): lista de anúncios abertos de shiny de nota 6+ até 3.000 Gemas, para a pechincha. O pedido usa os campos que o
      jogo mandou quando ela abriu a aba Pokemon com Shiny às 22h08; os filtros de nota e de preço vão como texto, igual aos campos da tela. */
   const PEDIDO_LISTA = { t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'caros', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, notaMin: '6', precoMax: '3000' };
@@ -326,7 +331,40 @@
     if (nick === PRINCIPAL) {
       if (vence('vendas')) out.push({ chave: 'vendas', pedidos: [{ t: 'market.historicoGlobal', pagina: 0, tipo: 'pokemon', moeda: 'orb' }] });
       if (vence('pvp')) out.push({ chave: 'pvp', pedidos: [{ t: 'pvp.mensal', pagina: 0 }, { t: 'pvp.mensal', pagina: 19 }] });
+      if (vence('economia')) out.push({ chave: 'economia', pedidos: [{ t: 'wiki.economia' }] });
       if (comLista && vence('lista')) out.push({ chave: 'lista', pedidos: [Object.assign({}, PEDIDO_LISTA)] });
+    }
+    return out;
+  }
+  /* ===== DIÁRIO: TENDÊNCIA DIA A DIA (0.9.0, 29/12/2026) =====
+     Decide: nada; só guarda um resumo por dia (até 90 dias) para o chat ver tendência. Pedido dela em 28/12/2026 22h41: "analise no sentido
+     de ver tendência ... os pokemon estão ficando mais caros, mais baratos, os fragmentos ... tá rodando mais a economia, tá rodando menos.
+     Saúde financeira ... a estatística das Outlands ... guarde essa informação diária ... se os itens da Outland estão chegando no teto".
+     O dia é o de Brasília. A tela Wiki, Estatísticas responde com "economia" e "tetosDoDia" (amostras de 29/12 09h45). */
+  const diaDe = (t) => new Date(t - 3 * H).toISOString().slice(0, 10);
+  function diaDoDiario(S, t) {
+    const d = S.diario || (S.diario = {}), k = diaDe(t);
+    if (!d[k]) { d[k] = {}; const ks = Object.keys(d).sort(); while (ks.length > 90) delete d[ks.shift()]; }
+    return d[k];
+  }
+  function anotarTetos(S, o, agoraT) {
+    const x = diaDoDiario(S, agoraT), horas = Math.round(Math.max(0.1, 24 - (Number(o.faltaMs) || 0) / H) * 10) / 10;
+    x.tetoHoras = horas; x.tetos = x.tetos || {};
+    for (const t of o.tetos || []) { const ant = x.tetos[t.itemId] || {}; x.tetos[t.itemId] = { hoje: t.hoje, teto: t.teto, bateu: ant.bateu || (t.hoje >= t.teto ? horas : 0) }; }
+  }
+  function anotarEconomia(S, o, agoraT) {
+    const n = (v) => Number((v || {}).total) || 0;
+    diaDoDiario(S, agoraT).economia = { treinadores: o.treinadores || 0, gemas: n(o.gemas), contasComGemas: (o.gemas || {}).treinadores || 0, diamantes: n(o.diamantes), coins: n(o.coins) };
+  }
+  function diarioTxt(S, agoraT) {
+    const d = S.diario || {}, out = [];
+    for (const k of Object.keys(d).sort().slice(-10)) {
+      const x = d[k], p = [];
+      if (x.vendasN) p.push(fmt(x.vendasN) + ' vendas de pokemon em Gemas vistas (' + fmt(x.vendasGemas) + ' Gemas)' + (x.shinyN ? ', ' + fmt(x.shinyN) + ' de shiny (média ' + fmt(Math.round(x.shinyGemas / x.shinyN)) + ')' : ''));
+      if (x.frag) p.push('média de 7 dias: ' + Object.keys(x.frag).map((id) => nomeItem(S, id) + ' ' + fmt(x.frag[id].media) + ' (menor ' + fmt(x.frag[id].min) + ')').join(', '));
+      if (x.tetos) p.push('caiu até ' + String(x.tetoHoras).replace('.', ',') + ' h: ' + Object.keys(x.tetos).map((id) => { const t = x.tetos[id]; return nomeItem(S, id) + ' ' + fmt(t.hoje) + ' de ' + fmt(t.teto) + (t.bateu ? ' (BATEU o teto às ' + String(t.bateu).replace('.', ',') + ' h)' : k === diaDe(agoraT) ? ' (no ritmo ' + Math.round(100 * t.hoje / x.tetoHoras * 24 / t.teto) + '% do teto)' : ''); }).join(', '));
+      if (x.economia) p.push(fmt(x.economia.treinadores) + ' treinadores, ' + fmt(x.economia.gemas) + ' Gemas em ' + fmt(x.economia.contasComGemas) + ' contas, ' + fmt(x.economia.diamantes) + ' diamantes');
+      if (p.length) out.push(k + ': ' + p.join('; ') + '.');
     }
     return out;
   }
@@ -335,6 +373,11 @@
     if (!l || !l.id || S.vendaIds[l.id]) return false;
     S.vendaIds[l.id] = 1;
     const f = l.ficha;
+    if (l.tipo === 'pokemon' && l.moeda === 'orb' && l.bruto > 0 && l.em > 0) {
+      const x = diaDoDiario(S, l.em);
+      x.vendasN = (x.vendasN || 0) + 1; x.vendasGemas = (x.vendasGemas || 0) + l.bruto;
+      if (f && f.shiny) { x.shinyN = (x.shinyN || 0) + 1; x.shinyGemas = (x.shinyGemas || 0) + l.bruto; }
+    }
     if (l.tipo !== 'pokemon' || l.moeda !== 'orb' || !f || !(l.bruto > 0) || !pokemonVale(f)) return true;
     S.vendas.push({ id: l.id, em: l.em || 0, nome: String(f.nome || ''), level: f.level || 0, nota: Number(f.nota) || 0, pot: f.potencia || 1, q: Number(f.quality) || 0, sh: f.shiny ? 1 : 0, ivs: f.ivs ? ORDEM_IV.map((k) => Number(f.ivs[k]) || 0) : null, bruto: l.bruto, de: String(l.vendedor || ''), para: String(l.comprador || '') });
     return true;
@@ -459,10 +502,16 @@
   /* respostas do Mercado ("market", pela aba) e do ranking */
   function lerMercado(S, o, agoraT) {
     const out = [], nick = S.nick || 'conta';
-    if (o.aba === 'itens') S.itensMercado = { em: agoraT, resumo: o.resumo || {}, medias: o.medias || {} };
+    if (o.aba === 'itens') {
+      S.itensMercado = { em: agoraT, resumo: o.resumo || {}, medias: o.medias || {} };
+      const fr = {};
+      for (const id of Object.keys(o.medias || {})) { const m = (o.medias[id] || {}).orb, r = (o.resumo || {})[id] || {}; if (m && m.media > 0) fr[id] = { media: m.media, un: m.unidades || 0, min: r.minOrb || 0, anuncios: r.anuncios || 0 }; }
+      if (Object.keys(fr).length) diaDoDiario(S, agoraT).frag = fr;
+    }
     else if (o.aba === 'meus') S.meus = { em: agoraT, linhas: (o.linhas || []).map((l) => ({ id: l.id, tipo: l.tipo, itemId: l.itemId, qtd: l.qtd, preco: l.preco, moeda: l.moeda, expiraEm: l.expiraEm, ficha: l.ficha ? { nome: l.ficha.nome, level: l.ficha.level, nota: l.ficha.nota, potencia: l.ficha.potencia, quality: l.ficha.quality, shiny: !!l.ficha.shiny, ivs: l.ficha.ivs } : null })) };
     else if (o.aba === 'vitrine') {
       S.listaLidaEm = agoraT; S.listaTotal = o.total;
+      S.lista = (o.linhas || []).map((l) => ({ id: l.id, preco: l.preco, moeda: l.moeda, de: String(l.vendedor || ''), compravelEm: l.compravelEm || 0, expiraEm: l.expiraEm || 0, ficha: l.ficha || null }));
       for (const l of o.linhas || []) { const ps = pechincha(S.vendas, l, agoraT); if (ps) out.push({ chave: 'pechincha' + l.id, texto: textoPechincha(l, ps) }); }
     } else if (o.aba === 'historico') {
       let maior = S.vendaVista || 0;
@@ -513,6 +562,7 @@
     });
     bloco('Radar do RMT', () => (((r.automation || {}).radar || {}).buscas || []).map((b) => (b.on ? 'ligada' : 'desligada') + ': ' + buscaTxt(S, b) + (b.comprar ? ', compra ' + b.comprar : '') + ', já comprou ' + (b.compradas || 0)).concat(tetosRadar(S, agoraT).map((x) => x.texto)));
     bloco('Achados do Radar e sorteios (mais novo primeiro)', () => (S.radarLog || []).slice().reverse().slice(0, 30).map((x) => hm(x.em) + ': ' + x.oque + (x.ivs ? ' IVs ' + x.ivs : '') + (x.preco !== null ? ' a ' + fmt(x.preco) + ' ' + moedaTxt(x.moeda) : '') + (x.de ? ' (antes ' + fmt(x.de) + ')' : '') + '; ' + (x.entrou ? 'entrou no sorteio' : 'só aviso') + (x.total ? ', ' + x.total + ' participantes' : '') + (x.fim ? ', ' + x.fim : '')));
+    bloco('Diário: vendas, fragmentos, Outland contra o teto e o jogo inteiro (até 10 dias)', () => diarioTxt(S, agoraT));
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
     bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + textoPreco(precoSugerido(S.vendas, p, agoraT)) + ')'));
@@ -526,7 +576,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, pechincha, textoPechincha, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt });
     return;
   }
 
@@ -534,9 +584,10 @@
   const agora = () => Date.now();
   const S = estadoNovo(), D = diagNovo();
   let wsJogo = null, enviarDoJogo = null;
-  try { S.vendas = ler('vendas', []) || []; for (const v of S.vendas) S.vendaIds[v.id] = 1; S.vendaVista = ler('vendaVista', null); S.radarLog = ler('radarLog', []) || []; } catch (e) { S.vendas = []; }
   const ler = (k, padrao) => { try { const v = GM_getValue(k, null); return v === null || v === undefined ? padrao : v; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { GM_setValue(k, v); } catch (e) { /* nada */ } };
+  /* 0.9.0: esta linha vinha antes de "ler" existir e falhava calada; a base de vendas e o registro do Radar recomeçavam do zero a cada recarga. */
+  try { S.vendas = ler('vendas', []) || []; for (const v of S.vendas) S.vendaIds[v.id] = 1; S.vendaVista = ler('vendaVista', null); S.radarLog = ler('radarLog', []) || []; S.diario = ler('diario', {}) || {}; } catch (e) { S.vendas = []; }
 
   /* ===== TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) ===== */
   const fila = []; let enviando = false;
@@ -599,7 +650,7 @@
     if (!S.nick || !S.msgEm || agora() - S.msgEm > MIN) return;
     for (const a of agendaLeitura(S.nick, agora(), ultLeitura, ler('pechinchaOn', false) === true)) { ultLeitura[a.chave] = agora(); for (const p of a.pedidos) pedir(p); }
   }, 30e3);
-  setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); gravar('radarLog', S.radarLog || []); } catch (e) { /* nada */ } }, 10 * MIN);
+  setInterval(() => { try { podarVendas(S, agora()); if (S.nick === PRINCIPAL) gravar('vendas', S.vendas); gravar('radarLog', S.radarLog || []); gravar('diario', S.diario || {}); } catch (e) { /* nada */ } }, 10 * MIN);
   try {
     const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const P = W.WebSocket && W.WebSocket.prototype;
@@ -663,6 +714,18 @@
     });
     try { pegar(0); } catch (e) { fim({ ok: false, motivo: 'não consegui preparar o arquivo' }); }
   }
+  /* 0.9.0 (pedido dela de 28/12 22h41, "tem que vender tais e tais itens em tais contas"): as extras leem a base de vendas que a principal
+     grava, para o relatório delas também sugerir preço. É leitura do repositório dela; nada é pedido ao jogo. */
+  function ghLer(caminho, fim) {
+    try {
+      GM_xmlhttpRequest({
+        method: 'GET', timeout: 60000, url: ghUrl(caminho) + '?ref=' + GH_RAMO,
+        headers: { Authorization: 'Bearer ' + ghChave(), Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        onload: (r) => { let o = null; try { o = r.status === 200 ? JSON.parse(r.responseText) : null; } catch (e) { /* nada */ } fim(o); },
+        onerror: () => fim(null), ontimeout: () => fim(null)
+      });
+    } catch (e) { fim(null); }
+  }
   function ghUltimaGravacao(caminho, fim) {
     try {
       GM_xmlhttpRequest({
@@ -679,13 +742,22 @@
       if (r.ok) gravar('ghUltimo', agora());
       if (r.ok && S.retrato) ghSubir('vigia/' + S.nick + '/estado.json', retratoTxt(S, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', estado', () => {
         ghSubir('vigia/' + S.nick + '/relatorio.txt', relatorioTxt(S, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', relatório', () => {
-          if (S.nick === PRINCIPAL && S.vendas.length && agora() - vendasNoGitEm > 30 * MIN) { vendasNoGitEm = agora(); ghSubir('vigia/' + S.nick + '/vendas.json', JSON.stringify(S.vendas), 'vigia ' + VERSAO + ', base de vendas', () => {}); }
+          if (S.nick === PRINCIPAL && S.vendas.length && agora() - vendasNoGitEm > 30 * MIN) { vendasNoGitEm = agora(); ghSubir('vigia/' + S.nick + '/vendas.json', JSON.stringify(S.vendas), 'vigia ' + VERSAO + ', base de vendas', () => {
+            ghSubir('vigia/' + S.nick + '/diario.json', JSON.stringify(S.diario || {}, null, 1), 'vigia ' + VERSAO + ', diário', () => {
+              if (S.lista && S.lista.length) ghSubir('vigia/' + S.nick + '/anuncios.json', JSON.stringify({ lidoEm: S.listaLidaEm, total: S.listaTotal, linhas: S.lista }), 'vigia ' + VERSAO + ', anúncios de shiny', () => {});
+            });
+          }); }
         });
       });
       if (fim) fim(r);
     });
   }
-  let vendasNoGitEm = 0;
+  let vendasNoGitEm = 0, baseLidaEm = 0;
+  setInterval(() => {
+    if (!S.nick || S.nick === PRINCIPAL || !ghChave() || agora() - baseLidaEm < 30 * MIN) return;
+    baseLidaEm = agora();
+    ghLer('vigia/' + PRINCIPAL + '/vendas.json', (o) => { if (Array.isArray(o) && o.length) { S.vendas = o; S.vendasLidasEm = agora(); } });
+  }, MIN);
   let ghEm = agora() - (GH_MIN - 3) * MIN;
   setInterval(() => { if (ghChave() && S.nick && agora() - ghEm >= GH_MIN * MIN) { ghEm = agora(); ghDiagnostico('automático'); } }, MIN);
 

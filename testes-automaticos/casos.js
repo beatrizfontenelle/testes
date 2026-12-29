@@ -2355,7 +2355,7 @@ caso('28/12 10h16, pedido dela ("começa do zero", "reescreva cada linha", "máx
   igual(V.interpretar('lixo', S, D, t).length, 0, 'texto que não é do jogo não quebra');
   const fonte = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
   igual(/\.send\s*\(|sendOrig|shop\.buy|auto\.set/.test(fonte), false, 'nenhuma chamada solta de envio pela conexão do jogo');
-  const pedidosNoArquivo = (fonte.match(/'(?:market|pvp|shop|auto|prey|torre|equipe|hunt|leilao|guild|pokemon)\.[A-Za-z.]+'/g) || []).map((x) => x.slice(1, -1)).filter((x, i, l) => l.indexOf(x) === i).sort();
+  const pedidosNoArquivo = (fonte.match(/'(?:market|pvp|shop|auto|prey|torre|equipe|hunt|leilao|guild|pokemon|wiki|perfil|chat|bloqueio|aviso|cliente)\.[A-Za-z.]+'/g) || []).map((x) => x.slice(1, -1)).filter((x, i, l) => l.indexOf(x) === i).sort();
   igual(pedidosNoArquivo.join(','), V.LEITURAS.slice().sort().join(','), 'todo nome de pedido ao jogo escrito no arquivo está na lista de leituras (0.7.0)');
   igual((fonte.match(/enviarDoJogo\.call\(/g) || []).length, 2, 'o envio do jogo é chamado em dois lugares: o repasse do que o jogo envia e o pedido de leitura');
   igual(fonte.indexOf('if (!o || !pedidoDeLeitura(o) || !wsJogo') > 0, true, 'o pedido de leitura é conferido de novo na hora de sair');
@@ -2495,10 +2495,10 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   for (const ruim of [{ t: 'market.comprar', id: 1 }, { t: 'market.criar' }, { t: 'market.cancelar', id: 1 }, { t: 'pvp.time.salvar' }, { t: 'market.meus', id: 5 }, { t: 'market.itens', preco: 1 }, null, 'market.meus'])
     igual(V.pedidoDeLeitura(ruim), false, 'não sai: ' + JSON.stringify(ruim));
   igual(V.agendaLeitura('Vortek77', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra lê só o dela e o resumo dos fragmentos');
-  igual(V.agendaLeitura('biafontenelle', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp', 'a principal também lê a Tabela de preços e o ranking; a lista de anúncios nasce desligada (0.8.1, cláusula de má-fé dos Termos de 28/12)');
-  igual(V.agendaLeitura('biafontenelle', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,lista', 'com o aviso de pechincha ligado por ela, a principal lê também a lista');
+  igual(V.agendaLeitura('biafontenelle', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,economia', 'a principal também lê a Tabela de preços e o ranking; a lista de anúncios nasce desligada (0.8.1, cláusula de má-fé dos Termos de 28/12)');
+  igual(V.agendaLeitura('biafontenelle', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,economia,lista', 'com o aviso de pechincha ligado por ela, a principal lê também a lista');
   igual(V.agendaLeitura('Vortek77', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra nunca lê a lista');
-  igual(V.agendaLeitura('biafontenelle', t, { itens: t - MIN, meus: t - MIN, minhas: t - MIN, vendas: t - 2 * MIN, pvp: t - MIN, lista: t - MIN }).length, 0, 'dentro do intervalo não pede de novo');
+  igual(V.agendaLeitura('biafontenelle', t, { itens: t - MIN, meus: t - MIN, minhas: t - MIN, vendas: t - 2 * MIN, pvp: t - MIN, lista: t - MIN, economia: t - MIN }).length, 0, 'dentro do intervalo não pede de novo');
   const S = V.estadoNovo(), D = V.diagNovo();
   V.interpretar(JSON.stringify({ t: 'welcome', itensNossos: [{ id: 70013, nome: 'Bicycle Fragment' }], estado: { nick: 'biafontenelle', orbs: 11147, items: { 70013: 1, 70000: 6 }, passe: { ultimo: 20815, degrau: 20 }, pvp: { pontos: 2350, partidas: 1179, vitorias: 598, derrotas: 581, sequencia: 1, tierId: 'diamante', divisaoNum: 'III', decaiEm: t + 2 * H },
     automation: { radar: { on: true, buscas: [{ id: 1, on: false, tipo: 'item', moeda: 'gold', precoGold: 55000000, itemId: 70000, compradas: 6 }, { id: 2, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 300, soShiny: true, comprar: 2 }, { id: 3, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 1500, busca: '+larvitar', soShiny: true, notaMin: 6, ivAtkMin: 11, comprar: 1 }] } } } }), S, D, t);
@@ -2550,4 +2550,32 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   const rel = V.relatorioTxt(S, t);
   for (const pedaco of ['== PvP', 'folga 12', '== Radar do RMT', 'ligada: Família de Larvitar shiny, nota 6+ até 1.500 Gemas, compra 1', '== Mochila que tem preço no Mercado', '2 Bicycle Fragment: menor anúncio aberto 105 Gemas', 'Base de vendas em Gemas'])
     igual(rel.indexOf(pedaco) >= 0, true, 'o relatório traz: ' + pedaco);
+});
+
+caso('29/12 09h45, pedido dela de 28/12 22h41 ("guarde essa informação diária ... se os itens da Outland estão chegando no teto"; "ver tendência"): a vigia lê a tela Wiki, Estatísticas só na principal e guarda um diário por dia', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 29, 12, 45), S = V.estadoNovo(), D = V.diagNovo();
+  igual(V.pedidoDeLeitura({ t: 'wiki.economia' }), true, 'o pedido da tela de Estatísticas é leitura');
+  igual(V.pedidoDeLeitura({ t: 'wiki.economia', comprar: 1 }), false, 'com campo a mais não passa');
+  V.interpretar('{"t":"tetosDoDia","faltaMs":51382554,"tetos":[{"itemId":70017,"hoje":189,"teto":1000},{"itemId":70011,"hoje":1421,"teto":5000},{"itemId":70000,"hoje":34546,"teto":200000}]}', S, D, t);
+  V.interpretar('{"t":"economia","em":1798548196318,"treinadores":211577,"diamantes":{"total":1825174,"treinadores":75100},"gemas":{"total":38024889,"treinadores":52700},"coins":{"total":50517963301018,"treinadores":211446}}', S, D, t);
+  const dia = S.diario['2026-12-29'];
+  igual(dia.tetoHoras, 9.7, 'horas desde a meia-noite de Brasília, pelo que falta');
+  igual(dia.tetos[70011].hoje, 1421, 'Fragmento de Chave caído no dia');
+  igual(dia.economia.gemas, 38024889, 'Gemas do jogo inteiro');
+  V.guardarVendaGlobal(S, { id: 1, tipo: 'pokemon', moeda: 'orb', bruto: 300, em: t, ficha: { nome: 'Numel', level: 50, shiny: true, nota: 5.1, potencia: 1 } });
+  V.guardarVendaGlobal(S, { id: 2, tipo: 'pokemon', moeda: 'orb', bruto: 20, em: t, ficha: { nome: 'Rattata', level: 50, nota: 1, potencia: 1 } });
+  V.guardarVendaGlobal(S, { id: 2, tipo: 'pokemon', moeda: 'orb', bruto: 20, em: t, ficha: { nome: 'Rattata', level: 50, nota: 1, potencia: 1 } });
+  igual([dia.vendasN, dia.vendasGemas, dia.shinyN, S.vendas.length].join(','), '2,320,1,1', 'o diário conta toda venda de pokemon em Gemas uma vez; a base de preço guarda só a que pode valer anúncio');
+  V.lerMercado(S, { aba: 'itens', resumo: { 70011: { anuncios: 40, minOrb: 145 } }, medias: { 70011: { orb: { media: 143, unidades: 900 } } } }, t);
+  igual(dia.frag[70011].media, 143, 'média de 7 dias do fragmento guardada no dia');
+  V.interpretar('{"t":"tetosDoDia","faltaMs":3600000,"tetos":[{"itemId":70011,"hoje":5000,"teto":5000}]}', S, D, t + 10 * 3600e3);
+  igual(dia.tetos[70011].bateu, 23, 'quando o item bate o teto, fica a hora');
+  const txt = V.diarioTxt(S, t).join('\n');
+  for (const pedaco of ['2026-12-29: 2 vendas de pokemon em Gemas vistas (320 Gemas), 1 de shiny (média 300)', 'BATEU o teto às 23 h', '211.577 treinadores, 38.024.889 Gemas em 52.700 contas'])
+    igual(txt.indexOf(pedaco) >= 0, true, 'o diário traz: ' + pedaco);
+  igual(V.relatorioTxt(S, t).indexOf('== Diário') >= 0, true, 'o diário entra no relatório');
 });
