@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.10.0
+// @version      0.11.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.10.0';
+  const VERSAO = '0.11.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -143,7 +143,7 @@
   function retratoTxt(S, agoraT) {
     const r = Object.assign({}, S.retrato || {}), todos = Array.isArray(r.pokemons) ? r.pokemons : [];
     r.pokemons = todos.filter(pokemonVale).slice(0, 600);
-    return JSON.stringify({ versao: VERSAO, quando: new Date(agoraT).toISOString(), nick: S.nick, pokemonsTotal: todos.length, pokemonsGuardados: r.pokemons.length, pvpMensal: S.pvpMensal || null, pkMudAmostra: S.pkMudAmostra || null, estado: r });
+    return JSON.stringify({ versao: VERSAO, quando: new Date(agoraT).toISOString(), nick: S.nick, pokemonsTotal: todos.length, pokemonsGuardados: r.pokemons.length, pvpMensal: S.pvpMensal || null, pkMudAmostra: S.pkMudAmostra || null, meus: S.meus ? { n: (S.meus.linhas || []).length, valor: (S.meus.linhas || []).filter((l) => l.moeda === 'orb').reduce((t, l) => t + (l.preco || 0) * (l.qtd || 1), 0) } : null, estado: r });
   }
   /* 0.4.1 (28/12/2026): a 0.4.0 guardou no diagnóstico a mensagem de entrada do jogo ("hello"), que leva o código da sessão dela.
      Erro meu, visto na primeira leitura. Agora a mensagem de entrada não é guardada e todo campo com cara de segredo é trocado. */
@@ -311,12 +311,12 @@
      do mercado, leitura de mercado") e 21h09 ("se você já tem o formato da versão antiga, é para utilizar"). Os pedidos são os mesmos que o
      jogo fez quando ela abriu as telas em 28/12 (amostras no diagnóstico) e os mesmos do monitor antigo. Só a principal lê a Tabela de
      preços e o ranking; cada conta lê os próprios anúncios, as próprias vendas e o resumo dos fragmentos. */
-  const LEITURAS = ['market.itens', 'market.meus', 'market.historico', 'market.historicoGlobal', 'pvp.mensal', 'market.listar', 'wiki.economia'];
-  const CAMPOS_LEITURA = ['t', 'pagina', 'seq', 'tipo', 'moeda', 'soShiny', 'elementos', 'categoria', 'busca', 'ordem', 'criterios', 'tiposUnidos', 'notaMin', 'precoMax', 'elemento', 'nivelMin', 'potenciaMin', 'qualidadeMin'];
+  const LEITURAS = ['market.itens', 'market.meus', 'market.historico', 'market.historicoGlobal', 'pvp.mensal', 'market.listar', 'wiki.economia', 'market.item'];
+  const CAMPOS_LEITURA = ['t', 'pagina', 'seq', 'tipo', 'moeda', 'soShiny', 'elementos', 'categoria', 'busca', 'ordem', 'criterios', 'tiposUnidos', 'notaMin', 'precoMax', 'elemento', 'nivelMin', 'potenciaMin', 'qualidadeMin', 'itemId'];
   function pedidoDeLeitura(o) {
     return !!o && typeof o === 'object' && LEITURAS.indexOf(o.t) >= 0 && Object.keys(o).every((k) => CAMPOS_LEITURA.indexOf(k) >= 0);
   }
-  const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN, lista: 3 * MIN, economia: 60 * MIN, feed: 20e3, reforco: 90e3 };
+  const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN, lista: 3 * MIN, economia: 60 * MIN, feed: 20e3, reforco: 90e3, faixas: 30 * MIN };
   /* 0.8.0 (28/12/2026 22h20): lista de anúncios abertos de shiny de nota 6+ até 3.000 Gemas, para a pechincha. O pedido usa os campos que o
      jogo mandou quando ela abriu a aba Pokemon com Shiny às 22h08; os filtros de nota e de preço vão como texto, igual aos campos da tela. */
   /* 0.9.2 (29/12/2026 11h49, ela: "a leitura do mercado já era feita antes pelo outro script e, obviamente, pegava os valores menores"):
@@ -442,7 +442,7 @@
   /* 0.8.1 (28/12/2026 22h50): a lista de anúncios para pechincha nasce DESLIGADA. Os Termos revisados em 28/12 (seção 5) proíbem a automação
      "usada de má-fé, para levar vantagem sobre outros jogadores, mesmo que a ferramenta só faça consultas". Avisar anúncio barato para ela
      comprar antes dos outros é o que mais se parece com isso. Só liga pelo menu, por decisão dela. */
-  function agendaLeitura(nick, agoraT, ult, comLista) {
+  function agendaLeitura(nick, agoraT, ult, comLista, itensComPreco) {
     const out = [], vence = (k) => agoraT - (ult[k] || 0) >= RITMO[k];
     if (vence('itens')) out.push({ chave: 'itens', pedidos: [{ t: 'market.itens', elementos: [], categoria: 'fragment' }] });
     if (vence('meus')) out.push({ chave: 'meus', pedidos: [{ t: 'market.meus' }] });
@@ -451,6 +451,7 @@
       if (vence('vendas')) out.push({ chave: 'vendas', pedidos: [{ t: 'market.historicoGlobal', pagina: 0, tipo: 'pokemon', moeda: 'orb' }] });
       if (vence('pvp')) out.push({ chave: 'pvp', pedidos: [{ t: 'pvp.mensal', pagina: 0 }, { t: 'pvp.mensal', pagina: 19 }] });
       if (vence('economia')) out.push({ chave: 'economia', pedidos: [{ t: 'wiki.economia' }] });
+      if (vence('faixas') && (itensComPreco || []).length) out.push({ chave: 'faixas', pedidos: itensComPreco.slice(0, 12).map((id) => ({ t: 'market.item', itemId: Number(id), moeda: 'orb' })) });
       if (comLista && vence('lista')) out.push({ chave: 'lista', pedidos: [Object.assign({}, PEDIDO_LISTA)] });
       if (comLista && vence('feed')) out.push({ chave: 'feed', pedidos: [Object.assign({}, PEDIDO_FEED)] });
       if (comLista && vence('reforco')) out.push({ chave: 'reforco', pedidos: [pedidoReforco(Math.floor(agoraT / RITMO.reforco))] });
@@ -606,11 +607,41 @@
   const nomeItem = (S, id) => (S.nomesItem && S.nomesItem[id]) || NOME_ITEM_FIXO[id] || 'item ' + id;
   /* conselho de preço de item. Decide: o texto, com as duas referências do jogo. Pedido dela em 28/12 10h18: "eu quero que me indique qual é
      o preço que eu tenho que anunciar" e "é para botar os detalhes também". Não é regra de venda: ela escolhe e anuncia. */
+  /* ===== PREÇO DE ITEM PELOS ANÚNCIOS JÁ LIBERADOS (0.11.0, 29/12/2026) =====
+     Decide: que preço o relatório e o aviso de item sugerem. Pedido dela em 29/12/2026 22h13: "sempre tem uma faixa de anúncios que tá
+     retido, que é a mais barata ... e tem um resto que tá normal. Eu tô usando esse preço ... consegui vender no preço acima do que você
+     estava falando" (Bicycle a 114 com o conselho em 90, Shiny Stone a 48 com 37, Key a 143 com 139). O "menor anúncio" do resumo conta os
+     anúncios recém-postos, ainda na retenção, que saem na hora e não são o preço em que o Mercado está parado. A principal lê os anúncios
+     de cada fragmento (o pedido que a tela do item faz) e separa os retidos dos liberados. "Para vender logo" é o liberado mais barato;
+     "sem pressa" é o terceiro liberado mais barato, que é onde a fila parada começa (um ou dois soltos abaixo não contam). */
+  function anotarFaixa(S, o, agoraT) {
+    if (!o || !o.itemId || o.moeda !== 'orb') return;
+    const ab = (o.linhas || []).filter((l) => l && l.moeda === 'orb' && l.preco > 0 && (!l.estado || l.estado === 'aberto'));
+    const livres = ab.filter((l) => !(l.compravelEm > agoraT)).map((l) => l.preco).sort((a, b) => a - b), ret = ab.filter((l) => l.compravelEm > agoraT).map((l) => l.preco).sort((a, b) => a - b);
+    (S.faixas || (S.faixas = {}))[o.itemId] = { em: agoraT, livres: livres.length, livreMin: livres[0] || 0, livre3: livres[Math.min(2, livres.length - 1)] || 0, retidos: ret.length, retidoMin: ret[0] || 0 };
+  }
   function conselhoItem(S, id, qtd) {
-    const im = S.itensMercado || {}, r = (im.resumo || {})[id], m = ((im.medias || {})[id] || {}).orb;
+    const im = S.itensMercado || {}, r = (im.resumo || {})[id], m = ((im.medias || {})[id] || {}).orb, fx = (S.faixas || {})[id];
     if (!r || !(r.minOrb > 0)) return null;
-    const media = m && m.media > 0 ? Math.round(m.media) : null, logo = Math.max(1, r.minOrb - 1);
-    return { min: r.minOrb, media, texto: fmt(qtd) + ' ' + nomeItem(S, id) + ': menor anúncio aberto ' + fmt(r.minOrb) + ' Gemas (' + fmt(r.anuncios) + ' anúncios)' + (media ? ', média de 7 dias ' + fmt(media) : '') + '. Para vender logo, ' + fmt(logo) + '; sem pressa, ' + fmt(Math.max(logo, media || 0)) + '.' };
+    const media = m && m.media > 0 ? Math.round(m.media) : null;
+    if (fx && fx.livres > 0 && im.em - fx.em < 2 * H) {
+      return { min: fx.livreMin, media, texto: fmt(qtd) + ' ' + nomeItem(S, id) + ': liberado mais barato ' + fmt(fx.livreMin) + ' Gemas, fila parada a partir de ' + fmt(fx.livre3) + (fx.retidos ? ' (' + fx.retidos + ' na retenção, desde ' + fmt(fx.retidoMin) + ')' : '') + (media ? ', média de 7 dias ' + fmt(media) : '') + '. Para vender logo, ' + fmt(Math.max(1, fx.livreMin - 1)) + '; sem pressa, ' + fmt(Math.max(1, fx.livre3 - 1)) + '.' };
+    }
+    const logo = Math.max(1, r.minOrb - 1);
+    return { min: r.minOrb, media, texto: fmt(qtd) + ' ' + nomeItem(S, id) + ': menor anúncio aberto ' + fmt(r.minOrb) + ' Gemas (' + fmt(r.anuncios) + ' anúncios, sem separar os da retenção)' + (media ? ', média de 7 dias ' + fmt(media) : '') + '. Para vender logo, ' + fmt(logo) + '; sem pressa, ' + fmt(Math.max(logo, media || 0)) + '.' };
+  }
+  /* ===== QUADRO DAS CONTAS PARA O PAINEL DAS LIVES (0.11.0, 29/12/2026) =====
+     Decide: nada. Pedido dela em 29/12/2026 22h13 (print do painel com "dados de 12:31"): "claramente não está sendo atualizado ... tem
+     como voltar a funcionar". Quem gravava principal/painel.json era o bot antigo, parado em 27/12. A principal passa a gravar o mesmo
+     arquivo, no mesmo formato que o painel das lives lê: Gemas e anúncios das quatro contas (as extras, pelo estado que cada uma grava) e
+     uma linha de roteiro com o PvP do mês contra o 2.000º. As metas antigas do Coach (top 500, datas de dezembro) não voltam. */
+  function painelTxt(S, extras, agoraT) {
+    const meus = ((S.meus || {}).linhas || []).filter((l) => l.moeda === 'orb');
+    const contas = [{ nick: S.nick, gemas: S.orbs, anuncios: (S.meus ? ((S.meus.linhas || []).length) : null), valor: S.meus ? meus.reduce((t, l) => t + (l.preco || 0) * (l.qtd || 1), 0) : null, lido: agoraT }];
+    for (const e of extras || []) if (e && e.nick) contas.push({ nick: e.nick, gemas: e.estado && typeof e.estado.orbs === 'number' ? e.estado.orbs : null, anuncios: e.meus ? e.meus.n : null, valor: e.meus ? e.meus.valor : null, lido: Date.parse(e.quando) || null });
+    const soma = (k) => contas.reduce((t, c) => t + (c[k] || 0), 0), pm = S.pvpMensal, metas = [];
+    if (pm && pm.eu && pm.corte) metas.push({ nome: 'PvP do mês: top ' + fmt(pm.corte.pos), pct: Math.max(0, Math.min(100, Math.round(100 * pm.eu.pontos / Math.max(1, pm.corte.pontos)))), direita: 'folga ' + fmt(pm.eu.pontos - pm.corte.pontos), texto: 'Você tem ' + fmt(pm.eu.pontos) + ' pontos; o ' + fmt(pm.corte.pos) + 'º tem ' + fmt(pm.corte.pontos) + '. Lido às ' + new Date(pm.lidoEm).toLocaleTimeString('pt-BR').slice(0, 5) + '.', feito: pm.eu.pontos >= pm.corte.pontos });
+    return JSON.stringify({ contas, total: { gemas: soma('gemas'), anuncios: soma('anuncios'), valor: soma('valor') }, pvp: pm && pm.eu ? { mes: pm.mes, pontos: pm.eu.pontos, vit: pm.eu.vitorias, der: pm.eu.derrotas, corte2000: pm.corte ? pm.corte.pontos : null } : null, metas, em: agoraT, versao: 'vigia ' + VERSAO });
   }
   /* buscas do Radar: texto e vigia do teto. Decide: quando avisar que um teto ficou sem folga. Pedido dela em 28/12 10h01: "essa ordem de
      compra do Larvitar tem que ficar sendo analisada, e caso o bot identifique que esses valores já não são mais válidos, me avisar".
@@ -681,6 +712,7 @@
       for (const id of Object.keys(o.medias || {})) { const m = (o.medias[id] || {}).orb, r = (o.resumo || {})[id] || {}; if (m && m.media > 0) fr[id] = { media: m.media, un: m.unidades || 0, min: r.minOrb || 0, anuncios: r.anuncios || 0 }; }
       if (Object.keys(fr).length) diaDoDiario(S, agoraT).frag = fr;
     }
+    else if (o.aba === 'item') anotarFaixa(S, o, agoraT);
     else if (o.aba === 'meus') S.meus = { em: agoraT, linhas: (o.linhas || []).map((l) => ({ id: l.id, tipo: l.tipo, itemId: l.itemId, qtd: l.qtd, preco: l.preco, moeda: l.moeda, expiraEm: l.expiraEm, ficha: l.ficha ? { nome: l.ficha.nome, level: l.ficha.level, nota: l.ficha.nota, potencia: l.ficha.potencia, quality: l.ficha.quality, shiny: !!l.ficha.shiny, ivs: l.ficha.ivs } : null })) };
     else if (o.aba === 'vitrine') {
       const pg = o.pagina || 0, linhas = o.linhas || [];
@@ -779,6 +811,7 @@
     bloco('Achados do Radar e sorteios (mais novo primeiro)', () => (S.radarLog || []).slice().reverse().slice(0, 30).map((x) => hm(x.em) + ': ' + x.oque + (x.ivs ? ' IVs ' + x.ivs : '') + (x.preco !== null ? ' a ' + fmt(x.preco) + ' ' + moedaTxt(x.moeda) : '') + (x.de ? ' (antes ' + fmt(x.de) + ')' : '') + '; ' + (x.entrou ? 'entrou no sorteio' : 'só aviso') + (x.total ? ', ' + x.total + ' participantes' : '') + (x.fim ? ', ' + x.fim : '')));
     bloco('Diário: vendas, fragmentos, Outland contra o teto e o jogo inteiro (até 10 dias)', () => diarioTxt(S, agoraT));
     bloco('Reforço de PvP: atiradores abertos até ' + REFORCO.precoMax + ' Gemas com ganho estimado de ' + String(REFORCO.ganhoMin).replace('.', ',') + ' vez ou mais (lido ' + hm((S.reforcoLido || {}).em) + '; melhor ganho por Gema primeiro)', () => listaReforco(S, agoraT));
+    bloco('Fragmentos: anúncios liberados e na retenção (liberado mais barato; fila parada a partir de; quantos na retenção e desde quanto)', () => Object.keys(S.faixas || {}).map((id) => { const x = S.faixas[id]; return nomeItem(S, id) + ': ' + fmt(x.livreMin) + '; ' + fmt(x.livre3) + '; ' + x.retidos + (x.retidos ? ' desde ' + fmt(x.retidoMin) : '') + ' (lido ' + hm(x.em) + ')'; }));
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
     bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + textoPreco(precoSugerido(S.vendas, p, agoraT)) + ')'));
@@ -792,7 +825,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, ganhoReforco, pedidoReforco, listaReforco, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, ganhoReforco, pedidoReforco, listaReforco, anotarFaixa, painelTxt, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido });
     return;
   }
 
@@ -865,7 +898,7 @@
   }, 5e3);
   setInterval(() => {
     if (!S.nick || !S.msgEm || agora() - S.msgEm > MIN) return;
-    for (const a of agendaLeitura(S.nick, agora(), ultLeitura, ler('pechinchaOn', false) === true)) {
+    for (const a of agendaLeitura(S.nick, agora(), ultLeitura, ler('pechinchaOn', false) === true, Object.keys(((S.itensMercado || {}).medias) || {}))) {
       ultLeitura[a.chave] = agora();
       if (a.chave === 'lista') {
         if (S.varrer && agora() - (S.varrerDesde || 0) < 15 * MIN) continue;
@@ -966,6 +999,7 @@
       if (r.ok) gravar('ghUltimo', agora());
       if (r.ok && S.retrato) ghSubir('vigia/' + S.nick + '/estado.json', retratoTxt(S, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', estado', () => {
         ghSubir('vigia/' + S.nick + '/relatorio.txt', relatorioTxt(S, agora()), 'vigia ' + VERSAO + ' ' + S.nick + ', relatório', () => {
+          if (S.nick === PRINCIPAL) { const ex = [], nicks = CONTAS.filter((n) => n !== PRINCIPAL); const prox = () => { const n = nicks.shift(); if (!n) return ghSubir('principal/painel.json', painelTxt(S, ex, agora()), 'vigia ' + VERSAO + ', quadro das contas', () => {}); ghLer('vigia/' + n + '/estado.json', (o) => { if (o) ex.push(o); prox(); }); }; prox(); }
           if (S.nick === PRINCIPAL && S.vendas.length && agora() - vendasNoGitEm > 30 * MIN) { vendasNoGitEm = agora(); ghSubir('vigia/' + S.nick + '/vendas.json', JSON.stringify(S.vendas), 'vigia ' + VERSAO + ', base de vendas', () => {
             ghSubir('vigia/' + S.nick + '/diario.json', JSON.stringify(S.diario || {}, null, 1), 'vigia ' + VERSAO + ', diário', () => {
               const dias = Object.keys(S.arquivoSujo || {}).sort();

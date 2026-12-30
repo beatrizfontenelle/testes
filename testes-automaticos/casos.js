@@ -2503,7 +2503,7 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   V.interpretar(JSON.stringify({ t: 'welcome', itensNossos: [{ id: 70013, nome: 'Bicycle Fragment' }], estado: { nick: 'biafontenelle', orbs: 11147, items: { 70013: 1, 70000: 6 }, passe: { ultimo: 20815, degrau: 20 }, pvp: { pontos: 2350, partidas: 1179, vitorias: 598, derrotas: 581, sequencia: 1, tierId: 'diamante', divisaoNum: 'III', decaiEm: t + 2 * H },
     automation: { radar: { on: true, buscas: [{ id: 1, on: false, tipo: 'item', moeda: 'gold', precoGold: 55000000, itemId: 70000, compradas: 6 }, { id: 2, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 300, soShiny: true, comprar: 2 }, { id: 3, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 1500, busca: '+larvitar', soShiny: true, notaMin: 6, ivAtkMin: 11, comprar: 1 }] } } } }), S, D, t);
   igual(V.interpretar('{"t":"market","aba":"itens","resumo":{"70013":{"anuncios":476,"unidades":784,"minGold":705800000,"minOrb":105},"70017":{"anuncios":125,"unidades":217,"minOrb":395},"70018":{"anuncios":2862,"minOrb":4}},"medias":{"70013":{"orb":{"media":92,"unidades":19461}},"70017":{"orb":{"media":423,"unidades":1306}}}}', S, D, t).length, 0, 'o resumo dos itens não avisa nada sozinho');
-  igual(V.conselhoItem(S, 70013, 1).texto, '1 Bicycle Fragment: menor anúncio aberto 105 Gemas (476 anúncios), média de 7 dias 92. Para vender logo, 104; sem pressa, 104.', 'conselho de item com as duas referências (formato real de 28/12 21h10)');
+  igual(V.conselhoItem(S, 70013, 1).texto, '1 Bicycle Fragment: menor anúncio aberto 105 Gemas (476 anúncios, sem separar os da retenção), média de 7 dias 92. Para vender logo, 104; sem pressa, 104.', 'conselho de item com as duas referências (formato real de 28/12 21h10; editado em 29/12 22h13, decisão dela: sem a leitura dos anúncios do item o texto avisa que o menor anúncio não separa os da retenção)');
   const drop = V.interpretar(JSON.stringify({ t: 'estado', estado: { items: { 70013: 2, 70018: 9 } } }), S, D, t);
   igual(drop.length, 1, 'fragmento novo que vale 30 Gemas ou mais avisa; o de 4 Gemas não');
   igual(/^📦 biafontenelle ganhou Bicycle Fragment\. Na mochila: 2 Bicycle Fragment/.test(drop[0].texto), true, 'texto do item novo');
@@ -2751,4 +2751,38 @@ caso('29/12 21h21, pedido dela ("eu preciso que você coloque essa leitura ... j
   igual(rel.indexOf('anúncio 502') < 0 && rel.indexOf('anúncio 503') < 0, true, 'o fraco e a outra espécie não entram');
   V.lerMercado(Object.assign(S, { esperaVitrine: [{ k: 'reforco', em: t + 50 * 60e3 }] }), { aba: 'vitrine', total: 0, pagina: 0, linhas: [] }, t + 50 * 60e3);
   igual(Object.keys(S.reforco).length, 0, 'anúncio que não aparece há 45 minutos sai da lista');
+});
+
+caso('29/12 22h13, pedido dela ("sempre tem uma faixa de anúncios que tá retido, que é a mais barata ... e tem um resto que tá normal. Eu tô usando esse preço": Bicycle vendido a 114 com o conselho em 90): o preço sugerido do item sai dos anúncios já liberados, não do menor anúncio', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 30, 1, 0), S = V.estadoNovo();
+  S.itensMercado = { em: t, resumo: { 70013: { minOrb: 91, anuncios: 275 } }, medias: { 70013: { orb: { media: 94, unidades: 100 } } } };
+  igual(/menor anúncio aberto 91 Gemas \(275 anúncios, sem separar os da retenção\).*Para vender logo, 90; sem pressa, 94\./.test(V.conselhoItem(S, 70013, 2).texto), true, 'sem a leitura dos anúncios do item, vale o resumo e o texto diz que não separa');
+  const l = (preco, seg) => ({ id: preco * 10 + seg, tipo: 'item', itemId: 70013, moeda: 'orb', estado: 'aberto', preco, qtd: 1, criadoEm: t - 600e3, compravelEm: t + seg * 1000 });
+  V.anotarFaixa(S, { aba: 'item', itemId: 70013, moeda: 'orb', linhas: [l(91, 60), l(92, 30), l(93, 90), l(99, -500), l(112, -500), l(115, -500), l(115, -400), l(118, -300)] }, t);
+  igual([S.faixas[70013].retidos, S.faixas[70013].retidoMin, S.faixas[70013].livres, S.faixas[70013].livreMin, S.faixas[70013].livre3].join(','), '3,91,5,99,115', 'três na retenção desde 91; liberados a partir de 99, com a fila parada em 115');
+  igual(/liberado mais barato 99 Gemas, fila parada a partir de 115 \(3 na retenção, desde 91\), média de 7 dias 94\. Para vender logo, 98; sem pressa, 114\./.test(V.conselhoItem(S, 70013, 2).texto), true, 'o conselho passa a 98 para vender logo e 114 sem pressa');
+  igual(V.pedidoDeLeitura({ t: 'market.item', itemId: 70013, moeda: 'orb' }), true, 'o pedido dos anúncios de um item é leitura (é o que a tela do item manda)');
+  igual(V.pedidoDeLeitura({ t: 'market.comprarLote', tipo: 'item', itemId: 70013, moeda: 'orb', qtd: 1 }), false, 'compra de item não passa');
+  igual(V.agendaLeitura('biafontenelle', t, {}, false, ['70011', '70013']).filter((x) => x.chave === 'faixas')[0].pedidos.map((p) => p.t + p.itemId).join(','), 'market.item70011,market.item70013', 'a principal pede os anúncios de cada fragmento do resumo');
+  igual(V.agendaLeitura('Vortek77', t, {}, false, ['70011']).some((x) => x.chave === 'faixas'), false, 'a extra não pede');
+  igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'item', itemId: 70011, moeda: 'orb', linhas: [l(140, -10), l(143, -10)] }), S, V.diagNovo(), t).length, 0, 'a resposta do jogo é guardada sem aviso');
+  igual(S.faixas[70011].livreMin, 140, 'e fica na conta');
+});
+
+caso('29/12 22h13, pedido dela (print do painel das lives com "dados de 12:31": "claramente não está sendo atualizado ... tem como voltar a funcionar"): a principal grava o quadro das contas no formato que o painel das lives lê', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 30, 1, 0), S = V.estadoNovo();
+  S.nick = 'biafontenelle'; S.orbs = 11147; S.meus = { em: t, linhas: [{ id: 1, tipo: 'pokemon', preco: 109, moeda: 'orb' }] };
+  S.pvpMensal = { lidoEm: t, mes: '2027-01', eu: { pontos: 3118, vitorias: 854, derrotas: 837 }, corte: { pos: 2000, pontos: 3237, em: t } };
+  const o = JSON.parse(V.painelTxt(S, [{ nick: 'CapivaraZen', quando: '2026-12-30T00:50:00.000Z', estado: { orbs: 10314 } }, { nick: 'Vortek77', quando: '2026-12-30T00:51:00.000Z', meus: { n: 2, valor: 371 }, estado: { orbs: 5852 } }], t));
+  igual(o.contas.map((c) => [c.nick, c.gemas, c.anuncios, c.valor].join(':')).join('|'), 'biafontenelle:11147:1:109|CapivaraZen:10314::|Vortek77:5852:2:371', 'as contas vêm com Gemas; a extra que ainda não grava os anúncios fica sem número em vez de zero inventado');
+  igual([o.total.gemas, o.total.anuncios, o.total.valor, o.em].join(','), '27313,3,480,' + t, 'total e hora dos dados');
+  igual([o.metas.length, o.metas[0].nome, o.metas[0].direita, o.metas[0].feito].join('|'), '1|PvP do mês: top 2.000|folga -119|false', 'o roteiro traz só o PvP do mês contra o 2.000º; as metas antigas do Coach não voltam');
 });
