@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.11.0
+// @version      0.11.1
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.11.0';
+  const VERSAO = '0.11.1';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -612,23 +612,29 @@
      retido, que é a mais barata ... e tem um resto que tá normal. Eu tô usando esse preço ... consegui vender no preço acima do que você
      estava falando" (Bicycle a 114 com o conselho em 90, Shiny Stone a 48 com 37, Key a 143 com 139). O "menor anúncio" do resumo conta os
      anúncios recém-postos, ainda na retenção, que saem na hora e não são o preço em que o Mercado está parado. A principal lê os anúncios
-     de cada fragmento (o pedido que a tela do item faz) e separa os retidos dos liberados. "Para vender logo" é o liberado mais barato;
-     "sem pressa" é o terceiro liberado mais barato, que é onde a fila parada começa (um ou dois soltos abaixo não contam). */
+     de cada fragmento (o pedido que a tela do item faz) e separa os retidos dos liberados. O número do conselho está logo abaixo (0.11.1). */
+  /* 0.11.1 (29/12/2026 22h34, ela: "tem gente que usa o menor anúncio para manipular o mercado e fazer as pessoas anunciarem pelo valor
+     do menor anúncio aberto, e depois volta e compra ... o próximo bloco era só de boss token a 10 gemas, que é o valor que o mercado está
+     precificando corretamente ... o 7 se esgotava na hora, então aquele não era o preço correto"): o conselho é UM número, o preço do
+     bloco. Bloco = o preço liberado mais baixo em que há 3 anúncios ou mais juntos (até 3% um do outro). Nada de "1 abaixo do menor":
+     é isso que alimenta a manipulação. Sem a leitura dos anúncios do item, o conselho é a média de 7 dias, nunca o menor anúncio. */
+  const BLOCO_MIN = 3, BLOCO_FOLGA = 1.03;
   function anotarFaixa(S, o, agoraT) {
     if (!o || !o.itemId || o.moeda !== 'orb') return;
     const ab = (o.linhas || []).filter((l) => l && l.moeda === 'orb' && l.preco > 0 && (!l.estado || l.estado === 'aberto'));
     const livres = ab.filter((l) => !(l.compravelEm > agoraT)).map((l) => l.preco).sort((a, b) => a - b), ret = ab.filter((l) => l.compravelEm > agoraT).map((l) => l.preco).sort((a, b) => a - b);
-    (S.faixas || (S.faixas = {}))[o.itemId] = { em: agoraT, livres: livres.length, livreMin: livres[0] || 0, livre3: livres[Math.min(2, livres.length - 1)] || 0, retidos: ret.length, retidoMin: ret[0] || 0 };
+    let bloco = 0, blocoN = 0;
+    for (const p of livres) { const n = livres.filter((x) => x >= p && x <= p * BLOCO_FOLGA).length; if (n >= BLOCO_MIN) { bloco = p; blocoN = n; break; } }
+    (S.faixas || (S.faixas = {}))[o.itemId] = { em: agoraT, livres: livres.length, livreMin: livres[0] || 0, bloco, blocoN, soltos: bloco ? livres.filter((x) => x < bloco).length : 0, retidos: ret.length, retidoMin: ret[0] || 0 };
   }
   function conselhoItem(S, id, qtd) {
     const im = S.itensMercado || {}, r = (im.resumo || {})[id], m = ((im.medias || {})[id] || {}).orb, fx = (S.faixas || {})[id];
     if (!r || !(r.minOrb > 0)) return null;
-    const media = m && m.media > 0 ? Math.round(m.media) : null;
-    if (fx && fx.livres > 0 && im.em - fx.em < 2 * H) {
-      return { min: fx.livreMin, media, texto: fmt(qtd) + ' ' + nomeItem(S, id) + ': liberado mais barato ' + fmt(fx.livreMin) + ' Gemas, fila parada a partir de ' + fmt(fx.livre3) + (fx.retidos ? ' (' + fx.retidos + ' na retenção, desde ' + fmt(fx.retidoMin) + ')' : '') + (media ? ', média de 7 dias ' + fmt(media) : '') + '. Para vender logo, ' + fmt(Math.max(1, fx.livreMin - 1)) + '; sem pressa, ' + fmt(Math.max(1, fx.livre3 - 1)) + '.' };
+    const media = m && m.media > 0 ? Math.round(m.media) : null, cab = fmt(qtd) + ' ' + nomeItem(S, id) + ': ';
+    if (fx && fx.bloco > 0 && im.em - fx.em < 2 * H) {
+      return { min: fx.bloco, media, texto: cab + 'bloco de anúncios liberados em ' + fmt(fx.bloco) + ' Gemas (' + fx.blocoN + ' juntos)' + (fx.soltos ? '; ' + fx.soltos + ' solto' + (fx.soltos > 1 ? 's' : '') + ' abaixo, desde ' + fmt(fx.livreMin) : '') + (fx.retidos ? '; ' + fx.retidos + ' na retenção, desde ' + fmt(fx.retidoMin) : '') + (media ? '; média de 7 dias ' + fmt(media) : '') + '. Anunciar a ' + fmt(fx.bloco) + '.' };
     }
-    const logo = Math.max(1, r.minOrb - 1);
-    return { min: r.minOrb, media, texto: fmt(qtd) + ' ' + nomeItem(S, id) + ': menor anúncio aberto ' + fmt(r.minOrb) + ' Gemas (' + fmt(r.anuncios) + ' anúncios, sem separar os da retenção)' + (media ? ', média de 7 dias ' + fmt(media) : '') + '. Para vender logo, ' + fmt(logo) + '; sem pressa, ' + fmt(Math.max(logo, media || 0)) + '.' };
+    return { min: r.minOrb, media, texto: cab + (media ? 'média de 7 dias ' + fmt(media) + ' Gemas. Anunciar a ' + fmt(media) + '.' : 'sem média de 7 dias.') + ' Não li os anúncios deste item; o menor anúncio aberto (' + fmt(r.minOrb) + ') não serve de preço. Olhe o bloco de anúncios liberados na primeira página.' };
   }
   /* ===== QUADRO DAS CONTAS PARA O PAINEL DAS LIVES (0.11.0, 29/12/2026) =====
      Decide: nada. Pedido dela em 29/12/2026 22h13 (print do painel com "dados de 12:31"): "claramente não está sendo atualizado ... tem
@@ -811,7 +817,7 @@
     bloco('Achados do Radar e sorteios (mais novo primeiro)', () => (S.radarLog || []).slice().reverse().slice(0, 30).map((x) => hm(x.em) + ': ' + x.oque + (x.ivs ? ' IVs ' + x.ivs : '') + (x.preco !== null ? ' a ' + fmt(x.preco) + ' ' + moedaTxt(x.moeda) : '') + (x.de ? ' (antes ' + fmt(x.de) + ')' : '') + '; ' + (x.entrou ? 'entrou no sorteio' : 'só aviso') + (x.total ? ', ' + x.total + ' participantes' : '') + (x.fim ? ', ' + x.fim : '')));
     bloco('Diário: vendas, fragmentos, Outland contra o teto e o jogo inteiro (até 10 dias)', () => diarioTxt(S, agoraT));
     bloco('Reforço de PvP: atiradores abertos até ' + REFORCO.precoMax + ' Gemas com ganho estimado de ' + String(REFORCO.ganhoMin).replace('.', ',') + ' vez ou mais (lido ' + hm((S.reforcoLido || {}).em) + '; melhor ganho por Gema primeiro)', () => listaReforco(S, agoraT));
-    bloco('Fragmentos: anúncios liberados e na retenção (liberado mais barato; fila parada a partir de; quantos na retenção e desde quanto)', () => Object.keys(S.faixas || {}).map((id) => { const x = S.faixas[id]; return nomeItem(S, id) + ': ' + fmt(x.livreMin) + '; ' + fmt(x.livre3) + '; ' + x.retidos + (x.retidos ? ' desde ' + fmt(x.retidoMin) : '') + ' (lido ' + hm(x.em) + ')'; }));
+    bloco('Fragmentos: preço do bloco de anúncios liberados (bloco e quantos juntos; soltos abaixo; na retenção)', () => Object.keys(S.faixas || {}).map((id) => { const x = S.faixas[id]; return nomeItem(S, id) + ': ' + (x.bloco ? fmt(x.bloco) + ' (' + x.blocoN + ' juntos)' : 'sem bloco entre ' + x.livres + ' liberados') + '; ' + x.soltos + (x.soltos ? ' desde ' + fmt(x.livreMin) : '') + '; ' + x.retidos + (x.retidos ? ' desde ' + fmt(x.retidoMin) : '') + ' (lido ' + hm(x.em) + ')'; }));
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
     bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + textoPreco(precoSugerido(S.vendas, p, agoraT)) + ')'));
