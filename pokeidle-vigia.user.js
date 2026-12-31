@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.13.0
+// @version      0.14.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.13.0';
+  const VERSAO = '0.14.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -95,7 +95,11 @@
     const destino = ev.paraDepot === true ? ' Foi para o Depot.' : ev.paraDepot === false ? ' Foi para a Coleção.' : '';
     return (p.shiny ? '✨✨ ' + nick + ' capturou um SHINY: ' : '🟢 ' + nick + ' capturou ') + fichaTxt(p) + (p.id ? ' #' + p.id : '') + '.' + (iv ? ' ' + iv + '.' : '') + destino;
   }
-  function textoCompra(nick, ev) {
+  /* 0.14.0 (31/12/2026 08h33, ela, depois de o Radar da Vortek77 ganhar um Charizard shiny a 2.000 e o aviso sair só "comprou no RMT:
+     Charizard Nv 1925": "teve uma compra de shiny e não avisou"): quando a compra é de um achado do Radar, o aviso leva a ficha inteira,
+     os IVs e o sorteio. Sem o achado guardado, sai o texto curto de antes. */
+  function textoCompra(nick, ev, achado) {
+    if (achado && achado.oque) return '🏆 COMPRA DO RADAR na ' + nick + (ev.sorteio ? ' (ganhou o sorteio' + (achado.total ? ', ' + achado.total + ' participantes' : '') + ')' : '') + ': ' + achado.oque + (achado.ivs ? ', IVs ' + achado.ivs : '') + ', por ' + fmt(ev.total || ev.preco || achado.preco || 0) + ' ' + moedaTxt(ev.moeda) + '.\nEstá na conta. Não anuncie antes de a gente avaliar o preço.';
     return '🛒 ' + nick + ' comprou no RMT: ' + String(ev.descricao || 'anúncio ' + (ev.id || '?')) + ' por ' + fmt(ev.total || ev.preco || 0) + ' ' + moedaTxt(ev.moeda) + '. Me avise antes de mexer nele.';
   }
   function textoVenda(nick, ev) {
@@ -233,7 +237,7 @@
       } else if (ev.k === 'mktSorteio' && ev.id) {
         anotarSorteio(S, ev, agoraT);
       } else if (ev.k === 'marketComprado') {
-        avisos.push({ chave: 'compra' + (ev.id || agoraT), texto: textoCompra(nick, ev) });
+        avisos.push({ chave: 'compra' + (ev.id || agoraT), texto: textoCompra(nick, ev, (S.radarLog || []).find((x) => x.id === ev.id)) });
       } else if (ev.k === 'marketVendido') {
         avisos.push({ chave: 'venda' + (ev.id || '') + String(ev.descricao || '') + (ev.bruto || 0) + Math.floor(agoraT / MIN), texto: textoVenda(nick, ev) });
         (S.vendaDita || (S.vendaDita = {}))[String(ev.descricao || '') + '|' + (ev.bruto || 0)] = agoraT;

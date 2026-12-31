@@ -2778,6 +2778,20 @@ caso('31/12 07h41, print dela ("não entendi essas mensagens"): a mesma venda de
   igual(/if \(nick === PRINCIPAL\) for \(const t of tetosRadar\(S, agoraT\)\)/.test(src), true, 'o aviso de teto do Radar só sai pela principal');
 });
 
+caso('31/12 08h33, reclamação dela ("teve uma compra de shiny e não avisou isso no Telegram"): o Radar da Vortek77 ganhou o sorteio do Charizard shiny Nv 1925 a 2.000 em 30/12 23h16 e o aviso dizia só "comprou no RMT: Charizard Nv 1925"; a compra de um achado do Radar sai com a ficha, os IVs e o sorteio', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 31, 2, 16), S = V.estadoNovo(), D = V.diagNovo(); S.nick = 'Vortek77';
+  V.anotarAchado(S, { id: 4872762, tipo: 'pokemon', preco: 2000, moeda: 'orb', compra: true, ficha: { nome: 'Charizard', level: 1925, potencia: 2, quality: 1.075, nota: 6.104, shiny: true, ivs: { hp: 26, atk: 24, def: 27, spAtk: 4, spDef: 26, speed: 32 } } }, t);
+  V.anotarSorteio(S, { k: 'mktSorteio', fase: 'fim', id: 4872762, total: 4, ok: true }, t);
+  const ev = { k: 'marketComprado', descricao: 'Charizard Nv 1925', total: 2000, moeda: 'orb', sobra: 0, trancado: true, id: 4872762, sorteio: true, radar: { busca: 3, falta: 0 } };
+  const a = V.interpretar(JSON.stringify({ t: 'batalha', ev: [ev] }), S, D, t).map((x) => x.texto);
+  igual(a.join('|'), '🏆 COMPRA DO RADAR na Vortek77 (ganhou o sorteio, 4 participantes): Shiny Charizard Nv 1925 (P2, Q 1,075, nota 6,1), IVs 26/24/27/4/26/32, por 2.000 Gemas.\nEstá na conta. Não anuncie antes de a gente avaliar o preço.', 'com o evento real do jogo (diagnóstico da Vortek77), a mensagem diz que é shiny, a nota, os IVs e o sorteio');
+  igual(V.textoCompra('Vortek77', { descricao: '3× Boss Token', total: 30, moeda: 'orb' }), '🛒 Vortek77 comprou no RMT: 3× Boss Token por 30 Gemas. Me avise antes de mexer nele.', 'compra sem achado do Radar guardado continua com o texto curto');
+});
+
 caso('29/12 22h13, pedido dela ("sempre tem uma faixa de anúncios que tá retido, que é a mais barata ... e tem um resto que tá normal. Eu tô usando esse preço": Bicycle vendido a 114 com o conselho em 90): o preço sugerido do item sai dos anúncios já liberados, não do menor anúncio', () => {
   let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
   delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
