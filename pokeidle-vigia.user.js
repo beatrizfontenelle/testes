@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.12.0
+// @version      0.13.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.12.0';
+  const VERSAO = '0.13.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -236,6 +236,7 @@
         avisos.push({ chave: 'compra' + (ev.id || agoraT), texto: textoCompra(nick, ev) });
       } else if (ev.k === 'marketVendido') {
         avisos.push({ chave: 'venda' + (ev.id || '') + String(ev.descricao || '') + (ev.bruto || 0) + Math.floor(agoraT / MIN), texto: textoVenda(nick, ev) });
+        (S.vendaDita || (S.vendaDita = {}))[String(ev.descricao || '') + '|' + (ev.bruto || 0)] = agoraT;
       }
     }
     return avisos;
@@ -249,7 +250,9 @@
     const r = S.retrato || {}, dia = Math.floor((agoraT - 3 * H) / (24 * H)), hora = new Date(agoraT - 3 * H).getUTCHours();
     if (r.pvp && r.pvp.decaiEm && (r.pvp.pontos || 0) >= 1500 && r.pvp.decaiEm - agoraT > 0 && r.pvp.decaiEm - agoraT < 3 * H) out.push({ chave: 'pvprelogio', texto: '⏰ PvP da ' + nick + ': faltam ' + Math.floor((r.pvp.decaiEm - agoraT) / H) + ' h ' + Math.floor(((r.pvp.decaiEm - agoraT) % H) / MIN) + ' min para o relógio de inatividade (sem ranqueada, cai para menos de 1.500 PR). Confira se a Fila PvP está ligada.' });
     if (r.passe && typeof r.passe.ultimo === 'number' && hora >= 21 && r.passe.ultimo < dia) out.push({ chave: 'passe' + dia, texto: '📅 ' + nick + ': o prêmio do Passe de hoje ainda não foi resgatado. O dia vira à meia-noite.' });
-    try { for (const t of tetosRadar(S, agoraT)) out.push({ chave: t.chave + '_' + dia, texto: t.texto }); } catch (e) { /* nada */ }
+    /* 0.13.0 (31/12/2026 07h41, ela, com o print de três avisos iguais de madrugada: "não entendi essas mensagens"): as buscas do Radar são
+       as mesmas nas 4 contas, então só a principal avisa o teto, uma vez por dia */
+    try { if (nick === PRINCIPAL) for (const t of tetosRadar(S, agoraT)) out.push({ chave: t.chave + '_' + dia, texto: t.texto }); } catch (e) { /* nada */ }
     const b = S.bolaEmUso;
     if (b && typeof S.balls[b] === 'number' && S.balls[b] < BOLA_BAIXA && agoraT - (S.arremessoEm || 0) < 30 * MIN) out.push({ chave: 'bola', texto: '⚠️ ' + nick + ': a bola em uso está em ' + fmt(S.balls[b]) + '. Confira o Repor itens.' });
     return out;
@@ -673,7 +676,7 @@
       const p = vendasDaBusca(S.vendas, b, agoraT);
       if (!p || p.length < 5) continue;
       const limpos = p.filter((x) => x >= quantil(p, 0.5) * 0.2), segundo = limpos[Math.min(1, limpos.length - 1)], liquido = Math.round(segundo * 0.9);
-      if (liquido < b.precoOrb * 1.15) out.push({ chave: 'teto' + b.id, texto: '📉 Radar da ' + S.nick + ', busca "' + buscaTxt(S, b) + '": o teto ficou sem folga. Em 7 dias foram ' + p.length + ' vendas dessa classe e a segunda mais barata saiu a ' + fmt(segundo) + ' (' + fmt(liquido) + ' líquidos). Mediana ' + fmt(quantil(p, 0.5)) + '. Vale baixar o teto ou desligar a busca.' });
+      if (liquido < b.precoOrb * 1.15) out.push({ chave: 'teto' + b.id, texto: '📉 Radar, busca "' + buscaTxt(S, b) + '": se o Radar comprar no teto de ' + fmt(b.precoOrb) + ', a revenda no pior caso quase não dá lucro. Em 7 dias foram ' + p.length + ' vendas dessa classe: a segunda mais barata saiu a ' + fmt(segundo) + ' (' + fmt(liquido) + ' líquidos) e a mediana foi ' + fmt(quantil(p, 0.5)) + '. Só precisa mexer se quiser mais margem: baixar o teto.' });
     }
     return out;
   }
@@ -760,7 +763,10 @@
       let maior = S.vendaVista || 0;
       for (const l of o.linhas || []) {
         if (!l || !l.id) continue;
-        if (S.vendaVista !== null && S.vendaVista !== undefined && l.id > S.vendaVista) out.push({ chave: 'minhavenda' + l.id, texto: '💰 ' + nick + ' vendeu ' + String(l.descricao || 'um anúncio') + ' por ' + fmt(l.bruto || 0) + ' ' + moedaTxt(l.moeda) + (l.comprador ? ' para ' + l.comprador : '') + '.' });
+        /* 0.13.0 (31/12/2026): a venda que o jogo já avisou na hora não é avisada de novo pela tela de histórico (chegavam duas mensagens) */
+        const dita = (S.vendaDita || {})[String(l.descricao || '') + '|' + (l.bruto || 0)];
+        if (dita && agoraT - dita < 60 * MIN) delete S.vendaDita[String(l.descricao || '') + '|' + (l.bruto || 0)];
+        else if (S.vendaVista !== null && S.vendaVista !== undefined && l.id > S.vendaVista) out.push({ chave: 'minhavenda' + l.id, texto: '💰 ' + nick + ' vendeu ' + String(l.descricao || 'um anúncio') + ' por ' + fmt(l.bruto || 0) + ' ' + moedaTxt(l.moeda) + (l.comprador ? ' para ' + l.comprador : '') + '.' });
         if (l.id > maior) maior = l.id;
       }
       S.vendaVista = maior;

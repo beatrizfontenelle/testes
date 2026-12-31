@@ -2528,7 +2528,7 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, temMais: false, linhas: [venda(13, 'Larvitar', 6.0, 1500, 14), venda(14, 'Pupitar', 6.1, 1600, 13)] }), S, D, t);
   const teto = V.tetosRadar(S, t);
   igual(teto.length, 1, 'duas vendas da classe a 1.500 e 1.600: o teto de 1.500 ficou sem folga');
-  igual(/busca "Família de Larvitar shiny, nota 6\+ até 1\.500 Gemas": o teto ficou sem folga\. Em 7 dias foram 10 vendas dessa classe e a segunda mais barata saiu a 1\.600 \(1\.440 líquidos\)/.test(teto[0].texto), true, 'texto do teto com a conta');
+  igual(/busca "Família de Larvitar shiny, nota 6\+ até 1\.500 Gemas": se o Radar comprar no teto de 1\.500, a revenda no pior caso quase não dá lucro\. Em 7 dias foram 10 vendas dessa classe: a segunda mais barata saiu a 1\.600 \(1\.440 líquidos\) e a mediana foi [\d.]+\. Só precisa mexer se quiser mais margem: baixar o teto\./.test(teto[0].texto), true, 'texto do teto com a conta (31/12/2026 07h41, ela: "não entendi essas mensagens"; reescrito para dizer o que significa)');
   S.itensMercado.medias[70017].orb.media = 372;
   igual(/Fragmento de Ovo Shiny está em 372 Gemas/.test(V.tetosRadar(S, t).map((x) => x.texto).join(' ')), true, 'piso: avisa quando o fragmento chega perto de 380, número dela');
   igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'historico', linhas: [{ id: 50, descricao: 'Charizard Nv 1532', bruto: 199, moeda: 'orb', comprador: 'fulano' }] }), S, D, t).length, 0, 'a primeira leitura das minhas vendas só marca o ponto');
@@ -2760,6 +2760,23 @@ caso('30/12 21h25, reclamação dela ("recebi uma mensagem no Telegram toda esqu
   igual(/ganhou Fragmento de Z-Move \(TM Disk Piece\)\./.test(m), true, 'o 59194 sai com o nome');
   igual(/ganhou Peça de disco AoE \(AoE TM Disk Piece\)\./.test(m), true, 'o 40530 também');
   igual(/ganhou item \d+/.test(m), false, 'e nenhum dos dois sai como número');
+});
+
+caso('31/12 07h41, print dela ("não entendi essas mensagens"): a mesma venda de Boss Token chegou duas vezes (uma do aviso do jogo, outra da tela de histórico) e o aviso de teto do Radar veio igual de cada conta; uma mensagem por venda, e o teto só pela principal', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 31, 9, 35), S = V.estadoNovo(), D = V.diagNovo(); S.nick = 'CoxinhaFria';
+  const hist = (linhas, quando) => V.interpretar(JSON.stringify({ t: 'market', aba: 'historico', linhas }), S, D, quando);
+  hist([{ id: 10, descricao: '5× Boss Token', bruto: 50, moeda: 'orb', comprador: 'x' }], t);
+  const a1 = V.interpretar(JSON.stringify({ t: 'batalha', ev: [{ k: 'marketVendido', descricao: '19× Boss Token', bruto: 190, moeda: 'orb' }] }), S, D, t + 1000).filter((x) => /vendeu/.test(x.texto));
+  igual(a1.map((x) => x.texto).join('|'), '💰 CoxinhaFria vendeu 19× Boss Token por 190 Gemas.', 'o aviso do jogo sai na hora');
+  const linha = { id: 11, descricao: '19× Boss Token', bruto: 190, moeda: 'orb', comprador: 'realduffy' };
+  igual(hist([linha], t + 60e3).filter((x) => /vendeu/.test(x.texto)).length, 0, 'a mesma venda lida um minuto depois no histórico não vira segunda mensagem');
+  igual(hist([linha, { id: 12, descricao: '13× Boss Token', bruto: 130, moeda: 'orb', comprador: 'realduffy' }], t + 120e3).map((x) => x.texto).join('|'), '💰 CoxinhaFria vendeu 13× Boss Token por 130 Gemas para realduffy.', 'a venda que o jogo não avisou (aba fechada na hora) continua saindo pelo histórico');
+  const src = require('fs').readFileSync(path.join(RAIZ, 'pokeidle-vigia.user.js'), 'utf8');
+  igual(/if \(nick === PRINCIPAL\) for \(const t of tetosRadar\(S, agoraT\)\)/.test(src), true, 'o aviso de teto do Radar só sai pela principal');
 });
 
 caso('29/12 22h13, pedido dela ("sempre tem uma faixa de anúncios que tá retido, que é a mais barata ... e tem um resto que tá normal. Eu tô usando esse preço": Bicycle vendido a 114 com o conselho em 90): o preço sugerido do item sai dos anúncios já liberados, não do menor anúncio', () => {
