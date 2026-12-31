@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.20.0
+// @version      0.21.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -21,7 +21,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.20.0';
+  const VERSAO = '0.21.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -200,7 +200,7 @@
       let o = null; try { o = JSON.parse(txt); } catch (e) { return avisos; }
       fundirEstado(S, o.estado, agoraT);
       guardarEstado(S, o.estado, tipo === 'welcome');
-      if (tipo === 'welcome') { try { S.nomesItem = nomesDeItens(o); } catch (e) { /* nada */ } }
+      if (tipo === 'welcome') { try { S.nomesItem = nomesDeItens(o); } catch (e) { /* nada */ } try { guardarOutland(S, o); } catch (e) { /* nada */ } }
       try { for (const a of mudancasDoEstado(S, o.estado, tipo === 'welcome')) avisos.push(a); } catch (e) { /* nada */ }
       return avisos;
     }
@@ -256,6 +256,22 @@
     }
     return avisos;
   }
+  /* ===== SELETOR DA OUTLAND (0.21.0, 31/12/2026) =====
+     Decide: quando avisar que a conta caça na Outland com o seletor abaixo da mais alta que o nível da treinadora libera.
+     Pedido dela em 31/12/2026 12h15: "se eu puder mudar a Outland pro nível mais alto, o bot avisa por Telegram, tipo, mudar a
+     caixinha seletora" (já pedido em 28/12 10h01: avisos "quando eu precisar agir (Passe, seletor da Outland ...)"). A escada é a que o
+     próprio jogo manda no "welcome" (outlandTiers) e a área de cada caça também (hunts); sem as duas, não avisa. Só lê: quem troca é ela. */
+  function guardarOutland(S, o) {
+    if (Array.isArray(o.outlandTiers) && o.outlandTiers.length) S.outlandTiers = o.outlandTiers.map((x) => ({ tier: x.tier, numero: x.numero, nivel: x.nivel, mult: x.mult }));
+    if (Array.isArray(o.hunts) && o.hunts.length) { S.cacasOutland = {}; for (const h of o.hunts) if (h && h.area === 'outland') S.cacasOutland[h.slug] = 1; }
+  }
+  function seletorOutland(S) {
+    const r = S.retrato || {}, lv = Number(S.level) || 0;
+    if (!lv || !S.outlandTiers || !S.cacasOutland || !S.cacasOutland[r.huntSlug] || !r.outlandTier) return null;
+    const melhor = S.outlandTiers.filter((x) => x.nivel <= lv).sort((a, b) => b.mult - a.mult)[0], atual = S.outlandTiers.find((x) => x.tier === r.outlandTier);
+    if (!melhor || !atual || melhor.mult <= atual.mult) return null;
+    return { chave: 'outland' + melhor.tier, texto: '🗺️ ' + (S.nick || 'conta') + ': a treinadora (Nv ' + fmt(lv) + ') já libera a Outland ' + melhor.numero + ' (×' + String(melhor.mult).replace('.', ',') + '). O seletor está na ' + atual.numero + ' (×' + String(atual.mult).replace('.', ',') + '): troque no Mapa, aba Outland.' };
+  }
   /* problemas que dependem do relógio: conta parada, conexão muda, bola acabando */
   function problemas(S, agoraT) {
     const out = [], nick = S.nick || 'conta';
@@ -269,6 +285,7 @@
        as mesmas nas 4 contas, então só a principal avisa o teto, uma vez por dia */
     try { if (nick === PRINCIPAL) for (const t of tetosRadar(S, agoraT)) out.push({ chave: t.chave + '_' + dia, texto: t.texto }); } catch (e) { /* nada */ }
     if (S.shinyBola && agoraT - S.shinyBola > 30e3) { out.push({ chave: 'shinybola' + Math.floor(S.shinyBola / MIN), texto: '✨✨ SHINY CAPTURADO na ' + nick + '! O jogo não mandou a ficha: olhe a Coleção.' }); S.shinyBola = 0; }
+    const so = seletorOutland(S); if (so) out.push(so);
     const b = S.bolaEmUso;
     if (b && typeof S.balls[b] === 'number' && S.balls[b] < BOLA_BAIXA && agoraT - (S.arremessoEm || 0) < 30 * MIN) out.push({ chave: 'bola', texto: '⚠️ ' + nick + ': a bola em uso está em ' + fmt(S.balls[b]) + '. Confira o Repor itens.' });
     return out;
@@ -943,7 +960,7 @@
     const L = [], r = S.retrato || {}, hm = (t) => (t ? new Date(t).toLocaleString('pt-BR').slice(0, 17) : '?');
     const bloco = (titulo, f) => { try { const x = f(); if (x && x.length) { L.push('', '== ' + titulo); for (const y of x) L.push(y); } } catch (e) { L.push('', '== ' + titulo, '(erro ao montar: ' + String(e && e.message).slice(0, 80) + ')'); } };
     L.push('Vigia ' + VERSAO + ', ' + (S.nick || '?') + ', ' + hm(agoraT));
-    L.push('Treinadora Nv ' + (S.level || '?') + '; Gemas ' + (S.orbs === null ? '?' : fmt(S.orbs)) + '; Coins ' + (S.gold === null ? '?' : fmt(S.gold)) + '; caça ' + (r.huntSlug || '?') + '; Outland selecionada ' + (r.outlandTier ? r.outlandTier - 100 : '?'));
+    L.push('Treinadora Nv ' + (S.level || '?') + '; Gemas ' + (S.orbs === null ? '?' : fmt(S.orbs)) + '; Coins ' + (S.gold === null ? '?' : fmt(S.gold)) + '; caça ' + (r.huntSlug || '?') + '; Outland selecionada ' + (r.outlandTier ? r.outlandTier - 100 : '?') + (seletorOutland(S) ? ' (TROCAR: ' + seletorOutland(S).texto.replace(/^.*?: /, '') + ')' : ''));
     L.push('Bolas: ' + JSON.stringify(S.balls) + '; Depot ' + ((r.teto || {}).depot || 0) + ', Coleção ' + ((r.teto || {}).colecao || 0));
     bloco('Passe e ovo', () => {
       const dia = Math.floor((agoraT - 3 * H) / (24 * H)), p = r.passe, c = r.chocadeira, o = [];
@@ -976,7 +993,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, candidatoReforco, listaReforco, reforcoNovos, anotarFaixa, painelTxt, preverShiny, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido, bonusParaLives, shinyCandidato, shinyDecide, dossieShiny, iaGasto, iaCusto, iaCicloChave, humanoPasso, humanoTexto, valorShiny, fatorIvShiny, papelDaFicha, apoioTxt, usarApoio });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, seletorOutland, guardarOutland, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, candidatoReforco, listaReforco, reforcoNovos, anotarFaixa, painelTxt, preverShiny, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido, bonusParaLives, shinyCandidato, shinyDecide, dossieShiny, iaGasto, iaCusto, iaCicloChave, humanoPasso, humanoTexto, valorShiny, fatorIvShiny, papelDaFicha, apoioTxt, usarApoio });
     return;
   }
 

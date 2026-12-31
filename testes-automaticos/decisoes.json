@@ -237,6 +237,10 @@
     "Aviso da janela de verificação de humano (nunca clica)": [
       "humanoPasso",
       "humanoNaTela"
+    ],
+    "Aviso do seletor da Outland abaixo da mais alta liberada pelo nível (só aviso, escada do próprio jogo, 31/12)": [
+      "seletorOutland",
+      "guardarOutland"
     ]
   }
 }

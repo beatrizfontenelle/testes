@@ -2968,4 +2968,15 @@ caso('31/12 11h00, pergunta dela ("sobre o Capture Boost, eu só não entendi po
   igual(L.capturaAutoQuer(null, t, 0, d.tw.fimXp).motivo, 'sem leitura recente do jogo', 'sem a leitura era isto que travava');
   S.msgEm = t - 6 * 60e3;
   igual(V.bonusParaLives(S, t), '', 'jogo calado há mais de 5 minutos: não entrega estado velho');
+  /* 31/12/2026 12h15, ela: "se eu puder mudar a Outland pro nível mais alto, o bot avisa por Telegram". CoxinhaFria na Outland 7 (Nv 1937):
+     nada a fazer; ao cruzar o 2.000, avisa a 8. Conta fora da Outland não recebe aviso. */
+  const SO = V.estadoNovo(); SO.nick = 'CoxinhaFria'; SO.level = 1937; SO.retrato = { huntSlug: 'furious_scizor', outlandTier: 107 };
+  igual(V.seletorOutland(SO), null, 'sem a escada do jogo, não avisa');
+  V.guardarOutland(SO, { outlandTiers: [{ tier: 106, numero: 6, nivel: 1500, mult: 1.5 }, { tier: 107, numero: 7, nivel: 1800, mult: 1.65 }, { tier: 108, numero: 8, nivel: 2000, mult: 1.85 }], hunts: [{ slug: 'furious_scizor', area: 'outland' }, { slug: 'mudkip_hoenn', area: 'hoenn' }] });
+  igual(V.seletorOutland(SO), null, 'no nível 1.937 a Outland 7 é a mais alta: não avisa');
+  SO.level = 2001;
+  igual(V.seletorOutland(SO).texto, '🗺️ CoxinhaFria: a treinadora (Nv 2.001) já libera a Outland 8 (×1,85). O seletor está na 7 (×1,65): troque no Mapa, aba Outland.', 'cruzou o 2.000: avisa a Outland 8');
+  igual(V.problemas(SO, t).some((x) => x.chave === 'outland108'), true, 'o aviso sai pelo relógio de problemas');
+  SO.retrato.huntSlug = 'mudkip_hoenn';
+  igual(V.seletorOutland(SO), null, 'caçando fora da Outland: não avisa');
 });
