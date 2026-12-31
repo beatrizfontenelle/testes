@@ -2336,11 +2336,11 @@ caso('28/12 10h16, pedido dela ("começa do zero", "reescreva cada linha", "máx
   const a = V.interpretar(JSON.stringify({ t: 'batalha', ev: [
     { k: 'capturado', paraDepot: false, pokemon: { id: 77, nome: 'Magikarp', level: 1, potencia: 3, quality: 1.8, nota: 3.7, ivs: { hp: 20, atk: 21, def: 22, spAtk: 21, spDef: 22, speed: 21 } } },
     { k: 'capturado', pokemon: { id: 78, nome: 'Zubat', level: 20, potencia: 1, nota: 2.1 } },
-    { k: 'marketComprado', id: 9, descricao: 'Shiny Dratini Nv 30', total: 1400, moeda: 'orb' },
+    { k: 'marketComprado', id: 9, descricao: 'Shiny Dratini Nv 30', total: 1400, moeda: 'orb', sorteio: true, radar: { busca: 4, falta: 0 } },
     { k: 'marketVendido', descricao: 'Bicycle Fragment', bruto: 92, moeda: 'orb' }] }), S, D, t).map((x) => x.texto);
   igual(a.length, 3, 'captura de nota 3,7, compra e venda avisam; a captura de nota 2,1 não');
   igual(a[0], '🟢 Vortek77 capturou Magikarp Nv 1 (P3, Q 1,8, nota 3,7) #77. IVs 20/21/22/21/22/21 (HP/ATK/DEF/SP.ATK/SP.DEF/SPD). Foi para a Coleção.', 'texto da captura');
-  igual(a[1], '🛒 Vortek77 comprou no RMT: Shiny Dratini Nv 30 por 1.400 Gemas. Me avise antes de mexer nele.', 'texto da compra');
+  igual(a[1], '🏆 Vortek77 comprou pelo Radar: Shiny Dratini Nv 30 por 1.400 Gemas (sorteio).\nEstá na conta. Essa busca do Radar se desligou.', 'texto da compra (editado em 31/12 09h46, pente fino pedido por ela: o evento real traz a marca do Radar; sem o achado guardado sai só a descrição do jogo)');
   igual(a[2], '💰 Vortek77 vendeu Bicycle Fragment por 92 Gemas.', 'texto da venda');
   igual(V.capturaMerece({ shiny: true, nota: 1 }), true, 'shiny sempre avisa');
   igual(V.capturaMerece({ potencia: 4, nota: 1 }, { paraDepot: true }), false, '29/12/2026 09h01, print dela ("Q merda é essa?"): P4 que foi para o Depot não avisa mais');
@@ -2506,9 +2506,9 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   igual(V.conselhoItem(S, 70013, 1).texto, '1 Bicycle Fragment: média de 7 dias 92 Gemas. Anunciar a 92. Não li os anúncios deste item; o menor anúncio aberto (105) não serve de preço. Olhe o bloco de anúncios liberados na primeira página.', 'conselho de item com as duas referências (formato real de 28/12 21h10; editado em 29/12 22h13, decisão dela: sem a leitura dos anúncios do item o texto avisa que o menor anúncio não separa os da retenção; 22h34, ela: o menor anúncio nunca é o preço, é por ele que manipulam o mercado)');
   const drop = V.interpretar(JSON.stringify({ t: 'estado', estado: { items: { 70013: 2, 70018: 9 } } }), S, D, t);
   igual(drop.length, 1, 'fragmento novo que vale 30 Gemas ou mais avisa; o de 4 Gemas não');
-  igual(/^📦 biafontenelle ganhou Bicycle Fragment\. Na mochila: 2 Bicycle Fragment/.test(drop[0].texto), true, 'texto do item novo');
+  igual(drop[0].texto, '📦 biafontenelle: entrou Bicycle Fragment na mochila (tem 2).\nAnunciar a 92 Gemas (média de 7 dias; os anúncios deste item não foram lidos).', 'texto do item novo (editado em 31/12 09h46, pente fino pedido por ela: duas linhas, o que entrou e o preço)');
   const comprou = V.interpretar(JSON.stringify({ t: 'estado', estado: { automation: { radar: { on: true, buscas: [{ id: 1, on: false, tipo: 'item', moeda: 'gold', precoGold: 55000000, itemId: 70000, compradas: 6 }, { id: 2, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 300, soShiny: true, comprar: 2, compradas: 1 }, { id: 3, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 1500, busca: '+larvitar', soShiny: true, notaMin: 6, ivAtkMin: 11, comprar: 1 }] } } } }), S, D, t);
-  igual(comprou.map((x) => x.texto).join('|'), '🛒 O Radar da biafontenelle COMPROU pela busca "Qualquer Pokemon shiny até 300 Gemas" (1 no total). Veja no Histórico de compras o que veio e me avise antes de mexer nele.', 'compra do Radar vista pelo contador da busca');
+  igual(comprou.length, 0, 'editado em 31/12 09h46 (ela: "a compra não foi notificada, chegou 2 mensagens estranhas"): o contador da busca não avisa mais; a compra do Radar tem uma mensagem só, a do evento do jogo');
   const venda = (id, nome, nota, bruto, atk, extra) => Object.assign({ id, descricao: nome, tipo: 'pokemon', moeda: 'orb', bruto, vendedor: 'a' + id, comprador: 'b' + id, em: t - H, pokemonId: id, ficha: { nome, nota, level: 20, shiny: true, quality: 1.2, potencia: 1, ivs: { hp: 9, atk, def: 9, spAtk: 9, spDef: 9, speed: 9 } } }, extra || {});
   const pagina = [venda(1, 'Larvitar', 6.1, 5500, 25), venda(2, 'Pupitar', 6.3, 2200, 9), venda(3, 'Tyranitar', 6.0, 2978, 12), venda(4, 'Larvitar', 6.2, 3500, 22), venda(5, 'Tyranitar', 6.6, 9000, 30), venda(6, 'Larvitar', 6.4, 6500, 15), venda(7, 'Larvitar', 6.2, 8000, 18),
     { id: 8, descricao: '26× Earth Stone', tipo: 'item', moeda: 'gold', bruto: 1533168, em: t, ficha: null }, venda(9, 'Furious Scizor', 3.58, 4, 20, { ficha: { nome: 'Furious Scizor', nota: 3.58, level: 100, shiny: false, quality: 1.767, potencia: 2, ivs: { hp: 26, atk: 20, def: 8, spAtk: 32, spDef: 4, speed: 25 } } }), venda(10, 'Zubat', 2.0, 1, 5, { ficha: { nome: 'Zubat', nota: 2, shiny: false, potencia: 1 } })];
@@ -2607,17 +2607,17 @@ caso('29/12 13h09, pedido dela ("o bot analisava todos os shines e via se havia 
   const m = V.preverShiny(M, f);
   igual(m && m.valor > 3000, true, 'o modelo do repositório avalia um Tyranitar shiny bom em milhares de Gemas (deu ' + (m && m.valor) + ')');
   const est = Math.round(m.valor * 0.7), an = (preco) => ({ id: 77, tipo: 'pokemon', moeda: 'orb', preco, vendedor: 'Fulano', ficha: f });
-  igual(!!V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * est))), true, 'a 40% da estimativa com o desconto de mercado, avisa');
-  igual(V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * est) + 20)), null, 'acima de 40%, não');
-  igual(V.shinyAbaixoDoPreco(M, Object.assign(an(10), { ficha: Object.assign({}, f, { shiny: false }) })), null, 'comum não entra nesta regra');
-  igual(V.shinyAbaixoDoPreco(null, an(10)), null, 'sem o modelo carregado não avisa nada');
-  const a = V.shinyAbaixoDoPreco(M, an(Math.floor(0.1 * est)));
+  const t0 = Date.UTC(2026, 11, 29, 16), SM = V.estadoNovo(); SM.modeloShiny = M; SM.shinyDia = { '2026-12-29': { Tyranitar: 5 } };
+  igual(!!V.shinyAbaixoDoPreco(SM, an(Math.floor(0.4 * est)), t0), true, 'a 40% da estimativa com o desconto de mercado, avisa (31/12: a função recebe o estado da conta e usa valorShiny; espécie que gira)');
+  igual(V.shinyAbaixoDoPreco(SM, an(Math.floor(0.4 * est) + 20), t0), null, 'acima de 40%, não');
+  igual(V.shinyAbaixoDoPreco(SM, Object.assign(an(10), { ficha: Object.assign({}, f, { shiny: false }) }), t0), null, 'comum não entra nesta regra');
+  igual(V.shinyAbaixoDoPreco(V.estadoNovo(), an(10), t0), null, 'sem o modelo carregado não avisa nada');
+  const a = V.shinyAbaixoDoPreco(SM, an(Math.floor(0.1 * est)), t0);
   const txt = V.textoShinyBarato(an(Math.floor(0.1 * est)), a).split('\n');
   igual(txt.length, 2, '29/12 16h01, ela ("era coisa de 2 linhas, 3 no máximo"): o aviso tem duas linhas');
   igual(/^🔎 COMPRAR: Shiny Tyranitar Nv 2000 \(P3, Q 1,4, nota 6,5\) por [\d.]+ Gemas\. Vale ~[\d.]+ \(lucro ~[\d.]+, [\d.]+%\)\.$/.test(txt[0]), true, 'primeira linha: o que comprar, por quanto, quanto vale e o lucro');
   igual(txt[1], 'Vendedor Fulano, anúncio 77.', 'segunda linha: vendedor e número do anúncio');
-  const S = V.estadoNovo(); S.modeloShiny = M;
-  igual(V.lerMercado(S, { aba: 'vitrine', total: 1, pagina: 0, linhas: [an(Math.floor(0.1 * est))] }, Date.UTC(2026, 11, 29, 16)).map((x) => x.chave).join(','), 'pechincha77', 'lido na lista, vira um aviso só');
+  igual(V.lerMercado(SM, { aba: 'vitrine', total: 1, pagina: 0, linhas: [an(Math.floor(0.1 * est))] }, t0).map((x) => x.chave).join(','), 'pechincha77', 'lido na lista, vira um aviso só');
 });
 
 caso('29/12 13h17, correção dela ("antes o bot conseguia entrar em todos os sorteios assim que eram publicados ... retido de 2 minutos ... daria tempo de me mandar uma mensagem no Telegram"): a vigia pede os anúncios novos a cada 20 s com o pedido do monitor antigo, e a resposta dele não mexe na varredura da lista', () => {
@@ -2698,12 +2698,17 @@ caso('29/12 16h08, pedido dela ("o ajuste de giro também, porque eu não quero 
   igual(V.shinyGiro(S, 'Delibird', t).coef, 0.49, 'média: 0,7 vezes 0,7');
   S.listaCheiaEm = t; S.listaTotal = 60; S.lista = []; for (let i = 0; i < 60; i++) S.lista.push({ id: i, ficha: { nome: 'Delibird' } });
   const g = V.shinyGiro(S, 'Delibird', t);
-  igual([g.classe, g.coef].join(' '), 'lenta 0.42', '60 anunciados para 1,5 venda por dia dá 40 dias de estoque: lenta, 0,6 vezes 0,7');
+  igual([g.classe, g.coef].join(' '), 'lenta 0.42', '60 anunciados para 1 venda por dia dá 60 dias de estoque: lenta, 0,6 vezes 0,7');
   const M = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
   const f = { nome: 'Tyranitar', level: 2000, nota: 6.5, quality: 1.4, potencia: 3, ivTotal: 130, shiny: true }, m = V.preverShiny(M, f).valor;
   const an = (preco) => ({ id: 1, tipo: 'pokemon', moeda: 'orb', preco, ficha: f });
-  igual(!!V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * 0.7 * m) - 5)), true, 'sem giro informado vale o desconto de mercado sozinho');
-  igual(V.shinyAbaixoDoPreco(M, an(Math.floor(0.4 * 0.7 * m) - 5), { classe: 'lenta', coef: 0.42 }), null, 'o mesmo preço numa espécie lenta já não é aviso');
+  S.modeloShiny = M; S.shinyDia['2026-12-29'].Tyranitar = 5;
+  igual(!!V.shinyAbaixoDoPreco(S, an(Math.floor(0.4 * 0.7 * m) - 5), t), true, 'espécie que gira: vale o desconto de mercado sozinho');
+  S.shinyDia['2026-12-29'].Tyranitar = 0; for (let i = 0; i < 60; i++) S.lista.push({ id: 100 + i, ficha: { nome: 'Tyranitar' } });
+  igual(V.shinyAbaixoDoPreco(S, an(Math.floor(0.4 * 0.7 * m) - 5), t), null, 'o mesmo preço numa espécie lenta já não é aviso');
+  igual(V.shinyGiro(V.estadoNovo(), 'Unown', t).classe, 'média', 'sem a lista de anúncios, espécie sem venda é média');
+  const SZ = V.estadoNovo(); SZ.shinyDia = { '2026-12-27': { Larvitar: 1 } }; SZ.listaCheiaEm = t; SZ.listaTotal = 1; SZ.lista = [{ id: 1, ficha: { nome: 'Larvitar' } }];
+  igual(V.shinyGiro(SZ, 'Unown', t).classe, 'lenta', '31/12, auditoria: com 3 dias de base, espécie sem venda e sem anúncio dá 60 dias de estoque (lenta), como no monitor de 30 dias; antes saía "gira"');
 });
 
 caso('29/12 16h15, aviso real: Venusaur Nv 148 P2 a 5 Gemas saiu como pechincha com "8 vendas parecidas, mediana 419", comparado com vendas de P4 e P5. A potência entra na comparação', () => {
@@ -2756,9 +2761,9 @@ caso('30/12 21h25, reclamação dela ("recebi uma mensagem no Telegram toda esqu
   const t = Date.UTC(2026, 11, 31, 0, 30), S = V.estadoNovo(); S.nick = 'biafontenelle';
   S.itens = { 59194: 0, 40530: 0 }; S.itensMercado = { em: t, resumo: { 59194: { minOrb: 350 }, 40530: { minOrb: 418 } }, medias: { 59194: { orb: { media: 329 } }, 40530: { orb: { media: 420 } } } };
   const m = V.mudancasDoEstado(S, { items: { 59194: 1, 40530: 1 } }, false).map((x) => x.texto).join('\n');
-  igual(/ganhou Fragmento de Z-Move \(TM Disk Piece\)\./.test(m), true, 'o 59194 sai com o nome');
-  igual(/ganhou Peça de disco AoE \(AoE TM Disk Piece\)\./.test(m), true, 'o 40530 também');
-  igual(/ganhou item \d+/.test(m), false, 'e nenhum dos dois sai como número');
+  igual(/entrou Fragmento de Z-Move \(TM Disk Piece\) na mochila/.test(m), true, 'o 59194 sai com o nome');
+  igual(/entrou Peça de disco AoE \(AoE TM Disk Piece\) na mochila/.test(m), true, 'o 40530 também');
+  igual(/(ganhou|entrou) item \d+/.test(m), false, 'e nenhum dos dois sai como número');
 });
 
 caso('31/12 07h41, print dela ("não entendi essas mensagens"): a mesma venda de Boss Token chegou duas vezes (uma do aviso do jogo, outra da tela de histórico) e o aviso de teto do Radar veio igual de cada conta; uma mensagem por venda, e o teto só pela principal', () => {
@@ -2788,8 +2793,8 @@ caso('31/12 08h33, reclamação dela ("teve uma compra de shiny e não avisou is
   V.anotarSorteio(S, { k: 'mktSorteio', fase: 'fim', id: 4872762, total: 4, ok: true }, t);
   const ev = { k: 'marketComprado', descricao: 'Charizard Nv 1925', total: 2000, moeda: 'orb', sobra: 0, trancado: true, id: 4872762, sorteio: true, radar: { busca: 3, falta: 0 } };
   const a = V.interpretar(JSON.stringify({ t: 'batalha', ev: [ev] }), S, D, t).map((x) => x.texto);
-  igual(a.join('|'), '🏆 COMPRA DO RADAR na Vortek77 (ganhou o sorteio, 4 participantes): Shiny Charizard Nv 1925 (P2, Q 1,075, nota 6,1), IVs 26/24/27/4/26/32, por 2.000 Gemas.\nEstá na conta. Não anuncie antes de a gente avaliar o preço.', 'com o evento real do jogo (diagnóstico da Vortek77), a mensagem diz que é shiny, a nota, os IVs e o sorteio');
-  igual(V.textoCompra('Vortek77', { descricao: '3× Boss Token', total: 30, moeda: 'orb' }), '🛒 Vortek77 comprou no RMT: 3× Boss Token por 30 Gemas. Me avise antes de mexer nele.', 'compra sem achado do Radar guardado continua com o texto curto');
+  igual(a.join('|'), '🏆 Vortek77 comprou pelo Radar: Shiny Charizard Nv 1925 (P2, Q 1,075, nota 6,1) por 2.000 Gemas (sorteio com 4).\nSem estimativa: o modelo de shiny ainda não carregou. Essa busca do Radar se desligou.', 'editado em 31/12 09h46 (pedido dela de pente fino nas mensagens): duas linhas; sem o modelo carregado a mensagem diz isso');
+  igual(V.interpretar(JSON.stringify({ t: 'batalha', ev: [{ k: 'marketComprado', descricao: '3× Boss Token', total: 30, moeda: 'orb', id: 99 }] }), S, D, t).length, 0, 'compra que ela faz à mão (sem a marca do Radar) não gera mensagem');
 });
 
 caso('29/12 22h13, pedido dela ("sempre tem uma faixa de anúncios que tá retido, que é a mais barata ... e tem um resto que tá normal. Eu tô usando esse preço": Bicycle vendido a 114 com o conselho em 90): o preço sugerido do item sai dos anúncios já liberados, não do menor anúncio', () => {
@@ -2827,4 +2832,47 @@ caso('29/12 22h13, pedido dela (print do painel das lives com "dados de 12:31": 
   igual(o.contas.map((c) => [c.nick, c.gemas, c.anuncios, c.valor].join(':')).join('|'), 'biafontenelle:11147:1:109|CapivaraZen:10314::|Vortek77:5852:2:371', 'as contas vêm com Gemas; a extra que ainda não grava os anúncios fica sem número em vez de zero inventado');
   igual([o.total.gemas, o.total.anuncios, o.total.valor, o.em].join(','), '27313,3,480,' + t, 'total e hora dos dados');
   igual([o.metas.length, o.metas[0].nome, o.metas[0].direita, o.metas[0].feito].join('|'), '1|PvP do mês: top 2.000|folga -119|false', 'o roteiro traz só o PvP do mês contra o 2.000º; as metas antigas do Coach não voltam');
+});
+
+
+caso('31/12 09h46, pedido dela depois de o Radar comprar o Charizard shiny de SP.ATK 4 a 2.000 ("veja quanto que o bot estima para ele e se o bot está estimando de forma correta"; "a compra não foi notificada, chegou 2 mensagens estranhas"): valor de shiny numa função só, com o IV do ataque que a espécie usa; uma mensagem por compra; mesmo preço nas 4 contas', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const M = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
+  const t = Date.UTC(2026, 11, 31, 2, 16), H = 3600e3, S = V.estadoNovo(), D = V.diagNovo(); S.nick = 'Vortek77'; S.modeloShiny = M;
+  const ivs = { hp: 26, atk: 24, def: 27, spAtk: 4, spDef: 26, speed: 32 };
+  const naConta = { id: 428740838, nome: 'Charizard', level: 1925, quality: 1.075, potencia: 2, shiny: true, nota: 6.104, ivs, refinoTotal: 0, stats: { hp: 8444, atk: 8481, def: 8481, spAtk: 7517, spDef: 8802, speed: 10652 } };
+  igual(V.papelDaFicha(S, naConta), 0, 'a ficha real da Vortek77 dá Charizard como especial (Ataque base 84, Ataque Especial base 109)');
+  igual(V.papelDaFicha(S, { nome: 'Tyranitar', level: 2000, quality: 1.4, potencia: 3, shiny: true, ivs: { atk: 10, spAtk: 30 }, stats: { atk: Math.round((134 + 20) * 20 * Math.pow(1.4, 0.8) * 1.1 * 3), spAtk: Math.round((95 + 60) * 20 * Math.pow(1.4, 0.8) * 1.1 * 3) } }), 1, 'Tyranitar com IV de Ataque baixo e de Ataque Especial alto continua físico: a conta tira o IV');
+  igual(JSON.stringify(V.fatorIvShiny(S, naConta)), '{"iv":4,"fis":false,"k":0.72}', 'SP.ATK 4 num atacante especial: fator 0,72');
+  const comIv = (n) => ({ nome: 'Charizard', ivs: Object.assign({}, ivs, { spAtk: n }) });
+  igual([5, 8, 9, 20, 21, 32].map((n) => V.fatorIvShiny(S, comIv(n)).k).join(' '), '0.8 0.8 0.88 0.88 1 1', 'IV 5 a 8: 0,80; 9 a 20: 0,88; acima de 20 não sobe a estimativa (só o desconto entrou; subir espera o ok dela)');
+  igual(V.fatorIvShiny(V.estadoNovo(), { nome: 'Unown', ivs }), null, 'espécie de papel ainda não lido: sem fator');
+  const modelo = V.preverShiny(M, naConta).valor;
+  igual(V.preverShiny(M, Object.assign({ ivTotal: 139 }, naConta)).valor, modelo, 'a ficha da conta não traz o IV somado: o modelo soma os seis, e dá o mesmo número');
+  V.usarApoio(S, { em: t - H, faixas: { 70013: { em: t - H, livres: 5, livreMin: 99, bloco: 112, blocoN: 3, soltos: 1, retidos: 0, retidoMin: 0 } }, giro: { Charizard: 'gira' }, papel: { Tyranitar: 1 } });
+  const v = V.valorShiny(S, naConta, t);
+  igual(v.valor, Math.round(modelo * 0.7 * 0.72), 'valor = modelo × 0,7 do mercado (espécie que gira) × 0,72 do IV');
+  igual(v.valor < 0.55 * modelo, true, 'o Charizard comprado a 2.000 vale perto da metade do que o modelo sozinho dizia (modelo ' + modelo + ', valor ' + v.valor + ')');
+  igual(V.shinyAbaixoDoPreco(S, { id: 4872762, tipo: 'pokemon', moeda: 'orb', preco: 2000, ficha: naConta }, t), null, 'a 2.000 ele NÃO seria aviso de pechincha: custa bem mais de 40% do valor');
+  V.anotarAchado(S, { id: 4872762, tipo: 'pokemon', preco: 2000, moeda: 'orb', compra: true, ficha: { nome: 'Charizard', level: 1925, potencia: 2, quality: 1.075, nota: 6.104, shiny: true, ivs } }, t);
+  V.anotarSorteio(S, { k: 'mktSorteio', fase: 'fim', id: 4872762, total: 4, quem: ['biafontenelle', 'CapivaraZen', 'CoxinhaFria', 'Vortek77'], ok: true }, t);
+  const ev = { k: 'marketComprado', descricao: 'Charizard Nv 1925', total: 2000, moeda: 'orb', sobra: 0, trancado: true, id: 4872762, sorteio: true, radar: { busca: 3, falta: 0 } };
+  const msgs = V.interpretar(JSON.stringify({ t: 'batalha', ev: [ev] }), S, D, t).concat(V.interpretar(JSON.stringify({ t: 'estado', estado: { automation: { radar: { on: true, buscas: [{ id: 3, on: false, tipo: 'pokemon', moeda: 'orb', precoOrb: 2000, busca: '+charmander', soShiny: true, notaMin: 6, compradas: 1 }] } } } }), S, D, t));
+  igual(msgs.length, 1, 'o evento da compra e a mudança do contador da busca dão UMA mensagem');
+  igual(msgs[0].texto, '🏆 Vortek77 comprou pelo Radar: Shiny Charizard Nv 1925 (P2, Q 1,075, nota 6,1) por 2.000 Gemas (sorteio com 4, só as suas contas).\nVale ~' + v.valor.toLocaleString('pt-BR') + ' Gemas (IV 4 no Ataque Especial puxa para baixo). Essa busca do Radar se desligou.', 'duas linhas: o que comprou, por quanto e o sorteio; quanto vale e o que aconteceu com a busca');
+  S.retrato = { pokemons: [naConta] };
+  igual(new RegExp('Shiny Charizard Nv 1925 \\(P2, Q 1,075, nota 6,1\\) #428740838 \\(vale ~' + v.valor.toLocaleString('pt-BR').replace('.', '\\.') + ' Gemas pelo modelo de shiny \\(modelo [\\d.]+, espécie gira, IV 4 no Ataque Especial ×0,72\\)\\)').test(V.relatorioTxt(S, t)), true, 'o relatório da extra dá o mesmo valor da mensagem, e não mais a mediana das vendas parecidas (que não vê o IV)');
+  S.itensMercado = { em: t, resumo: { 70013: { minOrb: 91 } }, medias: { 70013: { orb: { media: 94 } } } }; S.itens = { 70013: 1 };
+  igual(V.mudancasDoEstado(S, { items: { 70013: 2 } }, false)[0].texto, '📦 Vortek77: entrou Fragmento de Bicicleta na mochila (tem 2).\nAnunciar a 112 Gemas (bloco de 3 anúncios liberados).', 'a extra dá o preço do bloco lido pela principal: um preço só nas 4 contas');
+  const P = V.estadoNovo(); P.nick = 'biafontenelle'; P.papel = { Charizard: 0 }; P.shinyDia = { '2026-12-30': { Charizard: 19 } }; P.faixas = { 70013: { bloco: 112 } };
+  const ap = JSON.parse(V.apoioTxt(P, t));
+  igual([ap.giro.Charizard, ap.papel.Charizard, ap.faixas[70013].bloco].join(' '), 'gira 0 112', 'a principal publica o giro, o papel e os blocos de preço');
+  const SB = V.estadoNovo(), DB = V.diagNovo(); SB.nick = 'CapivaraZen';
+  igual(V.interpretar(JSON.stringify({ t: 'batalha', ev: [{ k: 'bola', shiny: true, sucesso: true }, { k: 'capturado', paraDepot: false, pokemon: { nome: 'Mudkip', level: 20, shiny: true, quality: 1.2, potencia: 1, ivs } }] }), SB, DB, t).length, 1, 'shiny capturado: uma mensagem, a da ficha');
+  igual(V.problemas(SB, t + 60e3).filter((x) => /SHINY/.test(x.texto)).length, 0, 'e o relógio não repete');
+  V.interpretar(JSON.stringify({ t: 'batalha', ev: [{ k: 'bola', shiny: true, sucesso: true }] }), SB, DB, t);
+  igual(V.problemas(SB, t + 60e3).filter((x) => /SHINY CAPTURADO na CapivaraZen/.test(x.texto)).length, 1, 'se a ficha não chega em 30 s, o aviso sai assim mesmo');
 });

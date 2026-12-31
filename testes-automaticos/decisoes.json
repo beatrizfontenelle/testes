@@ -1,55 +1,232 @@
 {
   "_": "Onde mora cada decisão (regra 1 do CLAUDE.md: uma decisão, uma função). O mapa do código acha a linha de cada função; o teste de estrutura falha se alguma sumir ou existir duas vezes. Ao criar ou trocar a função de uma decisão, mudar aqui no mesmo commit.",
   "pokeidle-monitor.user.js": {
-    "Compra em Gemas: função central de lance, com a trava única de gasto": ["agendarLance"],
-    "Compra de reforço do PvP": ["reforcoComprar"],
-    "Compra feita por uma conta extra": ["compraDaExtra"],
-    "Torre Eterna: entrar hoje ou não (uma vez por dia, com token; pedido dela de 19/12) e a entrada passo a passo, esperando o Centro valer (21/12)": ["torreEntra", "torreCuidar", "torreEntrada"],
-    "Torre Eterna: volta para a caça (inicial em campo direto, sem Centro e sem mexer na equipe; decisões dela de 22/12 22h25 e 22h30)": ["torreVoltar", "torreVoltaPasso"],
-    "Torre Eterna: escolha do bônus entre andares (defesa no comum, cura depois do chefe)": ["torreOpcao"],
-    "Torre Eterna: quem luta (em todo andar, a melhor troca de tipo contra os selvagens dele, pesada pela vida; decisão dela de 20/12 19h14) e quem pode lutar (trava de 5 níveis)": ["torreQuemLuta", "torreInimigos", "torrePodeLutar", "torreTrocas"],
-    "Prey: próximo passo da cartela do dia (roletada paga em Coins até 20 mi na principal, ou escolha; pedido dela de 19/12)": ["preyPasso", "preyAvancar"],
-    "Prey: regiões da cartela (a da caça mais Kalos, antes da roleta grátis; igual nas quatro contas, 23/12)": ["preyRegioesBoas", "preyCuidar"],
-    "Prey: troca de caça nas extras, a conta (simulação no relatório, sem trocar; decisões dela de 23/12)": ["preyTrocaConta", "preyTrocaSimular", "cacaMedir"],
-    "Trava da revenda (estoque, freio e teto de 2 da mesma espécie por conta)": ["travaRevenda", "contasCheiasDaEspecie"],
-    "Quem fica fora de uma compra comum (teto da espécie e conta escoando o estoque)": ["foraDaCompraComum"],
-    "Freio de compras: o que passa em cada modo (tudo, erro grosseiro, shiny)": ["freioBarra", "freioModo"],
-    "Aviso de saques acima dos depósitos (saúde do jogo)": ["avisoSaqueMaior"],
-    "Item para revenda: travas de preço atrasado e do freio em erro grosseiro": ["itemBarra", "regraItem"],
-    "Dia de boost do Passe: ordem de Shiny Boost à Twitch e até quando vale a Beast Ball": ["twitchShiny", "fimDoBoostDaBeast", "cuidarDaBeast"],
-    "Trilha de shiny: teto da faixa (freio e teste do shiny de giro), caso forte e fatia do saldo": ["simFaixaTeto", "shinyForte", "simDegrau"],
-    "Giro do shiny: classe da espécie, coeficientes (giro e mercado) e vaga em aberto (lento e teste)": ["shinyGiro", "shinyLentoAberto", "giroTeste"],
-    "Conta escoando o estoque: quem entra na lista e quando sai (uma vez só, 10/12)": ["escoarLigar", "escoarConferir", "estoqueDaConta"],
-    "Estoque de item para uso dela (Boss Token: 6 a até 6 Gemas, a 4 ou menos até 20, decisão de 19/12; Key Fragment)": ["estoqueFalta", "alvoDoEstoque", "tetoDoEstoque"],
-    "Preço de um anúncio (preço único)": ["precoUnico"],
-    "Descida sozinha no piso (20% a cada 12 h, sem pergunta, 18/12)": ["descidaNoPiso"],
-    "Mensagem de reanúncio (anúncio que venceu e voltou ao Mercado, 18/12)": ["textoReanuncio"],
-    "Aviso de bônus acabando só com o que fazer (18/12)": ["boostPedeAcao"],
-    "Aviso de Depot e Coleção perto do teto (18/12)": ["lotacaoAviso"],
-    "Pergunta com botão que vale depois da recarga (18/12)": ["proporGuardar", "propostaGuardada"],
-    "Custo do item vendido sem as unidades gastas em fabricação (18/12)": ["itensGastos", "custoFifoItem"],
-    "Aviso da janela de verificação de humano do jogo (nunca clica, 18/12)": ["humanoPasso", "humanoNaTela", "humanoVigia"],
-    "Aviso de extra sem sinal (não acusa conta quando nenhuma grava no GitHub, 18/12)": ["extrasSemSinal", "vigiaExtras"],
-    "Teto de gasto da IA por ciclo do crédito e comando ia (18/12)": ["iaLigada", "gastoCiclo", "iaCiclo", "comandoIa"],
-    "Correção do modelo de preço pelo mercado recente (por faixa de nível e potência, 16/12)": ["v3DriftFatores", "v3DriftSeg", "v3DriftCalc"],
-    "Mudança de preço de anúncio (escada)": ["ajustarPrecos", "mudarAuto", "mudarPreco"],
-    "Descida do shiny comprado para revenda": ["descidaShiny"],
-    "Anúncio automático das compras das extras e quem sobe na vaga": ["v3AnunciarComprasExtras", "quemSobeNaVaga"],
-    "Troca de caça e de pokemon ativo": ["comandoHunt", "acharHunt", "trocarCaca", "trocarLutadorEHunt"],
-    "Valor de uma hunt para o conselheiro": ["valorHunt", "effHunt"],
-    "Mensagem no Telegram (toda mensagem sai por aqui)": ["enviar"],
-    "Pergunta com botões de sim e não": ["propor"],
-    "Comandos que ela manda pelo Telegram": ["tgComando"],
-    "Relatório para o GitHub": ["ghRelatorio", "baixarArquivoCom", "ghSubir"],
-    "Exportar a pedido dela, com o placar do PvP Mensal lido na hora": ["exportarPedido", "pvpMensalRelatorio"],
-    "Ovos na chocadeira: pôr, tentar de novo e religar": ["cuidarOvos", "ovoDepoisDaFalha", "comandoOvos"],
-    "Painel das 4 contas": ["v3Painel"],
-    "Rotina da madrugada (saúde do jogo, wiki, faixas do PvP)": ["v3NoiteComecar", "v3NoiteFase", "v3NoiteWiki"],
-    "Censo dos shiny do servidor": ["censoComecar"],
-    "Lembretes da Loja: Pacote de Suprimentos e Passe Premium": ["lembrarDaLoja", "avisoSuprimentos", "avisoPremium"],
-    "Site pokeidleguide.io a cada 2 dias: guias com as imagens, calculadoras só quando mudam, e Mercado": ["guiasLer", "guiasMudancas", "guiasMensagem", "espelhoLer"]
+    "Compra em Gemas: função central de lance, com a trava única de gasto": [
+      "agendarLance"
+    ],
+    "Compra de reforço do PvP": [
+      "reforcoComprar"
+    ],
+    "Compra feita por uma conta extra": [
+      "compraDaExtra"
+    ],
+    "Torre Eterna: entrar hoje ou não (uma vez por dia, com token; pedido dela de 19/12) e a entrada passo a passo, esperando o Centro valer (21/12)": [
+      "torreEntra",
+      "torreCuidar",
+      "torreEntrada"
+    ],
+    "Torre Eterna: volta para a caça (inicial em campo direto, sem Centro e sem mexer na equipe; decisões dela de 22/12 22h25 e 22h30)": [
+      "torreVoltar",
+      "torreVoltaPasso"
+    ],
+    "Torre Eterna: escolha do bônus entre andares (defesa no comum, cura depois do chefe)": [
+      "torreOpcao"
+    ],
+    "Torre Eterna: quem luta (em todo andar, a melhor troca de tipo contra os selvagens dele, pesada pela vida; decisão dela de 20/12 19h14) e quem pode lutar (trava de 5 níveis)": [
+      "torreQuemLuta",
+      "torreInimigos",
+      "torrePodeLutar",
+      "torreTrocas"
+    ],
+    "Prey: próximo passo da cartela do dia (roletada paga em Coins até 20 mi na principal, ou escolha; pedido dela de 19/12)": [
+      "preyPasso",
+      "preyAvancar"
+    ],
+    "Prey: regiões da cartela (a da caça mais Kalos, antes da roleta grátis; igual nas quatro contas, 23/12)": [
+      "preyRegioesBoas",
+      "preyCuidar"
+    ],
+    "Prey: troca de caça nas extras, a conta (simulação no relatório, sem trocar; decisões dela de 23/12)": [
+      "preyTrocaConta",
+      "preyTrocaSimular",
+      "cacaMedir"
+    ],
+    "Trava da revenda (estoque, freio e teto de 2 da mesma espécie por conta)": [
+      "travaRevenda",
+      "contasCheiasDaEspecie"
+    ],
+    "Quem fica fora de uma compra comum (teto da espécie e conta escoando o estoque)": [
+      "foraDaCompraComum"
+    ],
+    "Freio de compras: o que passa em cada modo (tudo, erro grosseiro, shiny)": [
+      "freioBarra",
+      "freioModo"
+    ],
+    "Aviso de saques acima dos depósitos (saúde do jogo)": [
+      "avisoSaqueMaior"
+    ],
+    "Item para revenda: travas de preço atrasado e do freio em erro grosseiro": [
+      "itemBarra",
+      "regraItem"
+    ],
+    "Dia de boost do Passe: ordem de Shiny Boost à Twitch e até quando vale a Beast Ball": [
+      "twitchShiny",
+      "fimDoBoostDaBeast",
+      "cuidarDaBeast"
+    ],
+    "Trilha de shiny: teto da faixa (freio e teste do shiny de giro), caso forte e fatia do saldo": [
+      "simFaixaTeto",
+      "shinyForte",
+      "simDegrau"
+    ],
+    "Giro do shiny: classe da espécie, coeficientes (giro e mercado) e vaga em aberto (lento e teste)": [
+      "shinyGiro",
+      "shinyLentoAberto",
+      "giroTeste"
+    ],
+    "Conta escoando o estoque: quem entra na lista e quando sai (uma vez só, 10/12)": [
+      "escoarLigar",
+      "escoarConferir",
+      "estoqueDaConta"
+    ],
+    "Estoque de item para uso dela (Boss Token: 6 a até 6 Gemas, a 4 ou menos até 20, decisão de 19/12; Key Fragment)": [
+      "estoqueFalta",
+      "alvoDoEstoque",
+      "tetoDoEstoque"
+    ],
+    "Preço de um anúncio (preço único)": [
+      "precoUnico"
+    ],
+    "Descida sozinha no piso (20% a cada 12 h, sem pergunta, 18/12)": [
+      "descidaNoPiso"
+    ],
+    "Mensagem de reanúncio (anúncio que venceu e voltou ao Mercado, 18/12)": [
+      "textoReanuncio"
+    ],
+    "Aviso de bônus acabando só com o que fazer (18/12)": [
+      "boostPedeAcao"
+    ],
+    "Aviso de Depot e Coleção perto do teto (18/12)": [
+      "lotacaoAviso"
+    ],
+    "Pergunta com botão que vale depois da recarga (18/12)": [
+      "proporGuardar",
+      "propostaGuardada"
+    ],
+    "Custo do item vendido sem as unidades gastas em fabricação (18/12)": [
+      "itensGastos",
+      "custoFifoItem"
+    ],
+    "Aviso da janela de verificação de humano do jogo (nunca clica, 18/12)": [
+      "humanoPasso",
+      "humanoNaTela",
+      "humanoVigia"
+    ],
+    "Aviso de extra sem sinal (não acusa conta quando nenhuma grava no GitHub, 18/12)": [
+      "extrasSemSinal",
+      "vigiaExtras"
+    ],
+    "Teto de gasto da IA por ciclo do crédito e comando ia (18/12)": [
+      "iaLigada",
+      "gastoCiclo",
+      "iaCiclo",
+      "comandoIa"
+    ],
+    "Correção do modelo de preço pelo mercado recente (por faixa de nível e potência, 16/12)": [
+      "v3DriftFatores",
+      "v3DriftSeg",
+      "v3DriftCalc"
+    ],
+    "Mudança de preço de anúncio (escada)": [
+      "ajustarPrecos",
+      "mudarAuto",
+      "mudarPreco"
+    ],
+    "Descida do shiny comprado para revenda": [
+      "descidaShiny"
+    ],
+    "Anúncio automático das compras das extras e quem sobe na vaga": [
+      "v3AnunciarComprasExtras",
+      "quemSobeNaVaga"
+    ],
+    "Troca de caça e de pokemon ativo": [
+      "comandoHunt",
+      "acharHunt",
+      "trocarCaca",
+      "trocarLutadorEHunt"
+    ],
+    "Valor de uma hunt para o conselheiro": [
+      "valorHunt",
+      "effHunt"
+    ],
+    "Mensagem no Telegram (toda mensagem sai por aqui)": [
+      "enviar"
+    ],
+    "Pergunta com botões de sim e não": [
+      "propor"
+    ],
+    "Comandos que ela manda pelo Telegram": [
+      "tgComando"
+    ],
+    "Relatório para o GitHub": [
+      "ghRelatorio",
+      "baixarArquivoCom",
+      "ghSubir"
+    ],
+    "Exportar a pedido dela, com o placar do PvP Mensal lido na hora": [
+      "exportarPedido",
+      "pvpMensalRelatorio"
+    ],
+    "Ovos na chocadeira: pôr, tentar de novo e religar": [
+      "cuidarOvos",
+      "ovoDepoisDaFalha",
+      "comandoOvos"
+    ],
+    "Painel das 4 contas": [
+      "v3Painel"
+    ],
+    "Rotina da madrugada (saúde do jogo, wiki, faixas do PvP)": [
+      "v3NoiteComecar",
+      "v3NoiteFase",
+      "v3NoiteWiki"
+    ],
+    "Censo dos shiny do servidor": [
+      "censoComecar"
+    ],
+    "Lembretes da Loja: Pacote de Suprimentos e Passe Premium": [
+      "lembrarDaLoja",
+      "avisoSuprimentos",
+      "avisoPremium"
+    ],
+    "Site pokeidleguide.io a cada 2 dias: guias com as imagens, calculadoras só quando mudam, e Mercado": [
+      "guiasLer",
+      "guiasMudancas",
+      "guiasMensagem",
+      "espelhoLer"
+    ]
   },
   "pokeidle-lives.user.js": {
-    "Resgate automático de XP (Twitch e Kick)": ["autoXp"]
+    "Resgate automático de XP (Twitch e Kick)": [
+      "autoXp"
+    ]
+  },
+  "pokeidle-vigia.user.js": {
+    "Valor de um shiny: modelo × giro da espécie × desconto de mercado × fator do IV de ataque (uma função para o aviso, a mensagem de compra e o relatório, 31/12)": [
+      "valorShiny",
+      "fatorIvShiny",
+      "papelDaFicha"
+    ],
+    "Aviso de shiny abaixo do preço (até 40% do valor; 25% abaixo de 1.500; só aviso, a compra é dela)": [
+      "shinyAbaixoDoPreco"
+    ],
+    "Giro da espécie de shiny (gira, média, lenta) e o que a principal publica para as extras": [
+      "shinyGiro",
+      "apoioTxt",
+      "usarApoio"
+    ],
+    "Mensagem de compra do Radar (uma por compra, duas linhas, 31/12)": [
+      "textoCompra"
+    ],
+    "Preço de item pelo bloco de anúncios liberados (um número só, igual nas 4 contas)": [
+      "conselhoItem",
+      "anotarFaixa"
+    ],
+    "Aviso de teto do Radar sem folga (só a principal, uma vez por dia)": [
+      "tetosRadar"
+    ],
+    "Pedidos de leitura que o vigia pode mandar ao jogo (nenhum outro sai)": [
+      "pedidoDeLeitura",
+      "agendaLeitura"
+    ]
   }
 }
