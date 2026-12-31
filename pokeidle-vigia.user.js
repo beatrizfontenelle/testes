@@ -401,11 +401,12 @@
      Pedido dela em 30/12/2026 21h25: "deixa assim algum tipo de alerta aí, tipo, e testar, pode pôr no relatório isso, essa vigia de
      lista do Shinies". Troca a lista de atiradores comuns de 29/12 (Alakazam, Glaceon, Jynx, Gardevoir), apagada: no simulador de 30/12
      trocar o Camerupt por um desses de 200 a 570 Gemas mudou de 0 a 2 pontos, e um shiny (Floatzel Nv 3216 a 1.500) mudou 37.
-     Critério, tirado do caso do Floatzel (doc do PvP do Projeto, 30/12): shiny em Gemas até 1.500, força na arena de 1.900 ou mais
-     (nível comprimido × qualidade^0,85 × potência × 3; o Floatzel tinha 2.060) e preço até 65% do valor do modelo de shiny (o Floatzel
-     estava a 57%). A força não vê espécie nem golpe: Kricketune e Durant passam no critério e fizeram 19% e 24% no simulador, contra 44%
-     do Floatzel. Por isso o texto diz sempre "sem teste". Usa a lista de shiny que o vigia já lê: nenhum pedido a mais ao jogo. */
-  const REFORCO = { precoMax: 1500, forcaMin: 1900, tetoModelo: 0.65 };
+     Critério, tirado do caso do Floatzel (doc do PvP do Projeto, 30/12): shiny em Gemas até 1.500 e força na arena de 1.900 ou mais
+     (nível comprimido × qualidade^0,85 × potência × 3; o Floatzel tinha 2.060). O preço sobre o modelo de shiny vai escrito, mas não
+     corta: em 31/12 o retreino da noite mudou o Floatzel de 2.576 para 1.792 e ele teria saído de um corte de 65%; e só existem uns 6
+     anúncios assim de cada vez. A força não vê espécie nem golpe: Kricketune e Durant passam e fizeram 19% e 24% no simulador, contra
+     44% do Floatzel. Por isso o texto diz sempre "sem teste". Usa a lista de shiny que o vigia já lê: nenhum pedido a mais ao jogo. */
+  const REFORCO = { precoMax: 1500, forcaMin: 1900 };
   const POTENCIA_MULT = [1, 1, 1.05, 1.1, 1.25, 2];
   const nivelArena = (n) => (n <= 150 ? n : 150 * Math.pow(n / 150, 0.45));
   function candidatoReforco(M, l) {
@@ -414,10 +415,10 @@
     const forca = Math.round(nivelArena(Number(f.level) || 1) * Math.pow(Number(f.quality) || 1, 0.85) * POTENCIA_MULT[Math.min(5, Math.max(1, Number(f.potencia) || 1))] * 3);
     if (forca < REFORCO.forcaMin) return null;
     const m = preverShiny(M, f);
-    return m && l.preco <= REFORCO.tetoModelo * m.valor ? { forca, modelo: m.valor, pct: Math.round(100 * l.preco / m.valor) } : null;
+    return { forca, modelo: m ? m.valor : 0, pct: m && m.valor > 0 ? Math.round(100 * l.preco / m.valor) : 0 };
   }
   function textoReforcoPvp(l, a) {
-    return fichaTxt(l.ficha) + ' ' + ivTxt(l.ficha.ivs) + ', a ' + fmt(l.preco) + ' Gemas (' + a.pct + '% do modelo, ' + fmt(a.modelo) + '), força na arena ' + fmt(a.forca) + ', de ' + (l.de || l.vendedor || '?') + ', anúncio ' + l.id + '.';
+    return fichaTxt(l.ficha) + ' ' + ivTxt(l.ficha.ivs) + ', a ' + fmt(l.preco) + ' Gemas (' + (a.modelo ? a.pct + '% do modelo, ' + fmt(a.modelo) : 'sem modelo') + '), força na arena ' + fmt(a.forca) + ', de ' + (l.de || l.vendedor || '?') + ', anúncio ' + l.id + '.';
   }
   function listaReforco(S) {
     return (S.lista || []).map((l) => ({ l, a: candidatoReforco(S.modeloShiny, l) })).filter((x) => x.a).sort((x, y) => y.a.forca - x.a.forca).slice(0, 20).map((x) => textoReforcoPvp(x.l, x.a));
@@ -812,7 +813,7 @@
     bloco('Radar do RMT', () => (((r.automation || {}).radar || {}).buscas || []).map((b) => (b.on ? 'ligada' : 'desligada') + ': ' + buscaTxt(S, b) + (b.comprar ? ', compra ' + b.comprar : '') + ', já comprou ' + (b.compradas || 0)).concat(tetosRadar(S, agoraT).map((x) => x.texto)));
     bloco('Achados do Radar e sorteios (mais novo primeiro)', () => (S.radarLog || []).slice().reverse().slice(0, 30).map((x) => hm(x.em) + ': ' + x.oque + (x.ivs ? ' IVs ' + x.ivs : '') + (x.preco !== null ? ' a ' + fmt(x.preco) + ' ' + moedaTxt(x.moeda) : '') + (x.de ? ' (antes ' + fmt(x.de) + ')' : '') + '; ' + (x.entrou ? 'entrou no sorteio' : 'só aviso') + (x.total ? ', ' + x.total + ' participantes' : '') + (x.fim ? ', ' + x.fim : '')));
     bloco('Diário: vendas, fragmentos, Outland contra o teto e o jogo inteiro (até 10 dias)', () => diarioTxt(S, agoraT));
-    bloco('Reforço de PvP: shiny até ' + fmt(REFORCO.precoMax) + ' Gemas, força na arena de ' + fmt(REFORCO.forcaMin) + ' ou mais e até ' + Math.round(100 * REFORCO.tetoModelo) + '% do modelo. SEM teste no simulador: peça o teste antes de comprar (lista de ' + hm(S.listaCheiaEm) + '; mais forte primeiro)', () => listaReforco(S));
+    bloco('Reforço de PvP: shiny até ' + fmt(REFORCO.precoMax) + ' Gemas com força na arena de ' + fmt(REFORCO.forcaMin) + ' ou mais. SEM teste no simulador: peça o teste antes de comprar (lista de ' + hm(S.listaCheiaEm) + '; mais forte primeiro)', () => listaReforco(S));
     bloco('Fragmentos: preço do bloco de anúncios liberados (bloco e quantos juntos; soltos abaixo; na retenção)', () => Object.keys(S.faixas || {}).map((id) => { const x = S.faixas[id]; return nomeItem(S, id) + ': ' + (x.bloco ? fmt(x.bloco) + ' (' + x.blocoN + ' juntos)' : 'sem bloco entre ' + x.livres + ' liberados') + '; ' + x.soltos + (x.soltos ? ' desde ' + fmt(x.livreMin) : '') + '; ' + x.retidos + (x.retidos ? ' desde ' + fmt(x.retidoMin) : '') + ' (lido ' + hm(x.em) + ')'; }));
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));

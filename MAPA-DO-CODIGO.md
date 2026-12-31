@@ -171,7 +171,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 |---|---|---|
 | 1 a 356 | cabeçalho e começo do script | guardado, horaCurta, mandar, reenviarPendentes, mandarArquivo, ghChave, ghB64, ghUrl, ghShaDe, estadoSubir, ghSubir, ghMenuChave, relatorioChegou, paraPagina, situacao, lerQuadroTexto, entregar, minutos, leituraBoa, principalMuda, painelDaPrincipal, semLeitura, lerArquivo, lerFixada, lerQuadro, versaoMaior, versaoConferir, socorroDaAba |
 
-## pokeidle-vigia.user.js (versão 0.13.0, 1113 linhas, 22 seções)
+## pokeidle-vigia.user.js (versão 0.13.0, 1114 linhas, 22 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -185,15 +185,15 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 312 a 332 | LEITURA DO MERCADO E DO RANKING (0.7.0, 28/12/2026) | pedidoDeLeitura |
 | 333 a 340 | ANÚNCIOS NOVOS NA HORA (0.9.6, 29/12/2026) |  |
 | 341 a 397 | SHINY ABAIXO DO PREÇO, PELO MODELO DE SHINY DO BOT ANTIGO (0.9.5, 29/12/2026) | contarShinyVendido, shinyGiro, arvoreDoModelo, preverShiny, shinyAbaixoDoPreco, textoShinyBarato |
-| 398 a 454 | REFORÇO DE PvP: SHINY QUE PODE CARREGAR O TIME (0.12.0, 30/12/2026) | nivelArena, candidatoReforco, textoReforcoPvp, listaReforco, reforcoNovos, fichaCurta, agendaLeitura |
-| 455 a 486 | DIÁRIO: TENDÊNCIA DIA A DIA (0.9.0, 29/12/2026) | diaDe, diaDoDiario, anotarTetos, anotarEconomia, diarioTxt |
-| 487 a 603 | ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) | nomeLimpo, nomesParecidos, linhaDeVenda, arquivarVenda, guardarVendaGlobal, podarVendas, quantil, grupoPot, faixaNivel, parecidas, taxaVenda, textoOportunidade, radarCobre, precoSugerido, textoPreco, nomesDeItens, nomeItem |
-| 604 a 632 | PREÇO DE ITEM PELOS ANÚNCIOS JÁ LIBERADOS (0.11.0, 29/12/2026) | anotarFaixa, conselhoItem |
-| 633 a 833 | QUADRO DAS CONTAS PARA O PAINEL DAS LIVES (0.11.0, 29/12/2026) | painelTxt, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
-| 834 a 842 | NAVEGADOR | agora, ler, gravar |
-| 843 a 876 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
-| 877 a 885 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
-| 886 a 935 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
-| 936 a 942 | RELÓGIO: problemas e sinal de vida |  |
-| 943 a 1075 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
-| 1076 a 1113 | MENU DO TAMPERMONKEY |  |
+| 398 a 455 | REFORÇO DE PvP: SHINY QUE PODE CARREGAR O TIME (0.12.0, 30/12/2026) | nivelArena, candidatoReforco, textoReforcoPvp, listaReforco, reforcoNovos, fichaCurta, agendaLeitura |
+| 456 a 487 | DIÁRIO: TENDÊNCIA DIA A DIA (0.9.0, 29/12/2026) | diaDe, diaDoDiario, anotarTetos, anotarEconomia, diarioTxt |
+| 488 a 604 | ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) | nomeLimpo, nomesParecidos, linhaDeVenda, arquivarVenda, guardarVendaGlobal, podarVendas, quantil, grupoPot, faixaNivel, parecidas, taxaVenda, textoOportunidade, radarCobre, precoSugerido, textoPreco, nomesDeItens, nomeItem |
+| 605 a 633 | PREÇO DE ITEM PELOS ANÚNCIOS JÁ LIBERADOS (0.11.0, 29/12/2026) | anotarFaixa, conselhoItem |
+| 634 a 834 | QUADRO DAS CONTAS PARA O PAINEL DAS LIVES (0.11.0, 29/12/2026) | painelTxt, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
+| 835 a 843 | NAVEGADOR | agora, ler, gravar |
+| 844 a 877 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
+| 878 a 886 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber |
+| 887 a 936 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
+| 937 a 943 | RELÓGIO: problemas e sinal de vida |  |
+| 944 a 1076 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
+| 1077 a 1114 | MENU DO TAMPERMONKEY |  |

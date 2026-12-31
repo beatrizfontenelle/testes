@@ -2720,7 +2720,7 @@ caso('29/12 16h15, aviso real: Venusaur Nv 148 P2 a 5 Gemas saiu como pechincha 
   igual(V.parecidas(vendas, Object.assign({}, f, { potencia: 5 }), t).length, 8, 'um P5 da mesma faixa continua sendo comparado com elas');
 });
 
-caso('29/12 21h21, pedido dela de pôr no relatório a leitura do reforço com o número do anúncio. EDITADO em 30/12/2026 21h25, decisão dela ("deixa assim algum tipo de alerta aí, tipo, e testar, pode pôr no relatório isso, essa vigia de lista do Shinies"): a lista de atiradores comuns foi apagada (no simulador mudavam de 0 a 2 pontos) e a lista passa a ser de shiny até 1.500 Gemas, força na arena de 1.900 ou mais e até 65% do modelo, sempre marcada "sem teste"', () => {
+caso('29/12 21h21, pedido dela de pôr no relatório a leitura do reforço com o número do anúncio. EDITADO em 30/12/2026 21h25, decisão dela ("deixa assim algum tipo de alerta aí, tipo, e testar, pode pôr no relatório isso, essa vigia de lista do Shinies"): a lista de atiradores comuns foi apagada (no simulador mudavam de 0 a 2 pontos) e a lista passa a ser de shiny até 1.500 Gemas, com força na arena de 1.900 ou mais, sempre marcada "sem teste" (31/12: o preço sobre o modelo vai escrito e não corta, porque o retreino da noite mudou o Floatzel de 2.576 para 1.792)', () => {
   let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
   delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
   require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
@@ -2730,9 +2730,8 @@ caso('29/12 21h21, pedido dela de pôr no relatório a leitura do reforço com o
   const flo = { nome: 'Floatzel', level: 3216, quality: 1.181, potencia: 1, nota: 5.978, shiny: true, ivTotal: 117, ivs: { hp: 16, atk: 16, def: 25, spAtk: 10, spDef: 32, speed: 18 } };
   const lin = (id, preco, f, extra) => Object.assign({ id, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco, vendedor: 'Fulano', expiraEm: t + 86400e3, ficha: f }, extra || {});
   const c = V.candidatoReforco(S.modeloShiny, lin(4817413, 1500, flo));
-  igual(!!c && c.forca >= 2000 && c.forca <= 2100 && c.pct <= 65, true, 'o Floatzel shiny Nv 3216 a 1.500 (30/12, 44% no simulador contra o corte) é candidato: força perto de 2.060 e até 65% do modelo');
+  igual(!!c && c.forca >= 2000 && c.forca <= 2100 && c.modelo > 0 && c.pct === Math.round(150000 / c.modelo), true, 'o Floatzel shiny Nv 3216 a 1.500 (30/12, 44% no simulador contra o corte) é candidato: força perto de 2.060, com o preço sobre o modelo escrito');
   igual(V.candidatoReforco(S.modeloShiny, lin(1, 1501, flo)), null, 'acima de 1.500 Gemas não entra');
-  igual(V.candidatoReforco(S.modeloShiny, lin(2, Math.round(c.modelo * 0.66) + 1, flo)), null, 'acima de 65% do modelo não entra');
   igual(V.candidatoReforco(S.modeloShiny, lin(3, 300, Object.assign({}, flo, { level: 900 }))), null, 'shiny de nível baixo (força abaixo de 1.900) não entra');
   igual(V.candidatoReforco(S.modeloShiny, lin(4, 300, Object.assign({}, flo, { shiny: false }))), null, 'comum não entra');
   igual(V.candidatoReforco(S.modeloShiny, lin(5, 300, flo, { moeda: 'gold' })), null, 'anúncio em Coins não entra');
@@ -2742,7 +2741,7 @@ caso('29/12 21h21, pedido dela de pôr no relatório a leitura do reforço com o
   const a1 = pagina([lin(4817413, 1500, flo)]);
   igual(a1.filter((x) => /Candidato a reforço/.test(x.texto)).length, 0, 'o candidato que já estava anunciado na primeira lista inteira não vira Telegram');
   const rel = V.relatorioTxt(S, t);
-  igual(/== Reforço de PvP: shiny até 1\.500 Gemas, força na arena de 1\.900 ou mais e até 65% do modelo\. SEM teste no simulador[^\n]*\nShiny Floatzel Nv 3216 [^\n]*IVs 16\/16\/25\/10\/32\/18 \(HP\/ATK\/DEF\/SP\.ATK\/SP\.DEF\/SPD\), a 1\.500 Gemas \(\d+% do modelo, [\d.]+\), força na arena 2\.0\d\d, de Fulano, anúncio 4817413\./.test(rel), true, 'entra no relatório com IVs, preço, % do modelo, força, vendedor e número do anúncio');
+  igual(/== Reforço de PvP: shiny até 1\.500 Gemas com força na arena de 1\.900 ou mais\. SEM teste no simulador[^\n]*\nShiny Floatzel Nv 3216 [^\n]*IVs 16\/16\/25\/10\/32\/18 \(HP\/ATK\/DEF\/SP\.ATK\/SP\.DEF\/SPD\), a 1\.500 Gemas \(\d+% do modelo, [\d.]+\), força na arena 2\.0\d\d, de Fulano, anúncio 4817413\./.test(rel), true, 'entra no relatório com IVs, preço, % do modelo, força, vendedor e número do anúncio');
   const a2 = pagina([lin(4817413, 1500, flo), lin(4900001, 1400, flo)]).filter((x) => /Candidato a reforço/.test(x.texto));
   igual(a2.length, 1, 'o candidato novo vira um aviso só');
   igual(/^🧪 Candidato a reforço do PvP, SEM teste no simulador: Shiny Floatzel[^\n]*anúncio 4900001\.\nNão é aviso de compra\. Me peça o teste antes\.$/.test(a2[0].texto), true, 'em duas linhas, dizendo que não é aviso de compra');
