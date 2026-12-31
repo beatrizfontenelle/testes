@@ -2546,7 +2546,7 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   igual(V.problemas(S, t).some((x) => /^passe/.test(x.chave)), false, 'às 15h ainda não lembra do Passe');
   igual(V.problemas(S, new Date(2026, 11, 28, 21, 30).getTime()).filter((x) => /^passe/.test(x.chave)).map((x) => x.texto).join(''), '📅 biafontenelle: o prêmio do Passe de hoje ainda não foi resgatado. O dia vira à meia-noite.', 'às 21h30 lembra do Passe não resgatado');
   const rel = V.relatorioTxt(S, t);
-  for (const pedaco of ['== PvP', 'folga 12', '== Radar do RMT', 'ligada: Família de Larvitar shiny, nota 6+ até 1.500 Gemas, compra 1', '== Mochila que tem preço no Mercado', '2 Bicycle Fragment: média de 7 dias 92 Gemas. Anunciar a 92.', 'Base de vendas em Gemas'])
+  for (const pedaco of ['== PvP', 'folga 12', '== Radar do RMT', 'ligada: Família de Larvitar shiny, nota 6+, IV de ATK 11+ até 1.500 Gemas, compra 1', '== Mochila que tem preço no Mercado', '2 Bicycle Fragment: média de 7 dias 92 Gemas. Anunciar a 92.', 'Base de vendas em Gemas'])
     igual(rel.indexOf(pedaco) >= 0, true, 'o relatório traz: ' + pedaco);
 });
 
