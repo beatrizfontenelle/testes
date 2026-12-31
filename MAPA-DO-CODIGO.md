@@ -180,7 +180,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 |---|---|---|
 | 1 a 356 | cabeçalho e começo do script | guardado, horaCurta, mandar, reenviarPendentes, mandarArquivo, ghChave, ghB64, ghUrl, ghShaDe, estadoSubir, ghSubir, ghMenuChave, relatorioChegou, paraPagina, situacao, lerQuadroTexto, entregar, minutos, leituraBoa, principalMuda, painelDaPrincipal, semLeitura, lerArquivo, lerFixada, lerQuadro, versaoMaior, versaoConferir, socorroDaAba |
 
-## pokeidle-vigia.user.js (versão 0.17.0, 1307 linhas, 25 seções)
+## pokeidle-vigia.user.js (versão 0.18.0, 1307 linhas, 25 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|

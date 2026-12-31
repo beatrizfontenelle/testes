@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.17.0
+// @version      0.18.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -21,7 +21,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.17.0';
+  const VERSAO = '0.18.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -496,7 +496,7 @@
     if (L.length > 80) L.splice(0, L.length - 80);
   }
   /* gasto da IA por ciclo do crédito (renova no dia 13, como no monitor). Decide: quando a IA para. O teto é dela, pelo menu. */
-  const IA_MODELO = 'claude-opus-5-5', IA_VERSAO = '2026-10-21', IA_PRECO_ENTRADA = 4, IA_PRECO_SAIDA = 20, IA_TETO_PADRAO = 20, IA_CICLO_DIA = 13;
+  const IA_MODELO = 'claude-opus-5-5', IA_VERSAO = '2026-10-21', IA_PRECO_ENTRADA = 4, IA_PRECO_SAIDA = 20, IA_TETO_PADRAO = 95, IA_CICLO_DIA = 13; /* 0.18.0 (31/12/2026 10h41, ela: "eu tenho direito a $100 por mês de crédito ... o meu negócio é ficar nesse 100"): teto padrão de 95, com 5 de folga para o crédito não zerar no meio de uma consulta */
   function iaCicloChave(agoraT) { const d = new Date(agoraT - 3 * H), ini = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - (d.getUTCDate() < IA_CICLO_DIA ? 1 : 0), IA_CICLO_DIA)); return ini.toISOString().slice(0, 10); }
   function iaGasto(g, agoraT) { const c = iaCicloChave(agoraT); return g && g.ciclo === c ? g : { ciclo: c, usd: 0, n: 0 }; }
   const iaCusto = (u) => (((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.05) * IA_PRECO_ENTRADA + (u.output_tokens || 0) * IA_PRECO_SAIDA) / 1e6;
