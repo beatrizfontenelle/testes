@@ -2496,7 +2496,7 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
     igual(V.pedidoDeLeitura(ruim), false, 'não sai: ' + JSON.stringify(ruim));
   igual(V.agendaLeitura('Vortek77', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra lê só o dela e o resumo dos fragmentos');
   igual(V.agendaLeitura('biafontenelle', t, {}).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,economia', 'a principal também lê a Tabela de preços e o ranking; a lista de anúncios nasce desligada (0.8.1, cláusula de má-fé dos Termos de 28/12)');
-  igual(V.agendaLeitura('biafontenelle', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,economia,lista,feed,reforco', 'com o aviso de pechincha ligado por ela, a principal lê também a lista, os anúncios novos e os atiradores do reforço de PvP (0.10.0)');
+  igual(V.agendaLeitura('biafontenelle', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas,vendas,pvp,economia,lista,feed', 'com o aviso de pechincha ligado por ela, a principal lê também a lista e os anúncios novos (30/12/2026 21h25, decisão dela: o reforço de PvP passa a sair da lista de shiny, sem pedido próprio)');
   igual(V.agendaLeitura('Vortek77', t, {}, true).map((x) => x.chave).join(','), 'itens,meus,minhas', 'a extra nunca lê a lista');
   igual(V.agendaLeitura('biafontenelle', t, { itens: t - MIN, meus: t - MIN, minhas: t - MIN, vendas: t - 2 * MIN, pvp: t - MIN, lista: t - MIN, economia: t - MIN, feed: t - 5e3 }).length, 0, 'dentro do intervalo não pede de novo');
   const S = V.estadoNovo(), D = V.diagNovo();
@@ -2720,37 +2720,46 @@ caso('29/12 16h15, aviso real: Venusaur Nv 148 P2 a 5 Gemas saiu como pechincha 
   igual(V.parecidas(vendas, Object.assign({}, f, { potencia: 5 }), t).length, 8, 'um P5 da mesma faixa continua sendo comparado com elas');
 });
 
-caso('29/12 21h21, pedido dela ("eu preciso que você coloque essa leitura ... já pegar o número do anúncio ... eu já não aguento mais errar compra de reforço do PvP ... use essas informações de forma composta"): a vigia lê os atiradores abertos por espécie e põe no relatório o ganho estimado sobre o Camerupt dela, com o número do anúncio', () => {
+caso('29/12 21h21, pedido dela de pôr no relatório a leitura do reforço com o número do anúncio. EDITADO em 30/12/2026 21h25, decisão dela ("deixa assim algum tipo de alerta aí, tipo, e testar, pode pôr no relatório isso, essa vigia de lista do Shinies"): a lista de atiradores comuns foi apagada (no simulador mudavam de 0 a 2 pontos) e a lista passa a ser de shiny até 1.500 Gemas, força na arena de 1.900 ou mais e até 65% do modelo, sempre marcada "sem teste"', () => {
   let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
   delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
   require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
   delete globalThis.__pokeidleVigiaTeste;
-  const t = Date.UTC(2026, 11, 30, 0, 30), S = V.estadoNovo();
-  const ala = { nome: 'Alakazam', level: 1891, quality: 1.076, potencia: 5, nota: 3.9, shiny: false, ivs: { hp: 20, atk: 1, def: 1, spAtk: 29, spDef: 1, speed: 1 } };
-  igual(V.ganhoReforco(ala).toFixed(2), '1.99', 'Alakazam P5 Nv 1891 Q 1,076 com IV de SP.ATK 29: o dobro do Camerupt dela');
-  igual(V.ganhoReforco({ nome: 'Vespiquen', level: 1624, quality: 1.053, potencia: 1, shiny: true, ivs: { spAtk: 32 } }), 0, 'espécie fora do estudo (o Vespiquen que eu indiquei às 21h08 bate menos que o Camerupt) não tem ganho');
-  igual(V.ganhoReforco(Object.assign({}, ala, { potencia: 1 })) < 1.5, true, 'o mesmo Alakazam em P1 não chega a 1,5');
-  const p0 = V.pedidoReforco(0), p1 = V.pedidoReforco(1), p9 = V.pedidoReforco(9), p10 = V.pedidoReforco(10);
-  igual([p0.busca, p0.potenciaMin, p0.qualidadeMin, p0.nivelMin, p0.precoMax].join(','), 'alakazam,4,,1400,700', 'primeiro pedido: Alakazam P4 ou P5, nível 1.400 ou mais, até 700 Gemas');
-  igual([p1.busca, p1.potenciaMin, p1.qualidadeMin].join(','), 'alakazam,,1.6', 'segundo: Alakazam de qualidade 1,6 ou mais');
-  igual([p9.busca, p10.busca].join(','), 'gardevoir,alakazam', 'roda as cinco espécies e volta ao começo');
-  for (const p of [p0, p1, p9]) igual(V.pedidoDeLeitura(p), true, 'o pedido por espécie é só leitura (' + p.busca + ')');
-  igual(V.pedidoDeLeitura(Object.assign({}, p0, { t: 'market.comprar' })), false, 'e nada além de leitura passa');
-  const r = V.agendaLeitura('biafontenelle', t, {}, true).filter((x) => x.chave === 'reforco');
-  igual([r.length, r[0].pedidos.length, r[0].pedidos[0].t].join(','), '1,1,market.listar', 'um pedido por vez, com o aviso de pechincha ligado');
-  igual(V.agendaLeitura('biafontenelle', t, { reforco: t - 89e3 }, true).some((x) => x.chave === 'reforco'), false, 'antes de 90 s não pede de novo');
-  igual(V.agendaLeitura('biafontenelle', t, {}, false).some((x) => x.chave === 'reforco'), false, 'com a leitura do mercado desligada no menu não pede');
-  igual(V.agendaLeitura('CapivaraZen', t, {}, true).some((x) => x.chave === 'reforco'), false, 'extra não pede');
-  const lin = (id, preco, f) => ({ id, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco, vendedor: 'Fulano', expiraEm: t + 86400e3, ficha: f });
-  S.esperaVitrine = [{ k: 'reforco', em: t }];
-  const a = V.lerMercado(S, { aba: 'vitrine', total: 3, pagina: 0, linhas: [lin(501, 250, ala), lin(502, 20, Object.assign({}, ala, { potencia: 1, quality: 1 })), lin(503, 300, Object.assign({}, ala, { nome: 'Kadabra' }))] }, t);
-  igual(a.length, 0, 'a leitura do reforço nunca vira Telegram');
-  igual([S.reforcoLido.linhas, S.reforcoLido.fora, Object.keys(S.reforco).length].join(','), '2,1,2', 'guarda os da espécie pedida e conta o que veio de fora dela');
+  const t = Date.UTC(2026, 11, 31, 0, 30), S = V.estadoNovo();
+  S.modeloShiny = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
+  const flo = { nome: 'Floatzel', level: 3216, quality: 1.181, potencia: 1, nota: 5.978, shiny: true, ivTotal: 117, ivs: { hp: 16, atk: 16, def: 25, spAtk: 10, spDef: 32, speed: 18 } };
+  const lin = (id, preco, f, extra) => Object.assign({ id, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco, vendedor: 'Fulano', expiraEm: t + 86400e3, ficha: f }, extra || {});
+  const c = V.candidatoReforco(S.modeloShiny, lin(4817413, 1500, flo));
+  igual(!!c && c.forca >= 2000 && c.forca <= 2100 && c.pct <= 65, true, 'o Floatzel shiny Nv 3216 a 1.500 (30/12, 44% no simulador contra o corte) é candidato: força perto de 2.060 e até 65% do modelo');
+  igual(V.candidatoReforco(S.modeloShiny, lin(1, 1501, flo)), null, 'acima de 1.500 Gemas não entra');
+  igual(V.candidatoReforco(S.modeloShiny, lin(2, Math.round(c.modelo * 0.66) + 1, flo)), null, 'acima de 65% do modelo não entra');
+  igual(V.candidatoReforco(S.modeloShiny, lin(3, 300, Object.assign({}, flo, { level: 900 }))), null, 'shiny de nível baixo (força abaixo de 1.900) não entra');
+  igual(V.candidatoReforco(S.modeloShiny, lin(4, 300, Object.assign({}, flo, { shiny: false }))), null, 'comum não entra');
+  igual(V.candidatoReforco(S.modeloShiny, lin(5, 300, flo, { moeda: 'gold' })), null, 'anúncio em Coins não entra');
+  igual(V.agendaLeitura('biafontenelle', t, {}, true).some((x) => x.chave === 'reforco'), false, 'não há mais pedido de leitura por espécie: a lista sai dos shiny que o vigia já lê');
+  igual(V.pedidoDeLeitura({ t: 'market.listar', busca: 'alakazam', nivelMin: '1400' }), false, 'e os filtros que só aquele pedido usava saíram da lista de campos permitidos');
+  const pagina = (linhas) => { S.varrer = true; S.esperaVitrine = [{ k: 'lista', em: t }]; return V.lerMercado(S, { aba: 'vitrine', total: linhas.length, pagina: 0, porPagina: 24, linhas }, t); };
+  const a1 = pagina([lin(4817413, 1500, flo)]);
+  igual(a1.filter((x) => /Candidato a reforço/.test(x.texto)).length, 0, 'o candidato que já estava anunciado na primeira lista inteira não vira Telegram');
   const rel = V.relatorioTxt(S, t);
-  igual(/== Reforço de PvP: atiradores abertos até 700 Gemas com ganho estimado de 1,5 vez ou mais[^\n]*\nAlakazam Nv 1891 \(P5, Q 1,076, nota 3,9\), alcance 4, IV SP\.ATK 29 e HP 20, a 250 Gemas, de Fulano, anúncio 501\. Ganho estimado 2,0 vez o Camerupt\./.test(rel), true, 'o bom entra no relatório com alcance, IV, preço, vendedor, número do anúncio e ganho');
-  igual(rel.indexOf('anúncio 502') < 0 && rel.indexOf('anúncio 503') < 0, true, 'o fraco e a outra espécie não entram');
-  V.lerMercado(Object.assign(S, { esperaVitrine: [{ k: 'reforco', em: t + 50 * 60e3 }] }), { aba: 'vitrine', total: 0, pagina: 0, linhas: [] }, t + 50 * 60e3);
-  igual(Object.keys(S.reforco).length, 0, 'anúncio que não aparece há 45 minutos sai da lista');
+  igual(/== Reforço de PvP: shiny até 1\.500 Gemas, força na arena de 1\.900 ou mais e até 65% do modelo\. SEM teste no simulador[^\n]*\nShiny Floatzel Nv 3216 [^\n]*IVs 16\/16\/25\/10\/32\/18 \(HP\/ATK\/DEF\/SP\.ATK\/SP\.DEF\/SPD\), a 1\.500 Gemas \(\d+% do modelo, [\d.]+\), força na arena 2\.0\d\d, de Fulano, anúncio 4817413\./.test(rel), true, 'entra no relatório com IVs, preço, % do modelo, força, vendedor e número do anúncio');
+  const a2 = pagina([lin(4817413, 1500, flo), lin(4900001, 1400, flo)]).filter((x) => /Candidato a reforço/.test(x.texto));
+  igual(a2.length, 1, 'o candidato novo vira um aviso só');
+  igual(/^🧪 Candidato a reforço do PvP, SEM teste no simulador: Shiny Floatzel[^\n]*anúncio 4900001\.\nNão é aviso de compra\. Me peça o teste antes\.$/.test(a2[0].texto), true, 'em duas linhas, dizendo que não é aviso de compra');
+  igual(pagina([lin(4817413, 1500, flo), lin(4900001, 1400, flo)]).filter((x) => /Candidato a reforço/.test(x.texto)).length, 0, 'e não repete na leitura seguinte');
+});
+
+caso('30/12 21h25, reclamação dela ("recebi uma mensagem no Telegram toda esquisita ... o número do item"): a Torre deu um Fragmento de Z-Move (item 59194) e o aviso saiu "ganhou item 59194"; os dois itens de disco têm nome fixo', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 31, 0, 30), S = V.estadoNovo(); S.nick = 'biafontenelle';
+  S.itens = { 59194: 0, 40530: 0 }; S.itensMercado = { em: t, resumo: { 59194: { minOrb: 350 }, 40530: { minOrb: 418 } }, medias: { 59194: { orb: { media: 329 } }, 40530: { orb: { media: 420 } } } };
+  const m = V.mudancasDoEstado(S, { items: { 59194: 1, 40530: 1 } }, false).map((x) => x.texto).join('\n');
+  igual(/ganhou Fragmento de Z-Move \(TM Disk Piece\)\./.test(m), true, 'o 59194 sai com o nome');
+  igual(/ganhou Peça de disco AoE \(AoE TM Disk Piece\)\./.test(m), true, 'o 40530 também');
+  igual(/ganhou item \d+/.test(m), false, 'e nenhum dos dois sai como número');
 });
 
 caso('29/12 22h13, pedido dela ("sempre tem uma faixa de anúncios que tá retido, que é a mais barata ... e tem um resto que tá normal. Eu tô usando esse preço": Bicycle vendido a 114 com o conselho em 90): o preço sugerido do item sai dos anúncios já liberados, não do menor anúncio', () => {

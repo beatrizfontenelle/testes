@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.11.1
+// @version      0.12.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -20,7 +20,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.11.1';
+  const VERSAO = '0.12.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -312,11 +312,11 @@
      jogo fez quando ela abriu as telas em 28/12 (amostras no diagnóstico) e os mesmos do monitor antigo. Só a principal lê a Tabela de
      preços e o ranking; cada conta lê os próprios anúncios, as próprias vendas e o resumo dos fragmentos. */
   const LEITURAS = ['market.itens', 'market.meus', 'market.historico', 'market.historicoGlobal', 'pvp.mensal', 'market.listar', 'wiki.economia', 'market.item'];
-  const CAMPOS_LEITURA = ['t', 'pagina', 'seq', 'tipo', 'moeda', 'soShiny', 'elementos', 'categoria', 'busca', 'ordem', 'criterios', 'tiposUnidos', 'notaMin', 'precoMax', 'elemento', 'nivelMin', 'potenciaMin', 'qualidadeMin', 'itemId'];
+  const CAMPOS_LEITURA = ['t', 'pagina', 'seq', 'tipo', 'moeda', 'soShiny', 'elementos', 'categoria', 'busca', 'ordem', 'criterios', 'tiposUnidos', 'notaMin', 'precoMax', 'elemento', 'itemId'];
   function pedidoDeLeitura(o) {
     return !!o && typeof o === 'object' && LEITURAS.indexOf(o.t) >= 0 && Object.keys(o).every((k) => CAMPOS_LEITURA.indexOf(k) >= 0);
   }
-  const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN, lista: 3 * MIN, economia: 60 * MIN, feed: 20e3, reforco: 90e3, faixas: 30 * MIN };
+  const RITMO = { itens: 30 * MIN, meus: 30 * MIN, minhas: 10 * MIN, vendas: 3 * MIN, pvp: 20 * MIN, lista: 3 * MIN, economia: 60 * MIN, feed: 20e3, faixas: 30 * MIN };
   /* 0.8.0 (28/12/2026 22h20): lista de anúncios abertos de shiny de nota 6+ até 3.000 Gemas, para a pechincha. O pedido usa os campos que o
      jogo mandou quando ela abriu a aba Pokemon com Shiny às 22h08; os filtros de nota e de preço vão como texto, igual aos campos da tela. */
   /* 0.9.2 (29/12/2026 11h49, ela: "a leitura do mercado já era feita antes pelo outro script e, obviamente, pegava os valores menores"):
@@ -392,51 +392,43 @@
     return l.preco <= teto * est ? { modelo: m.valor, n: m.n, est, pct: Math.round(100 * l.preco / est), teto, giro: giro ? giro.classe : '' } : null;
   }
   function textoShinyBarato(l, a) { return textoOportunidade(l, a.est); }
-  /* ===== REFORÇO DE PvP: ATIRADORES ABERTOS NO MERCADO (0.10.0, 29/12/2026) =====
-     Decide: quais anúncios entram na lista "Reforço de PvP" do relatório. Não manda Telegram e não compra: a escolha é do chat com ela.
-     Pedido dela em 29/12/2026 21h21: "eu preciso que você coloque essa leitura ... já pegar o número do anúncio ... eu já não aguento mais
-     errar compra de reforço do PvP ... use essas informações de forma composta". Troca a lista antiga de "shiny de nível 1.500 até 600",
-     que não via espécie, alcance nem golpe.
-     De onde vêm os números (estudo de 29/12 21h30, no doc do PvP do Projeto): 1.500 partidas dela de 24 a 26/12 com os times; o dano de
-     cada espécie adversária sem o efeito de tipo, dividido pelo fator da ficha e pelo quadrado do nível de arena; vezes o tipo dos golpes
-     dela contra os alvos que os atiradores dela de fato acertam (800 partidas golpe a golpe); tudo sobre o mesmo número do Camerupt
-     adversário. Jynx, Glaceon e Gardevoir levam 15% de desconto porque foram medidos com alcance 4 e caíram para 3 na v1.588.9 (27/12).
-     Ganho = peso da espécie × qualidade^0,8 × potência × shiny × (SP.ATK base + 2 × IV) ÷ (base + 32) × nível de arena², sobre o Camerupt
-     dela (P5, Q 1,165, Nv 2113). Fórmula dos atributos e nível comprimido: wiki do jogo (doc MECANICAS do Projeto). */
-  const REFORCO = { nivelMin: 1400, precoMax: 700, ganhoMin: 1.5, refCamerupt: 2.26 * 493.2 * 493.2,
-    especies: { 'Alakazam': { peso: 2.03, spa: 135, alcance: 4 }, 'Glaceon': { peso: 1.98, spa: 130, alcance: 3 }, 'Jynx': { peso: 1.87, spa: 115, alcance: 3 }, 'Psy Jynx': { peso: 1.74, spa: 115, alcance: 3 }, 'Gardevoir': { peso: 1.48, spa: 125, alcance: 3 } } };
+  /* ===== REFORÇO DE PvP: SHINY QUE PODE CARREGAR O TIME (0.12.0, 30/12/2026) =====
+     Decide: quais shiny anunciados entram na lista "Reforço de PvP" do relatório e viram o aviso "candidato a reforço". Não é aviso de
+     compra e não compra: o candidato ainda tem de ser testado no simulador, pelo chat, antes de ela decidir.
+     Pedido dela em 30/12/2026 21h25: "deixa assim algum tipo de alerta aí, tipo, e testar, pode pôr no relatório isso, essa vigia de
+     lista do Shinies". Troca a lista de atiradores comuns de 29/12 (Alakazam, Glaceon, Jynx, Gardevoir), apagada: no simulador de 30/12
+     trocar o Camerupt por um desses de 200 a 570 Gemas mudou de 0 a 2 pontos, e um shiny (Floatzel Nv 3216 a 1.500) mudou 37.
+     Critério, tirado do caso do Floatzel (doc do PvP do Projeto, 30/12): shiny em Gemas até 1.500, força na arena de 1.900 ou mais
+     (nível comprimido × qualidade^0,85 × potência × 3; o Floatzel tinha 2.060) e preço até 65% do valor do modelo de shiny (o Floatzel
+     estava a 57%). A força não vê espécie nem golpe: Kricketune e Durant passam no critério e fizeram 19% e 24% no simulador, contra 44%
+     do Floatzel. Por isso o texto diz sempre "sem teste". Usa a lista de shiny que o vigia já lê: nenhum pedido a mais ao jogo. */
+  const REFORCO = { precoMax: 1500, forcaMin: 1900, tetoModelo: 0.65 };
   const POTENCIA_MULT = [1, 1, 1.05, 1.1, 1.25, 2];
   const nivelArena = (n) => (n <= 150 ? n : 150 * Math.pow(n / 150, 0.45));
-  function ganhoReforco(f) {
-    const e = f && REFORCO.especies[f.nome];
-    if (!e) return 0;
-    const iv = Number(f.ivs && f.ivs.spAtk) || 0, la = nivelArena(Number(f.level) || 1), pot = Math.min(5, Math.max(1, Number(f.potencia) || 1));
-    return e.peso * Math.pow(Number(f.quality) || 1, 0.8) * POTENCIA_MULT[pot] * (f.shiny ? 3 : 1) * (e.spa + 2 * iv) / (e.spa + 32) * la * la / REFORCO.refCamerupt;
+  function candidatoReforco(M, l) {
+    const f = l && l.ficha;
+    if (!f || !f.shiny || l.moeda !== 'orb' || (l.estado && l.estado !== 'aberto') || !(l.preco > 0) || l.preco > REFORCO.precoMax) return null;
+    const forca = Math.round(nivelArena(Number(f.level) || 1) * Math.pow(Number(f.quality) || 1, 0.85) * POTENCIA_MULT[Math.min(5, Math.max(1, Number(f.potencia) || 1))] * 3);
+    if (forca < REFORCO.forcaMin) return null;
+    const m = preverShiny(M, f);
+    return m && l.preco <= REFORCO.tetoModelo * m.valor ? { forca, modelo: m.valor, pct: Math.round(100 * l.preco / m.valor) } : null;
   }
-  /* um pedido por vez, rodando as espécies: primeiro só P4 e P5, depois só qualidade 1,6 ou mais (o P1 a P3 de qualidade alta também serve) */
-  function pedidoReforco(volta) {
-    const nomes = Object.keys(REFORCO.especies), i = volta % (nomes.length * 2);
-    const o = { t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: nomes[i >> 1].toLowerCase(), ordem: 'baratos', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: false, nivelMin: String(REFORCO.nivelMin), precoMax: String(REFORCO.precoMax) };
-    if (i % 2) o.qualidadeMin = '1.6'; else o.potenciaMin = '4';
-    return o;
+  function textoReforcoPvp(l, a) {
+    return fichaTxt(l.ficha) + ' ' + ivTxt(l.ficha.ivs) + ', a ' + fmt(l.preco) + ' Gemas (' + a.pct + '% do modelo, ' + fmt(a.modelo) + '), força na arena ' + fmt(a.forca) + ', de ' + (l.de || l.vendedor || '?') + ', anúncio ' + l.id + '.';
   }
-  function anotarReforco(S, o, agoraT) {
-    const g = S.reforco || (S.reforco = {}); let n = 0, fora = 0;
-    for (const l of o.linhas || []) {
-      if (!l || !l.id || !l.ficha) continue;
-      if (!REFORCO.especies[l.ficha.nome] || l.moeda !== 'orb' || (l.estado && l.estado !== 'aberto')) { fora++; continue; }
-      g[l.id] = { id: l.id, preco: l.preco, de: String(l.vendedor || ''), compravelEm: l.compravelEm || 0, expiraEm: l.expiraEm || 0, ficha: fichaCurta(l.ficha), vistoEm: agoraT }; n++;
+  function listaReforco(S) {
+    return (S.lista || []).map((l) => ({ l, a: candidatoReforco(S.modeloShiny, l) })).filter((x) => x.a).sort((x, y) => y.a.forca - x.a.forca).slice(0, 20).map((x) => textoReforcoPvp(x.l, x.a));
+  }
+  /* aviso: só o candidato que aparece DEPOIS da primeira lista inteira (os que já estavam anunciados ficam só no relatório), uma vez por anúncio */
+  function reforcoNovos(S) {
+    const primeira = !S.reforcoVisto, visto = S.reforcoVisto || (S.reforcoVisto = {}), out = [], aqui = {};
+    for (const l of S.lista || []) {
+      const a = candidatoReforco(S.modeloShiny, l); if (!a) continue;
+      aqui[l.id] = 1;
+      if (!visto[l.id] && !primeira) out.push({ chave: 'reforco' + l.id, texto: '🧪 Candidato a reforço do PvP, SEM teste no simulador: ' + textoReforcoPvp(l, a) + '\nNão é aviso de compra. Me peça o teste antes.' });
     }
-    for (const id of Object.keys(g)) if (agoraT - g[id].vistoEm > 45 * MIN || (g[id].expiraEm && g[id].expiraEm < agoraT)) delete g[id];
-    S.reforcoLido = { em: agoraT, n: ((S.reforcoLido || {}).n || 0) + 1, linhas: n, fora, total: o.total || 0 };
-  }
-  function textoReforcoPvp(S, l, agoraT) {
-    const f = l.ficha, e = REFORCO.especies[f.nome], iv = f.ivs || {};
-    return fichaTxt(f) + ', alcance ' + e.alcance + ', IV SP.ATK ' + (iv.spAtk || '?') + ' e HP ' + (iv.hp || '?') + ', a ' + fmt(l.preco) + ' Gemas, de ' + (l.de || '?') + ', anúncio ' + l.id + '. Ganho estimado ' + ganhoReforco(f).toFixed(1).replace('.', ',') + ' vez o Camerupt. Vendas: ' + textoPreco(precoSugerido(S.vendas, f, agoraT)) + '.';
-  }
-  function listaReforco(S, agoraT) {
-    return Object.keys(S.reforco || {}).map((id) => S.reforco[id]).filter((l) => l.preco > 0 && l.preco <= REFORCO.precoMax && (l.ficha.level || 0) >= REFORCO.nivelMin && ganhoReforco(l.ficha) >= REFORCO.ganhoMin)
-      .sort((a, b) => ganhoReforco(b.ficha) / b.preco - ganhoReforco(a.ficha) / a.preco).slice(0, 30).map((l) => textoReforcoPvp(S, l, agoraT));
+    S.reforcoVisto = aqui;
+    return out;
   }
   const fichaCurta = (f) => (f ? { nome: f.nome, speciesId: f.speciesId, level: f.level, nota: f.nota, quality: f.quality, potencia: f.potencia, shiny: !!f.shiny, ivs: f.ivs, ivTotal: f.ivTotal, poder: f.poder, tipos: f.tipos, tmAoe: f.tmAoe, tmElemental: f.tmElemental, refinoTotal: f.refinoTotal } : null);
   /* 0.8.1 (28/12/2026 22h50): a lista de anúncios para pechincha nasce DESLIGADA. Os Termos revisados em 28/12 (seção 5) proíbem a automação
@@ -454,7 +446,6 @@
       if (vence('faixas') && (itensComPreco || []).length) out.push({ chave: 'faixas', pedidos: itensComPreco.slice(0, 12).map((id) => ({ t: 'market.item', itemId: Number(id), moeda: 'orb' })) });
       if (comLista && vence('lista')) out.push({ chave: 'lista', pedidos: [Object.assign({}, PEDIDO_LISTA)] });
       if (comLista && vence('feed')) out.push({ chave: 'feed', pedidos: [Object.assign({}, PEDIDO_FEED)] });
-      if (comLista && vence('reforco')) out.push({ chave: 'reforco', pedidos: [pedidoReforco(Math.floor(agoraT / RITMO.reforco))] });
     }
     return out;
   }
@@ -587,7 +578,7 @@
   }
   const textoPreco = (ps) => (ps ? ps.n + ' vendas parecidas em 7 dias, de ' + fmt(ps.p25) + ' a ' + fmt(ps.p75) + ', mediana ' + fmt(ps.mediana) + ' Gemas' : 'menos de 5 vendas parecidas na base: sem preço sugerido');
   /* nomes dos itens, tirados do que o jogo manda ao entrar; os dois de baixo vieram do preço batendo com o print dela de 28/12 */
-  const NOME_ITEM_FIXO = { 70013: 'Fragmento de Bicicleta', 70017: 'Fragmento de Ovo Shiny' };
+  const NOME_ITEM_FIXO = { 70013: 'Fragmento de Bicicleta', 70017: 'Fragmento de Ovo Shiny', 59194: 'Fragmento de Z-Move (TM Disk Piece)', 40530: 'Peça de disco AoE (AoE TM Disk Piece)' };
   function nomesDeItens(w) {
     const out = {};
     const ver = (x, prof) => {
@@ -726,7 +717,6 @@
       const fila = S.esperaVitrine || (S.esperaVitrine = []);
       while (fila.length && agoraT - fila[0].em > 30e3) fila.shift();
       const de = fila.length ? fila.shift().k : 'tela';
-      if (de === 'reforco') { anotarReforco(S, o, agoraT); return out; }
       if (de !== 'lista') {
         /* 0.9.10 (29/12/2026 16h18, ela: "evitar que eu fique recebendo uns anúncios que já expiraram muito rápido ... faz uma checagem
            depois de alguns segundos pra ver se ainda tá lá, e aí, se tiver, me manda"): o anúncio novo que seria aviso espera CONFIRMA_MS
@@ -764,7 +754,7 @@
       }
       if (S.varrer) {
         const acabou = !linhas.length || (pg + 1) * (o.porPagina || 24) >= (o.total || 0) || pg + 1 >= LISTA_PAGINAS;
-        if (acabou) { S.varrer = false; S.listaCheiaEm = agoraT; S.lista = Object.keys(acum).map((k) => acum[k]); } else S.pedirPagLista = pg + 1;
+        if (acabou) { S.varrer = false; S.listaCheiaEm = agoraT; S.lista = Object.keys(acum).map((k) => acum[k]); for (const x of reforcoNovos(S)) out.push(x); } else S.pedirPagLista = pg + 1;
       }
     } else if (o.aba === 'historico') {
       let maior = S.vendaVista || 0;
@@ -816,7 +806,7 @@
     bloco('Radar do RMT', () => (((r.automation || {}).radar || {}).buscas || []).map((b) => (b.on ? 'ligada' : 'desligada') + ': ' + buscaTxt(S, b) + (b.comprar ? ', compra ' + b.comprar : '') + ', já comprou ' + (b.compradas || 0)).concat(tetosRadar(S, agoraT).map((x) => x.texto)));
     bloco('Achados do Radar e sorteios (mais novo primeiro)', () => (S.radarLog || []).slice().reverse().slice(0, 30).map((x) => hm(x.em) + ': ' + x.oque + (x.ivs ? ' IVs ' + x.ivs : '') + (x.preco !== null ? ' a ' + fmt(x.preco) + ' ' + moedaTxt(x.moeda) : '') + (x.de ? ' (antes ' + fmt(x.de) + ')' : '') + '; ' + (x.entrou ? 'entrou no sorteio' : 'só aviso') + (x.total ? ', ' + x.total + ' participantes' : '') + (x.fim ? ', ' + x.fim : '')));
     bloco('Diário: vendas, fragmentos, Outland contra o teto e o jogo inteiro (até 10 dias)', () => diarioTxt(S, agoraT));
-    bloco('Reforço de PvP: atiradores abertos até ' + REFORCO.precoMax + ' Gemas com ganho estimado de ' + String(REFORCO.ganhoMin).replace('.', ',') + ' vez ou mais (lido ' + hm((S.reforcoLido || {}).em) + '; melhor ganho por Gema primeiro)', () => listaReforco(S, agoraT));
+    bloco('Reforço de PvP: shiny até ' + fmt(REFORCO.precoMax) + ' Gemas, força na arena de ' + fmt(REFORCO.forcaMin) + ' ou mais e até ' + Math.round(100 * REFORCO.tetoModelo) + '% do modelo. SEM teste no simulador: peça o teste antes de comprar (lista de ' + hm(S.listaCheiaEm) + '; mais forte primeiro)', () => listaReforco(S));
     bloco('Fragmentos: preço do bloco de anúncios liberados (bloco e quantos juntos; soltos abaixo; na retenção)', () => Object.keys(S.faixas || {}).map((id) => { const x = S.faixas[id]; return nomeItem(S, id) + ': ' + (x.bloco ? fmt(x.bloco) + ' (' + x.blocoN + ' juntos)' : 'sem bloco entre ' + x.livres + ' liberados') + '; ' + x.soltos + (x.soltos ? ' desde ' + fmt(x.livreMin) : '') + '; ' + x.retidos + (x.retidos ? ' desde ' + fmt(x.retidoMin) : '') + ' (lido ' + hm(x.em) + ')'; }));
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + textoPreco(precoSugerido(S.vendas, l.ficha, agoraT)) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (menor anúncio ' + fmt(c.min) + (c.media ? ', média ' + fmt(c.media) : '') + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
@@ -831,7 +821,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, ganhoReforco, pedidoReforco, listaReforco, anotarFaixa, painelTxt, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, candidatoReforco, listaReforco, reforcoNovos, anotarFaixa, painelTxt, preverShiny, shinyAbaixoDoPreco, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido });
     return;
   }
 
@@ -900,7 +890,7 @@
   setInterval(() => {
     const o = filaLeitura.shift();
     if (!o || !pedidoDeLeitura(o) || !wsJogo || wsJogo.readyState !== 1 || !enviarDoJogo) return;
-    try { enviarDoJogo.call(wsJogo, JSON.stringify(o)); D.pedidos[o.t] = (D.pedidos[o.t] || 0) + 1; if (o.t === 'market.listar') (S.esperaVitrine || (S.esperaVitrine = [])).push({ k: o.busca ? 'reforco' : o.ordem === PEDIDO_FEED.ordem ? 'feed' : 'lista', em: agora() }); } catch (e) { /* nada */ }
+    try { enviarDoJogo.call(wsJogo, JSON.stringify(o)); D.pedidos[o.t] = (D.pedidos[o.t] || 0) + 1; if (o.t === 'market.listar') (S.esperaVitrine || (S.esperaVitrine = [])).push({ k: o.ordem === PEDIDO_FEED.ordem ? 'feed' : 'lista', em: agora() }); } catch (e) { /* nada */ }
   }, 5e3);
   setInterval(() => {
     if (!S.nick || !S.msgEm || agora() - S.msgEm > MIN) return;
@@ -1011,7 +1001,7 @@
               const dias = Object.keys(S.arquivoSujo || {}).sort();
               const subirDia = (i) => { if (i >= dias.length) return; const k = dias[i]; delete S.arquivoSujo[k]; ghSubir('vigia/' + S.nick + '/vendas/' + k + '.csv', ((S.arquivo || {})[k] || []).join('\n') + '\n', 'vigia ' + VERSAO + ', vendas de ' + k, (r) => { if (!r.ok) S.arquivoSujo[k] = 1; subirDia(i + 1); }); };
               subirDia(0);
-              if (S.lista && S.lista.length) ghSubir('vigia/' + S.nick + '/anuncios.json', JSON.stringify({ lidoEm: S.listaLidaEm, total: S.listaTotal, linhas: S.lista, reforco: Object.keys(S.reforco || {}).map((id) => S.reforco[id]), reforcoLido: S.reforcoLido || null }), 'vigia ' + VERSAO + ', anúncios de shiny', () => {});
+              if (S.lista && S.lista.length) ghSubir('vigia/' + S.nick + '/anuncios.json', JSON.stringify({ lidoEm: S.listaLidaEm, total: S.listaTotal, linhas: S.lista }), 'vigia ' + VERSAO + ', anúncios de shiny', () => {});
             });
           }); }
         });
