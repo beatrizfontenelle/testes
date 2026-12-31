@@ -206,8 +206,10 @@
       "fatorIvShiny",
       "papelDaFicha"
     ],
-    "Aviso de shiny abaixo do preço (até 40% do valor; 25% abaixo de 1.500; só aviso, a compra é dela)": [
-      "shinyAbaixoDoPreco"
+    "Aviso de shiny para ela comprar (IA mais valor de shiny, como a trilha do monitor; até 40% da menor estimativa, 25% abaixo de 1.500; conferência de 10 s; só aviso)": [
+      "shinyDecide",
+      "shinyCandidato",
+      "dossieShiny"
     ],
     "Giro da espécie de shiny (gira, média, lenta) e o que a principal publica para as extras": [
       "shinyGiro",
@@ -227,6 +229,14 @@
     "Pedidos de leitura que o vigia pode mandar ao jogo (nenhum outro sai)": [
       "pedidoDeLeitura",
       "agendaLeitura"
+    ],
+    "Teto de gasto da IA por ciclo do crédito": [
+      "iaGasto",
+      "iaLigada"
+    ],
+    "Aviso da janela de verificação de humano (nunca clica)": [
+      "humanoPasso",
+      "humanoNaTela"
     ]
   }
 }

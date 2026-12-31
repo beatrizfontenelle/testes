@@ -2360,7 +2360,7 @@ caso('28/12 10h16, pedido dela ("começa do zero", "reescreva cada linha", "máx
   igual((fonte.match(/enviarDoJogo\.call\(/g) || []).length, 2, 'o envio do jogo é chamado em dois lugares: o repasse do que o jogo envia e o pedido de leitura');
   igual(fonte.indexOf('if (!o || !pedidoDeLeitura(o) || !wsJogo') > 0, true, 'o pedido de leitura é conferido de novo na hora de sair');
   igual(fonte.indexOf('return enviarDoJogo.call(this, dado);') > 0, true, 'o que o jogo envia é repassado sem mudança');
-  igual((fonte.match(/@connect\s+\S+/g) || []).map((x) => x.split(/\s+/)[1]).join(','), 'api.telegram.org,hc-ping.com,api.github.com', 'as únicas saídas de rede são o Telegram, o Healthchecks e o GitHub');
+  igual((fonte.match(/@connect\s+\S+/g) || []).map((x) => x.split(/\s+/)[1]).join(','), 'api.telegram.org,hc-ping.com,api.github.com,api.anthropic.com', 'as únicas saídas de rede são o Telegram, o Healthchecks, o GitHub e, desde 31/12 10h23 (pedido dela: "tem que arrumar esse negócio da IA"), a API da Anthropic para avaliar shiny anunciado');
 });
 /* ---------- vigia 0.2.0: sinal de vida do computador (28/12 10h32, pedido dela) ---------- */
 caso('28/12 10h32, pedido dela ("se o computador de alguma forma caiu, desconectou, acabou a bateria ... isso daí tem que voltar a funcionar também"): o sinal ao Healthchecks só sai enquanto o jogo fala com a aba', () => {
@@ -2597,6 +2597,9 @@ caso('29/12 12h42, pedido dela ("era para ver todos os shines que estão sendo a
   igual(V.pedidoDeLeitura({ t: 'market.listar', tipo: 'pokemon', moeda: 'orb', busca: '', ordem: 'baratos', criterios: [], elementos: [], tiposUnidos: true, categoria: '', soShiny: true, pagina: 3 }), true, 'o pedido de página da lista é leitura');
 });
 
+/* 31/12 10h23: a decisão do aviso de shiny passou para shinyCandidato e shinyDecide (com a IA quando há chave); este atalho dá a resposta sem a IA, como as versões 0.9.5 a 0.16.0 */
+function abaixoDoPreco(V, S, l, t) { const v = V.shinyCandidato(S, l, t); if (!v) return null; const d = V.shinyDecide(S, { v, l, visto: t }, t); return d.avisar ? { est: d.ref } : null; }
+
 caso('29/12 13h09, pedido dela ("o bot analisava todos os shines e via se havia uma pechincha ... se tiver um pokemon de 2.000 gemas sendo anunciado e que ele na verdade custa 20.000, eu quero saber"): a vigia usa o modelo de shiny do bot antigo e avisa o anúncio a até 40% da estimativa', () => {
   let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
   delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
@@ -2608,16 +2611,19 @@ caso('29/12 13h09, pedido dela ("o bot analisava todos os shines e via se havia 
   igual(m && m.valor > 3000, true, 'o modelo do repositório avalia um Tyranitar shiny bom em milhares de Gemas (deu ' + (m && m.valor) + ')');
   const est = Math.round(m.valor * 0.7), an = (preco) => ({ id: 77, tipo: 'pokemon', moeda: 'orb', preco, vendedor: 'Fulano', ficha: f });
   const t0 = Date.UTC(2026, 11, 29, 16), SM = V.estadoNovo(); SM.modeloShiny = M; SM.shinyDia = { '2026-12-29': { Tyranitar: 5 } };
-  igual(!!V.shinyAbaixoDoPreco(SM, an(Math.floor(0.4 * est)), t0), true, 'a 40% da estimativa com o desconto de mercado, avisa (31/12: a função recebe o estado da conta e usa valorShiny; espécie que gira)');
-  igual(V.shinyAbaixoDoPreco(SM, an(Math.floor(0.4 * est) + 20), t0), null, 'acima de 40%, não');
-  igual(V.shinyAbaixoDoPreco(SM, Object.assign(an(10), { ficha: Object.assign({}, f, { shiny: false }) }), t0), null, 'comum não entra nesta regra');
-  igual(V.shinyAbaixoDoPreco(V.estadoNovo(), an(10), t0), null, 'sem o modelo carregado não avisa nada');
-  const a = V.shinyAbaixoDoPreco(SM, an(Math.floor(0.1 * est)), t0);
+  igual(!!abaixoDoPreco(V, SM, an(Math.floor(0.4 * est)), t0), true, 'a 40% da estimativa com o desconto de mercado, avisa (31/12: a função recebe o estado da conta e usa valorShiny; espécie que gira)');
+  igual(abaixoDoPreco(V, SM, an(Math.floor(0.4 * est) + 20), t0), null, 'acima de 40%, não');
+  igual(abaixoDoPreco(V, SM, Object.assign(an(10), { ficha: Object.assign({}, f, { shiny: false }) }), t0), null, 'comum não entra nesta regra');
+  igual(abaixoDoPreco(V, V.estadoNovo(), an(10), t0), null, 'sem o modelo carregado não avisa nada');
+  const a = abaixoDoPreco(V, SM, an(Math.floor(0.1 * est)), t0);
   const txt = V.textoShinyBarato(an(Math.floor(0.1 * est)), a).split('\n');
   igual(txt.length, 2, '29/12 16h01, ela ("era coisa de 2 linhas, 3 no máximo"): o aviso tem duas linhas');
   igual(/^🔎 COMPRAR: Shiny Tyranitar Nv 2000 \(P3, Q 1,4, nota 6,5\) por [\d.]+ Gemas\. Vale ~[\d.]+ \(lucro ~[\d.]+, [\d.]+%\)\.$/.test(txt[0]), true, 'primeira linha: o que comprar, por quanto, quanto vale e o lucro');
   igual(txt[1], 'Vendedor Fulano, anúncio 77.', 'segunda linha: vendedor e número do anúncio');
-  igual(V.lerMercado(SM, { aba: 'vitrine', total: 1, pagina: 0, linhas: [an(Math.floor(0.1 * est))] }, t0).map((x) => x.chave).join(','), 'pechincha77', 'lido na lista, vira um aviso só');
+  const pg = { aba: 'vitrine', total: 1, pagina: 0, linhas: [an(Math.floor(0.1 * est))] };
+  igual(V.lerMercado(SM, pg, t0).length, 0, 'visto pela primeira vez, espera a conferência');
+  igual(V.lerMercado(SM, pg, t0 + 11e3).map((x) => x.chave).join(','), 'pechincha77', '31/12 10h23, ela ("coisa de 10 segundos ... se realmente o anúncio continuar, aí o bot avisa"): 11 s depois, ainda anunciado, vira um aviso só');
+  igual(SM.shinyLog.length === 1 && SM.shinyLog[0].avisou === true && SM.shinyLog[0].comIa === false, true, 'e a avaliação fica anotada para o relatório');
 });
 
 caso('29/12 13h17, correção dela ("antes o bot conseguia entrar em todos os sorteios assim que eram publicados ... retido de 2 minutos ... daria tempo de me mandar uma mensagem no Telegram"): a vigia pede os anúncios novos a cada 20 s com o pedido do monitor antigo, e a resposta dele não mexe na varredura da lista', () => {
@@ -2638,11 +2644,11 @@ caso('29/12 13h17, correção dela ("antes o bot conseguia entrar em todos os so
   const linha = { id: 88, tipo: 'pokemon', moeda: 'orb', preco: 200, estado: 'aberto', vendedor: 'Fulano', criadoEm: t - 30e3, compravelEm: t + 90e3, ficha: f };
   const pagina = (ls) => ({ aba: 'vitrine', total: 9000, pagina: 0, porPagina: 24, ordem: 'menor_preco', linhas: ls });
   const a0 = V.lerMercado(S, pagina([linha]), t);
-  igual(a0.length, 0, '29/12 16h18, ela ("faz uma checagem depois de alguns segundos pra ver se ainda tá lá, e aí, se tiver, me manda"): com 30 s de criado ainda não avisa');
+  igual(a0.length, 0, '29/12 16h18, ela ("faz uma checagem depois de alguns segundos pra ver se ainda tá lá, e aí, se tiver, me manda"): na primeira vez que é visto ainda não avisa');
   igual([S.varrer, Object.keys(S.listaAcum).join(','), S.pedirPagLista || 0, S.feed.maisNovoHa, S.feed.ordem].join('|'), 'true|1|0|30|menor_preco', 'a resposta dos novos não zera nem avança a varredura; fica anotado há quanto tempo foi criado o mais novo e a ordem que o jogo devolveu');
   S.esperaVitrine.push({ k: 'feed', em: t + 20e3 });
   const a = V.lerMercado(S, pagina([linha]), t + 20e3);
-  igual(a.map((x) => x.chave).join(','), 'pechincha88', 'com 50 s de criado e ainda na lista, o shiny muito abaixo da estimativa vira aviso');
+  igual(a.map((x) => x.chave).join(','), 'pechincha88', 'na leitura seguinte, ainda na lista, o shiny muito abaixo da estimativa vira aviso (31/12 10h23, ela: a espera é de 10 s, não de 40)');
   igual(/Libera às \d\d:\d\d\./.test(a[0].texto), true, 'o aviso diz a que horas o anúncio libera');
   S.esperaVitrine.push({ k: 'feed', em: t + 40e3 });
   igual(V.lerMercado(S, pagina([linha]), t + 40e3).length, 0, 'e não repete');
@@ -2703,9 +2709,9 @@ caso('29/12 16h08, pedido dela ("o ajuste de giro também, porque eu não quero 
   const f = { nome: 'Tyranitar', level: 2000, nota: 6.5, quality: 1.4, potencia: 3, ivTotal: 130, shiny: true }, m = V.preverShiny(M, f).valor;
   const an = (preco) => ({ id: 1, tipo: 'pokemon', moeda: 'orb', preco, ficha: f });
   S.modeloShiny = M; S.shinyDia['2026-12-29'].Tyranitar = 5;
-  igual(!!V.shinyAbaixoDoPreco(S, an(Math.floor(0.4 * 0.7 * m) - 5), t), true, 'espécie que gira: vale o desconto de mercado sozinho');
+  igual(!!abaixoDoPreco(V, S, an(Math.floor(0.4 * 0.7 * m) - 5), t), true, 'espécie que gira: vale o desconto de mercado sozinho');
   S.shinyDia['2026-12-29'].Tyranitar = 0; for (let i = 0; i < 60; i++) S.lista.push({ id: 100 + i, ficha: { nome: 'Tyranitar' } });
-  igual(V.shinyAbaixoDoPreco(S, an(Math.floor(0.4 * 0.7 * m) - 5), t), null, 'o mesmo preço numa espécie lenta já não é aviso');
+  igual(abaixoDoPreco(V, S, an(Math.floor(0.4 * 0.7 * m) - 5), t), null, 'o mesmo preço numa espécie lenta já não é aviso');
   igual(V.shinyGiro(V.estadoNovo(), 'Unown', t).classe, 'média', 'sem a lista de anúncios, espécie sem venda é média');
   const SZ = V.estadoNovo(); SZ.shinyDia = { '2026-12-27': { Larvitar: 1 } }; SZ.listaCheiaEm = t; SZ.listaTotal = 1; SZ.lista = [{ id: 1, ficha: { nome: 'Larvitar' } }];
   igual(V.shinyGiro(SZ, 'Unown', t).classe, 'lenta', '31/12, auditoria: com 3 dias de base, espécie sem venda e sem anúncio dá 60 dias de estoque (lenta), como no monitor de 30 dias; antes saía "gira"');
@@ -2856,7 +2862,7 @@ caso('31/12 09h46, pedido dela depois de o Radar comprar o Charizard shiny de SP
   const v = V.valorShiny(S, naConta, t);
   igual(v.valor, Math.round(modelo * 0.7 * 0.72), 'valor = modelo × 0,7 do mercado (espécie que gira) × 0,72 do IV');
   igual(v.valor < 0.55 * modelo, true, 'o Charizard comprado a 2.000 vale perto da metade do que o modelo sozinho dizia (modelo ' + modelo + ', valor ' + v.valor + ')');
-  igual(V.shinyAbaixoDoPreco(S, { id: 4872762, tipo: 'pokemon', moeda: 'orb', preco: 2000, ficha: naConta }, t), null, 'a 2.000 ele NÃO seria aviso de pechincha: custa bem mais de 40% do valor');
+  igual(abaixoDoPreco(V, S, { id: 4872762, tipo: 'pokemon', moeda: 'orb', preco: 2000, ficha: naConta }, t), null, 'a 2.000 ele NÃO seria aviso de pechincha: custa bem mais de 40% do valor');
   V.anotarAchado(S, { id: 4872762, tipo: 'pokemon', preco: 2000, moeda: 'orb', compra: true, ficha: { nome: 'Charizard', level: 1925, potencia: 2, quality: 1.075, nota: 6.104, shiny: true, ivs } }, t);
   V.anotarSorteio(S, { k: 'mktSorteio', fase: 'fim', id: 4872762, total: 4, quem: ['biafontenelle', 'CapivaraZen', 'CoxinhaFria', 'Vortek77'], ok: true }, t);
   const ev = { k: 'marketComprado', descricao: 'Charizard Nv 1925', total: 2000, moeda: 'orb', sobra: 0, trancado: true, id: 4872762, sorteio: true, radar: { busca: 3, falta: 0 } };
@@ -2875,4 +2881,56 @@ caso('31/12 09h46, pedido dela depois de o Radar comprar o Charizard shiny de SP
   igual(V.problemas(SB, t + 60e3).filter((x) => /SHINY/.test(x.texto)).length, 0, 'e o relógio não repete');
   V.interpretar(JSON.stringify({ t: 'batalha', ev: [{ k: 'bola', shiny: true, sucesso: true }] }), SB, DB, t);
   igual(V.problemas(SB, t + 60e3).filter((x) => /SHINY CAPTURADO na CapivaraZen/.test(x.texto)).length, 1, 'se a ficha não chega em 30 s, o aviso sai assim mesmo');
+});
+
+
+caso('31/12 10h23, pedidos dela ("tem que arrumar esse negócio da IA"; "40 segundos é muito ... coisa de 10 segundos"; "deixa o aviso só de verificação de humano"): o aviso de shiny volta a passar pela IA como no bot antigo, a conferência é de 10 s e a janela de humano avisa', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const M = JSON.parse(require('fs').readFileSync(path.join(RAIZ, 'modelo-shiny.json'), 'utf8'));
+  const t = Date.UTC(2026, 11, 31, 13, 23), S = V.estadoNovo(); S.modeloShiny = M; S.shinyDia = { '2026-12-31': { Tyranitar: 5 } }; S.papel = { Tyranitar: 1 };
+  const f = { nome: 'Tyranitar', level: 2000, nota: 6.5, quality: 1.4, potencia: 3, ivTotal: 130, shiny: true, ivs: { hp: 20, atk: 25, def: 20, spAtk: 20, spDef: 20, speed: 25 } };
+  const modelo = V.preverShiny(M, f).valor, valor = Math.round(modelo * 0.7), an = (preco, id) => ({ id: id || 1, tipo: 'pokemon', moeda: 'orb', estado: 'aberto', preco, vendedor: 'Fulano', ficha: f });
+  igual(V.shinyCandidato(S, an(Math.floor(0.4 * valor)), t).valor, valor, 'o anúncio a até 40% do valor de shiny vai para a IA');
+  igual(V.shinyCandidato(S, an(Math.floor(0.4 * valor) + 20), t), null, 'acima disso nem consulta: a IA nunca transformaria em aviso');
+  const p = (preco, ia, extra) => Object.assign({ visto: t, comIa: true, ia, l: an(preco), v: V.valorShiny(S, f, t) }, extra || {}), preco = Math.floor(0.3 * valor);
+  igual(V.shinyDecide(S, p(preco, undefined), t + 12e3), null, 'com a IA consultada e sem resposta, espera');
+  igual(V.shinyDecide(S, p(preco, undefined), t + 26e3).avisar, true, 'passados 25 s sem resposta, decide só pelo valor de shiny');
+  const boa = { venda: modelo, pessimista: 0.7 * modelo, confianca: 'média', motivo: 'ok' };
+  const d = V.shinyDecide(S, p(preco, boa), t + 12e3);
+  igual([d.avisar, d.comIa, d.ref, d.ia].join(' '), 'true true ' + valor + ' ' + Math.round(modelo * 0.7), 'IA de acordo com o modelo: avisa, e a estimativa é o menor dos dois, já com o giro');
+  igual(V.shinyDecide(S, p(preco, Object.assign({}, boa, { venda: 0.5 * modelo, pessimista: 0.4 * modelo })), t + 12e3).motivo, 'acima de 40% da estimativa', 'IA mais baixa que o modelo puxa a estimativa: o mesmo preço deixa de ser aviso');
+  igual(V.shinyDecide(S, p(preco, Object.assign({}, boa, { confianca: 'baixa' })), t + 12e3).motivo, 'confiança baixa da IA', 'confiança baixa não avisa');
+  igual(V.shinyDecide(S, p(preco, Object.assign({}, boa, { pessimista: 0.1 * modelo })), t + 12e3).motivo, 'o pessimista não paga o preço', 'pessimista abaixo do preço não avisa');
+  igual(V.shinyDecide(S, p(Math.floor(0.2 * valor), Object.assign({}, boa, { venda: 3 * modelo, pessimista: modelo })), t + 12e3).motivo, 'IA e modelo discordam', 'IA 3 vezes acima do modelo: discordam, não avisa');
+  igual(V.shinyDecide(S, p(Math.floor(0.05 * valor), Object.assign({}, boa, { venda: 3 * modelo, pessimista: modelo })), t + 12e3).avisar, true, 'a até 10% da menor estimativa (erro de anúncio) a discordância não barra (decisão dela de 1/12)');
+  S.lista = [{ id: 50, preco: Math.floor(0.5 * valor), ficha: { nome: 'Tyranitar', nota: 6.4 } }];
+  igual(V.shinyDecide(S, p(preco, boa), t + 12e3).motivo, '1 parecido(s) mais barato(s) anunciado(s)', 'com parecido anunciado por menos de 70% da estimativa não avisa, como no monitor');
+  S.lista = [];
+  S.vendas = [{ id: 9, em: t - 24 * 3600e3, nome: 'Tyranitar', level: 1800, nota: 6.4, pot: 3, q: 1.3, sh: 1, ivs: [20, 5, 20, 20, 20, 20], bruto: 9000, de: 'a', para: 'b' }];
+  const dz = V.dossieShiny(S, f, V.valorShiny(S, f, t), t);
+  igual([dz.ficha.papel, dz.ficha.ivDoAtaqueQueUsa, dz.ficha.ivPorAtributo.ataque, dz.vendasDeShinyDaEspecie[0].gemas, dz.vendasDeShinyDaEspecie[0].ivPorAtributo.ataque, dz.vendasDeShinyDaEspecie[0].diasAntes, 'preco' in dz, JSON.stringify(dz).indexOf('"pedido"') < 0].join(' '), 'atacante físico 25 25 9000 5 1 false true', 'o dossiê leva a ficha com o IV por atributo e o papel, e as vendas da espécie; o preço pedido não vai');
+  S.esperaVitrine = [{ k: 'feed', em: t }];
+  const pag = (ls) => ({ aba: 'vitrine', total: 9000, pagina: 0, porPagina: 24, ordem: 'recentes', linhas: ls }), novo = Object.assign(an(preco, 700), { criadoEm: t - 5e3, compravelEm: t + 115e3 });
+  igual(V.lerMercado(S, pag([novo]), t).length, 0, 'visto agora: não avisa');
+  S.pendentes[700].comIa = true;
+  S.esperaVitrine.push({ k: 'feed', em: t + 10e3 });
+  igual(V.lerMercado(S, pag([novo]), t + 10e3).length, 0, '10 s depois, ainda lá, mas a IA não respondeu: espera');
+  S.pendentes[700].ia = boa; S.esperaVitrine.push({ k: 'feed', em: t + 20e3 });
+  igual(V.lerMercado(S, pag([novo]), t + 20e3).map((x) => x.chave).join(','), 'pechincha700', 'com a resposta da IA e o anúncio ainda lá, avisa');
+  igual(/Avaliações de shiny[^\n]*\n[^\n]*Shiny Tyranitar Nv 2000[^\n]*IA [\d.]+ \(pessimista [\d.]+\); AVISEI\. IA: ok/.test(V.relatorioTxt(S, t + 20e3)), true, 'a avaliação aparece no relatório, com a IA e o resultado');
+  const some = Object.assign(an(preco, 701), { criadoEm: t + 25e3 }), velho = Object.assign(an(999999, 702), { criadoEm: t - 600e3 });
+  S.esperaVitrine.push({ k: 'feed', em: t + 30e3 }); V.lerMercado(S, pag([some, velho]), t + 30e3);
+  S.esperaVitrine.push({ k: 'feed', em: t + 41e3 });
+  igual(V.lerMercado(S, pag([velho]), t + 41e3).length, 0, 'anúncio de erro que o vendedor tira antes da conferência não vira aviso');
+  igual(V.agendaLeitura('biafontenelle', t, { itens: t, meus: t, minhas: t, vendas: t, pvp: t, lista: t, economia: t, feed: t - 11e3 }, true, [], true).map((x) => x.chave).join(','), 'feed', 'com anúncio esperando conferência a lista de novos é lida de 10 em 10 s');
+  igual(V.agendaLeitura('biafontenelle', t, { itens: t, meus: t, minhas: t, vendas: t, pvp: t, lista: t, economia: t, feed: t - 11e3 }, true, [], false).length, 0, 'sem nada esperando, de 20 em 20 s');
+  const g = V.iaGasto({ ciclo: '2026-12-13', usd: 3.5, n: 100 }, t);
+  igual([g.usd, V.iaGasto({ ciclo: '2026-11-13', usd: 9, n: 1 }, t).usd, V.iaCicloChave(Date.UTC(2027, 0, 13, 4)), V.iaCicloChave(Date.UTC(2027, 0, 13, 2))].join(' '), '3.5 0 2027-01-13 2026-12-13', 'o gasto da IA é contado pelo ciclo do crédito, que vira no dia 13 (hora de Brasília)');
+  igual(Math.round(V.iaCusto({ input_tokens: 2000, output_tokens: 300 }) * 1e4) / 1e4, 0.014, 'custo de uma consulta típica: 1,4 centavo de dólar');
+  const Hm = { desde: 0, avisou: 0 };
+  igual([V.humanoPasso(Hm, 'clique', t), V.humanoPasso(Hm, 'clique', t + 30e3), V.humanoPasso(Hm, 'clique', t + 46e3), V.humanoPasso(Hm, 'clique', t + 5 * 60e3), V.humanoPasso(Hm, '', t + 6 * 60e3), V.humanoPasso(Hm, '', t + 7 * 60e3)].join('|'), '||avisar||voltou|', 'janela de humano: avisa depois de 45 s na tela, não repete antes de 30 min e avisa quando passa');
+  igual(V.humanoTexto('avisar', 'CapivaraZen'), '🧍 CapivaraZen: o jogo abriu a janela "Confirme que você é humano". A conta pode ficar parada até você clicar nessa aba.', 'texto do aviso, com o nome da conta');
 });
