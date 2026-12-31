@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: lives (Twitch e Kick)
 // @namespace    biafontenelle.pokeidle
-// @version      1.50
+// @version      1.51
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-lives.user.js
 // @description  Bônus de live do PokeIdle da Bia (Twitch e Kick): central das lives e resgate de pontos. O histórico das versões fica no git.
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '1.50';
+  const VERSAO = '1.51';
 
   // 1.31: estado de visibilidade de verdade (nas abas da Kick da central a página passa a ver sempre "visível")
   let visReal = null;
@@ -1493,8 +1493,19 @@
       setTimeout(() => esperaPonte.delete(nonce), 5000);
       document.dispatchEvent(new CustomEvent('pokeidle-monitor-lance', { detail: JSON.stringify({ fonte: 'pokeidle-monitor', pedir: 'tipos', chaves: ['estado|cheio'], nonce }) }));
     }
+    /* 1.51 (31/12/2026 11h00, ela: "sobre o Capture Boost ... não era para estar automático isso?"): a ponte do bot antigo está desligada
+       desde 27/12 e o fim do Capture só vinha por ela; o resgate automático ficou "no jogo sem leitura". O vigia deixa na página do jogo
+       o pedaço do estado com os bônus, e ele entra pelo mesmo caminho da ponte. */
+    function lerDoVigia() {
+      let v = null; try { v = JSON.parse(localStorage.getItem('pokeidle-vigia-estado') || 'null'); } catch (e) { return; }
+      if (!v || !(agora() - v.t < 5 * MIN)) return;
+      const d = lerEstadoJogo(JSON.stringify({ estado: v.estado }));
+      if (d) aplicarJogo(d, v.t);
+    }
     setTimeout(pedirJogo, 5e3);
     setInterval(pedirJogo, 2 * MIN);
+    setTimeout(lerDoVigia, 20e3);
+    setInterval(lerDoVigia, 2 * MIN);
 
     // 4) pedidos do monitor (comando "resgatar..." no Telegram e aviso de bônus acabando): responde com o texto pronto.
     // Pedido: evento 'pokeidle-lives-pedido' (ou postMessage {fonte:'pokeidle-monitor-lives'}) com {nonce, texto}.

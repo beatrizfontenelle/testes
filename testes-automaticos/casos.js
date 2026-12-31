@@ -2950,3 +2950,22 @@ caso('31/12 10h52, relatórios dela depois de atualizar as 4 contas: a busca do 
   igual(/Charizard Nv 1532 \(P4, Q 1,545, nota 3,74\) a 75 Gemas/.test(rel), true, 'e o de pokemon continua como pokemon');
   igual(/IA do aviso de shiny: sem chave nesta conta\./.test(rel), true, 'o estado da IA aparece no relatório');
 });
+
+
+caso('31/12 11h00, pergunta dela ("sobre o Capture Boost, eu só não entendi por que que tá desligado. Não era para estar automático isso?"): o fim do Capture da Twitch só chegava ao script das lives pela ponte do bot antigo, desligada desde 27/12; o vigia entrega o pedaço do estado no formato que as lives leem', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const L = require(path.join(RAIZ, 'pokeidle-lives.user.js'));
+  const t = Date.UTC(2026, 11, 31, 14, 0), H = 3600e3, S = V.estadoNovo();
+  igual(V.bonusParaLives(S, t), '', 'sem o estado do jogo lido, nada é entregue');
+  S.msgEm = t - 30e3;
+  S.retrato = { twitch: { login: 'biafontenelle', vinculado: true, bonus: { xp: t + 4 * H, captura: 0, shiny: 0 }, recompensas: [{ tipo: 'xp', custo: 300 }], oficiais: [{ login: 'Rodil', ativo: true, aoVivo: true }] }, kick: { vinculado: true, bonus: { xp: t + H }, recompensas: [{ tipo: 'xp', custo: 200 }], oficiais: [{ slug: 'axt', ativo: true }] } };
+  const d = L.lerEstadoJogo(JSON.stringify({ estado: JSON.parse(V.bonusParaLives(S, t)).estado }));
+  igual([d.tw.fimXp, d.tw.fimCaptura, d.tw.canais.join(','), d.kk.fimXp, d.kk.custo].join(' '), [t + 4 * H, 0, 'rodil', t + H, 200].join(' '), 'o script das lives lê dali o fim do XP, o fim do Capture (0: sem bônus, caso real das 10h54), os canais e o custo');
+  igual(L.capturaAutoQuer({ t, fim: d.tw.fimCaptura }, t, 0, d.tw.fimXp).quer, true, 'com a leitura de volta e o Capture em zero, o resgate automático volta a querer resgatar');
+  igual(L.capturaAutoQuer(null, t, 0, d.tw.fimXp).motivo, 'sem leitura recente do jogo', 'sem a leitura era isto que travava');
+  S.msgEm = t - 6 * 60e3;
+  igual(V.bonusParaLives(S, t), '', 'jogo calado há mais de 5 minutos: não entrega estado velho');
+});

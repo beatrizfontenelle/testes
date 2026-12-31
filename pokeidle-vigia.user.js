@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.19.0
+// @version      0.20.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -21,7 +21,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.19.0';
+  const VERSAO = '0.20.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -511,6 +511,15 @@
     if (t - Hm.desde >= 45e3 && t - (Hm.avisou || 0) >= 30 * MIN) { Hm.avisou = t; return visto === 'falha' ? 'avisarFalha' : 'avisar'; }
     return '';
   }
+  /* ===== BÔNUS DE LIVE DO JOGO PARA O SCRIPT DAS LIVES (0.20.0, 31/12/2026) =====
+     Decide: nada. Pedido dela em 31/12/2026 11h00: "sobre o Capture Boost, eu só não entendi por que que tá desligado. Não era para estar
+     automático isso?". O script das lives lia o fim do XP e do Capture da Twitch pela ponte do bot antigo, desligada desde 27/12. O XP
+     tinha a segunda leitura, pelo contador da tela; o Capture não, e o resgate automático dele parou ("no jogo sem leitura"). O vigia
+     passa a deixar na página do jogo o pedaço do estado com os bônus da Twitch e da Kick, no formato que o script das lives já sabe ler. */
+  function bonusParaLives(S, agoraT) {
+    const r = S.retrato || {};
+    return r.twitch && S.msgEm && agoraT - S.msgEm < 5 * MIN ? JSON.stringify({ t: agoraT, estado: { servidorAgora: agoraT, twitch: r.twitch, kick: r.kick || null } }) : '';
+  }
   const humanoTexto = (acao, nick) => '🧍 ' + nick + (acao === 'avisar' ? ': o jogo abriu a janela "Confirme que você é humano". A conta pode ficar parada até você clicar nessa aba.' : acao === 'avisarFalha' ? ': a verificação de humano do jogo não carregou. Abra essa aba e dê F5.' : ': a verificação de humano passou. A conta voltou ao normal.');
   /* o que a principal publica para as extras (apoio.json) e como a extra usa. Decide: nada; garante o mesmo preço de item e o mesmo valor
      de shiny nas 4 contas (pedido dela de 29/12 09h55: "nunca dois preços para o mesmo pokemon"). */
@@ -967,7 +976,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, candidatoReforco, listaReforco, reforcoNovos, anotarFaixa, painelTxt, preverShiny, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido, shinyCandidato, shinyDecide, dossieShiny, iaGasto, iaCusto, iaCicloChave, humanoPasso, humanoTexto, valorShiny, fatorIvShiny, papelDaFicha, apoioTxt, usarApoio });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, candidatoReforco, listaReforco, reforcoNovos, anotarFaixa, painelTxt, preverShiny, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido, bonusParaLives, shinyCandidato, shinyDecide, dossieShiny, iaGasto, iaCusto, iaCicloChave, humanoPasso, humanoTexto, valorShiny, fatorIvShiny, papelDaFicha, apoioTxt, usarApoio });
     return;
   }
 
@@ -1063,6 +1072,7 @@
       return q && aparece(q) && q.getBoundingClientRect().height > 40 ? 'clique' : '';
     } catch (e) { return ''; }
   }
+  setInterval(() => { try { const b = bonusParaLives(S, agora()); if (b) localStorage.setItem('pokeidle-vigia-estado', b); } catch (e) { /* nada */ } }, MIN);
   const humanoH = { desde: 0, avisou: 0 };
   setInterval(() => { const acao = humanoPasso(humanoH, humanoNaTela(), agora()); if (acao && S.nick) enviar(humanoTexto(acao, S.nick)); }, 15e3);
   /* ===== PEDIDOS DE LEITURA AO JOGO (0.7.0) =====
