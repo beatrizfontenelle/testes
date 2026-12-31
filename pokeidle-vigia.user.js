@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.18.0
+// @version      0.19.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -21,7 +21,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.18.0';
+  const VERSAO = '0.19.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -793,7 +793,7 @@
   function buscaTxt(S, b) {
     if (b.tipo === 'item') return nomeItem(S, b.itemId) + ' até ' + fmt(b.moeda === 'orb' ? b.precoOrb : b.precoGold) + ' ' + moedaTxt(b.moeda);
     const fam = String(b.busca || '').replace(/^\+/, '');
-    return (fam ? 'Família de ' + fam.charAt(0).toUpperCase() + fam.slice(1) : 'Qualquer Pokemon') + (b.soShiny ? ' shiny' : '') + (b.notaMin ? ', nota ' + virg(b.notaMin, 1) + '+' : '') + ' até ' + fmt(b.moeda === 'orb' ? b.precoOrb : b.precoGold) + ' ' + moedaTxt(b.moeda);
+    return (fam ? 'Família de ' + fam.charAt(0).toUpperCase() + fam.slice(1) : 'Qualquer Pokemon') + (b.soShiny ? ' shiny' : '') + (b.notaMin ? ', nota ' + virg(b.notaMin, 1) + '+' : '') + Object.keys(IV_DA_BUSCA).filter((k) => b[k]).map((k) => ', IV de ' + ['HP', 'ATK', 'DEF', 'SP.ATK', 'SP.DEF', 'SPD'][IV_DA_BUSCA[k]] + ' ' + b[k] + '+').join('') + ' até ' + fmt(b.moeda === 'orb' ? b.precoOrb : b.precoGold) + ' ' + moedaTxt(b.moeda);
   }
   function vendasDaBusca(vendas, b, agoraT) {
     const fam = FAMILIAS[String(b.busca || '').replace(/^\+/, '').toLowerCase()];
@@ -846,7 +846,8 @@
       if (Object.keys(fr).length) diaDoDiario(S, agoraT).frag = fr;
     }
     else if (o.aba === 'item') anotarFaixa(S, o, agoraT);
-    else if (o.aba === 'meus') S.meus = { em: agoraT, linhas: (o.linhas || []).map((l) => ({ id: l.id, tipo: l.tipo, itemId: l.itemId, qtd: l.qtd, preco: l.preco, moeda: l.moeda, expiraEm: l.expiraEm, ficha: l.ficha ? { nome: l.ficha.nome, level: l.ficha.level, nota: l.ficha.nota, potencia: l.ficha.potencia, quality: l.ficha.quality, shiny: !!l.ficha.shiny, ivs: l.ficha.ivs } : null })) };
+    /* 0.19.0 (relatório de 31/12 10h52: "TM Disk Piece Nv ? (P1) a 375 Gemas"): o anúncio de item vem com uma ficha só de nome; ficha de pokemon é a que tem nível */
+    else if (o.aba === 'meus') S.meus = { em: agoraT, linhas: (o.linhas || []).map((l) => ({ id: l.id, tipo: l.tipo, itemId: l.itemId, qtd: l.qtd, preco: l.preco, moeda: l.moeda, expiraEm: l.expiraEm, ficha: l.ficha && l.tipo !== 'item' && l.ficha.level > 0 ? { nome: l.ficha.nome, level: l.ficha.level, nota: l.ficha.nota, potencia: l.ficha.potencia, quality: l.ficha.quality, shiny: !!l.ficha.shiny, ivs: l.ficha.ivs } : null })) };
     else if (o.aba === 'vitrine') {
       const pg = o.pagina || 0, linhas = o.linhas || [];
       /* de quem é esta resposta: o vigia anota cada pedido de lista que manda (S.esperaVitrine); sem anotação, é a tela dela no Mercado */
@@ -956,7 +957,7 @@
     bloco('Mochila que tem preço no Mercado', () => Object.keys(S.itens || {}).map((id) => (S.itens[id] > 0 ? conselhoItem(S, id, S.itens[id]) : null)).filter(Boolean).map((c) => c.texto));
     bloco('Meus anúncios', () => ((S.meus || {}).linhas || []).map((l) => (l.ficha ? fichaTxt(l.ficha) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + ' (' + precoNoRelatorio(S, l.ficha, agoraT) + ')' : (function () { const c = conselhoItem(S, l.itemId, l.qtd || 1); return fmt(l.qtd || 1) + ' ' + nomeItem(S, l.itemId) + ' a ' + fmt(l.preco) + ' ' + moedaTxt(l.moeda) + (c ? ' (' + c.base + ' ' + fmt(c.preco) + ')' : ''); })()) + ', vence em ' + hm(l.expiraEm)));
     bloco('Pokemon da conta que podem valer anúncio', () => (Array.isArray(r.pokemons) ? r.pokemons : []).filter(pokemonVale).slice(0, 60).map((p) => fichaTxt(p) + ' #' + p.id + ' (' + precoNoRelatorio(S, p, agoraT) + ')'));
-    L.push('', 'Base de vendas em Gemas (shiny, P4+ e nota 3,5+): ' + S.vendas.length + ' guardadas; última leitura ' + hm(S.vendasLidasEm) + '. Resumo dos itens lido ' + hm((S.itensMercado || {}).em) + '. Anúncios novos: ' + (S.feed ? S.feed.n + ' leituras, a última ' + hm(S.feed.em) + ' (ordem devolvida "' + S.feed.ordem + '", ' + S.feed.linhas + ' linhas de ' + S.feed.total + ', o mais novo criado há ' + (S.feed.maisNovoHa === null ? '?' : S.feed.maisNovoHa + ' s') + ')' : 'nenhuma leitura') + '. Modelo de shiny ' + (S.modeloShiny ? 'carregado (versão ' + S.modeloShiny.versao + ')' : 'NÃO carregado') + '. Lista de shiny anunciados em Gemas lida ' + hm(S.listaLidaEm) + (S.listaTotal !== undefined ? ' (' + S.listaTotal + ' anúncios; lista inteira guardada ' + hm(S.listaCheiaEm) + ', ' + (S.lista || []).length + ' linhas)' : '') + '.');
+    L.push('', 'Base de vendas em Gemas (shiny, P4+ e nota 3,5+): ' + S.vendas.length + ' guardadas; última leitura ' + hm(S.vendasLidasEm) + '. Resumo dos itens lido ' + hm((S.itensMercado || {}).em) + '. Anúncios novos: ' + (S.feed ? S.feed.n + ' leituras, a última ' + hm(S.feed.em) + ' (ordem devolvida "' + S.feed.ordem + '", ' + S.feed.linhas + ' linhas de ' + S.feed.total + ', o mais novo criado há ' + (S.feed.maisNovoHa === null ? '?' : S.feed.maisNovoHa + ' s') + ')' : 'nenhuma leitura') + '. IA do aviso de shiny: ' + (S.iaEstado || 'sem chave nesta conta') + '. Modelo de shiny ' + (S.modeloShiny ? 'carregado (versão ' + S.modeloShiny.versao + ')' : 'NÃO carregado') + '. Lista de shiny anunciados em Gemas lida ' + hm(S.listaLidaEm) + (S.listaTotal !== undefined ? ' (' + S.listaTotal + ' anúncios; lista inteira guardada ' + hm(S.listaCheiaEm) + ', ' + (S.lista || []).length + ' linhas)' : '') + '.');
     return L.join('\n');
   }
   const estadoNovo = () => ({ nick: '', level: 0, gold: null, orbs: null, xp: null, xpEm: 0, msgEm: 0, balls: {}, bolaEmUso: '', arremessoEm: 0, capturas: 0, vendas: [], vendaIds: {}, vendaVista: null, pedirMais: 0 });

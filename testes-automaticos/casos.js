@@ -2528,7 +2528,7 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   V.interpretar(JSON.stringify({ t: 'market', aba: 'historicoGlobal', pagina: 0, temMais: false, linhas: [venda(13, 'Larvitar', 6.0, 1500, 14), venda(14, 'Pupitar', 6.1, 1600, 13)] }), S, D, t);
   const teto = V.tetosRadar(S, t);
   igual(teto.length, 1, 'duas vendas da classe a 1.500 e 1.600: o teto de 1.500 ficou sem folga');
-  igual(/busca "Família de Larvitar shiny, nota 6\+ até 1\.500 Gemas": se o Radar comprar no teto de 1\.500, a revenda no pior caso quase não dá lucro\. Em 7 dias foram 10 vendas dessa classe: a segunda mais barata saiu a 1\.600 \(1\.440 líquidos\) e a mediana foi [\d.]+\. Só precisa mexer se quiser mais margem: baixar o teto\./.test(teto[0].texto), true, 'texto do teto com a conta (31/12/2026 07h41, ela: "não entendi essas mensagens"; reescrito para dizer o que significa)');
+  igual(/busca "Família de Larvitar shiny, nota 6\+, IV de ATK 11\+ até 1\.500 Gemas": se o Radar comprar no teto de 1\.500, a revenda no pior caso quase não dá lucro\. Em 7 dias foram 10 vendas dessa classe: a segunda mais barata saiu a 1\.600 \(1\.440 líquidos\) e a mediana foi [\d.]+\. Só precisa mexer se quiser mais margem: baixar o teto\./.test(teto[0].texto), true, 'texto do teto com a conta (31/12/2026 07h41, ela: "não entendi essas mensagens"; reescrito para dizer o que significa)');
   S.itensMercado.medias[70017].orb.media = 372;
   igual(/Fragmento de Ovo Shiny está em 372 Gemas/.test(V.tetosRadar(S, t).map((x) => x.texto).join(' ')), true, 'piso: avisa quando o fragmento chega perto de 380, número dela');
   igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'historico', linhas: [{ id: 50, descricao: 'Charizard Nv 1532', bruto: 199, moeda: 'orb', comprador: 'fulano' }] }), S, D, t).length, 0, 'a primeira leitura das minhas vendas só marca o ponto');
@@ -2933,4 +2933,20 @@ caso('31/12 10h23, pedidos dela ("tem que arrumar esse negócio da IA"; "40 segu
   const Hm = { desde: 0, avisou: 0 };
   igual([V.humanoPasso(Hm, 'clique', t), V.humanoPasso(Hm, 'clique', t + 30e3), V.humanoPasso(Hm, 'clique', t + 46e3), V.humanoPasso(Hm, 'clique', t + 5 * 60e3), V.humanoPasso(Hm, '', t + 6 * 60e3), V.humanoPasso(Hm, '', t + 7 * 60e3)].join('|'), '||avisar||voltou|', 'janela de humano: avisa depois de 45 s na tela, não repete antes de 30 min e avisa quando passa');
   igual(V.humanoTexto('avisar', 'CapivaraZen'), '🧍 CapivaraZen: o jogo abriu a janela "Confirme que você é humano". A conta pode ficar parada até você clicar nessa aba.', 'texto do aviso, com o nome da conta');
+});
+
+
+caso('31/12 10h52, relatórios dela depois de atualizar as 4 contas: a busca do Radar com IV mínimo aparecia sem o IV, o anúncio de item saía como pokemon ("TM Disk Piece Nv ? (P1)") e não dava para ver se a chave da IA entrou', () => {
+  let V = null; globalThis.__pokeidleVigiaTeste = (x) => { V = x; };
+  delete require.cache[require.resolve(path.join(RAIZ, 'pokeidle-vigia.user.js'))];
+  require(path.join(RAIZ, 'pokeidle-vigia.user.js'));
+  delete globalThis.__pokeidleVigiaTeste;
+  const t = Date.UTC(2026, 11, 31, 13, 52), S = V.estadoNovo(); S.nick = 'CoxinhaFria';
+  igual(V.buscaTxt(S, { id: 3, on: true, tipo: 'pokemon', moeda: 'orb', precoOrb: 2000, busca: '+charmander', soShiny: true, notaMin: 6, ivSpAtkMin: 11, comprar: 1 }), 'Família de Charmander shiny, nota 6,0+, IV de SP.ATK 11+ até 2.000 Gemas'.replace('6,0', '6'), 'a busca real da CoxinhaFria (campo ivSpAtkMin, visto no estado dela) sai com o IV');
+  igual(V.buscaTxt(S, { tipo: 'pokemon', moeda: 'orb', precoOrb: 2000, busca: '+larvitar', soShiny: true, notaMin: 6, ivAtkMin: 11 }), 'Família de Larvitar shiny, nota 6+, IV de ATK 11+ até 2.000 Gemas', 'e a de Ataque também');
+  V.lerMercado(S, { aba: 'meus', linhas: [{ id: 1, tipo: 'item', itemId: 70013, qtd: 1, preco: 109, moeda: 'orb', ficha: { nome: 'Bicycle Fragment' } }, { id: 2, tipo: 'pokemon', preco: 75, moeda: 'orb', expiraEm: t, ficha: { nome: 'Charizard', level: 1532, nota: 3.74, potencia: 4, quality: 1.545 } }] }, t);
+  const rel = V.relatorioTxt(S, t);
+  igual(/\n1 Fragmento de Bicicleta a 109 Gemas/.test(rel) && !/Bicycle Fragment Nv \?/.test(rel), true, 'anúncio de item sai como item');
+  igual(/Charizard Nv 1532 \(P4, Q 1,545, nota 3,74\) a 75 Gemas/.test(rel), true, 'e o de pokemon continua como pokemon');
+  igual(/IA do aviso de shiny: sem chave nesta conta\./.test(rel), true, 'o estado da IA aparece no relatório');
 });

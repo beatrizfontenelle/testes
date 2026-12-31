@@ -62,8 +62,8 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | vigia | Preço de item pelo bloco de anúncios liberados (um número só, igual nas 4 contas) | `conselhoItem` (764), `anotarFaixa` (756) |
 | vigia | Aviso de teto do Radar sem folga (só a principal, uma vez por dia) | `tetosRadar` (807) |
 | vigia | Pedidos de leitura que o vigia pode mandar ao jogo (nenhum outro sai) | `pedidoDeLeitura` (335), `agendaLeitura` (574) |
-| vigia | Teto de gasto da IA por ciclo do crédito | `iaGasto` (501), `iaLigada` (1028) |
-| vigia | Aviso da janela de verificação de humano (nunca clica) | `humanoPasso` (508), `humanoNaTela` (1054) |
+| vigia | Teto de gasto da IA por ciclo do crédito | `iaGasto` (501), `iaLigada` (1029) |
+| vigia | Aviso da janela de verificação de humano (nunca clica) | `humanoPasso` (508), `humanoNaTela` (1055) |
 
 ## pokeidle-monitor.user.js (versão 2.150.0, 9767 linhas, 59 seções)
 
@@ -180,7 +180,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 |---|---|---|
 | 1 a 356 | cabeçalho e começo do script | guardado, horaCurta, mandar, reenviarPendentes, mandarArquivo, ghChave, ghB64, ghUrl, ghShaDe, estadoSubir, ghSubir, ghMenuChave, relatorioChegou, paraPagina, situacao, lerQuadroTexto, entregar, minutos, leituraBoa, principalMuda, painelDaPrincipal, semLeitura, lerArquivo, lerFixada, lerQuadro, versaoMaior, versaoConferir, socorroDaAba |
 
-## pokeidle-vigia.user.js (versão 0.18.0, 1307 linhas, 25 seções)
+## pokeidle-vigia.user.js (versão 0.19.0, 1308 linhas, 25 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -201,11 +201,11 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 589 a 620 | DIÁRIO: TENDÊNCIA DIA A DIA (0.9.0, 29/12/2026) | diaDe, diaDoDiario, anotarTetos, anotarEconomia, diarioTxt |
 | 621 a 743 | ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) | nomeLimpo, nomesParecidos, linhaDeVenda, arquivarVenda, guardarVendaGlobal, podarVendas, quantil, grupoPot, faixaNivel, parecidas, taxaVenda, textoOportunidade, radarCobre, precoSugerido, precoNoRelatorio, textoPreco, nomesDeItens, nomeItem |
 | 744 a 772 | PREÇO DE ITEM PELOS ANÚNCIOS JÁ LIBERADOS (0.11.0, 29/12/2026) | anotarFaixa, conselhoItem |
-| 773 a 972 | QUADRO DAS CONTAS PARA O PAINEL DAS LIVES (0.11.0, 29/12/2026) | painelTxt, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
-| 973 a 981 | NAVEGADOR | agora, ler, gravar |
-| 982 a 1015 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
-| 1016 a 1066 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber, iaLigada, perguntarIA, humanoNaTela |
-| 1067 a 1116 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
-| 1117 a 1123 | RELÓGIO: problemas e sinal de vida |  |
-| 1124 a 1260 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
-| 1261 a 1307 | MENU DO TAMPERMONKEY |  |
+| 773 a 973 | QUADRO DAS CONTAS PARA O PAINEL DAS LIVES (0.11.0, 29/12/2026) | painelTxt, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
+| 974 a 982 | NAVEGADOR | agora, ler, gravar |
+| 983 a 1016 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
+| 1017 a 1067 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber, iaLigada, perguntarIA, humanoNaTela |
+| 1068 a 1117 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
+| 1118 a 1124 | RELÓGIO: problemas e sinal de vida |  |
+| 1125 a 1261 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
+| 1262 a 1308 | MENU DO TAMPERMONKEY |  |
