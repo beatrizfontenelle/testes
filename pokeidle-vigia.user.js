@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.21.0
+// @version      0.22.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -21,7 +21,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.21.0';
+  const VERSAO = '0.22.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -582,17 +582,8 @@
   function listaReforco(S, agoraT) {
     return (S.lista || []).map((l) => ({ l, a: candidatoReforco(S, l, agoraT) })).filter((x) => x.a).sort((x, y) => y.a.forca - x.a.forca).slice(0, 20).map((x) => textoReforcoPvp(x.l, x.a).replace('\n', ' ') + ' ' + ivTxt(x.l.ficha.ivs) + '.');
   }
-  /* aviso: só o candidato que aparece DEPOIS da primeira lista inteira (os que já estavam anunciados ficam só no relatório), uma vez por anúncio */
-  function reforcoNovos(S, agoraT) {
-    const primeira = !S.reforcoVisto, visto = S.reforcoVisto || (S.reforcoVisto = {}), out = [], aqui = {};
-    for (const l of S.lista || []) {
-      const a = candidatoReforco(S, l, agoraT); if (!a) continue;
-      aqui[l.id] = 1;
-      if (!visto[l.id] && !primeira) out.push({ chave: 'reforco' + l.id, texto: '🧪 Candidato a reforço do PvP, sem teste: ' + textoReforcoPvp(l, a) + ' Não é aviso de compra.' });
-    }
-    S.reforcoVisto = aqui;
-    return out;
-  }
+  /* 0.22.0 (01/01/2027 19h33 e 20h32, ela: "os avisos estão meio merda", "parar de receber esses avisos de reforço do PvP"): o candidato a
+     reforço não vira mais mensagem no Telegram. A lista segue no relatório, e o teste no simulador é rotina do chat (regra 18 do CLAUDE.md). */
   const fichaCurta = (f) => (f ? { nome: f.nome, speciesId: f.speciesId, level: f.level, nota: f.nota, quality: f.quality, potencia: f.potencia, shiny: !!f.shiny, ivs: f.ivs, ivTotal: f.ivTotal, poder: f.poder, tipos: f.tipos, tmAoe: f.tmAoe, tmElemental: f.tmElemental, refinoTotal: f.refinoTotal } : null);
   /* 0.8.1 (28/12/2026 22h50): a lista de anúncios para pechincha nasce DESLIGADA. Os Termos revisados em 28/12 (seção 5) proíbem a automação
      "usada de má-fé, para levar vantagem sobre outros jogadores, mesmo que a ferramenta só faça consultas". Avisar anúncio barato para ela
@@ -922,7 +913,7 @@
       }
       if (S.varrer) {
         const acabou = !linhas.length || (pg + 1) * (o.porPagina || 24) >= (o.total || 0) || pg + 1 >= LISTA_PAGINAS;
-        if (acabou) { S.varrer = false; S.listaCheiaEm = agoraT; S.lista = Object.keys(acum).map((k) => acum[k]); for (const x of reforcoNovos(S, agoraT)) out.push(x); } else S.pedirPagLista = pg + 1;
+        if (acabou) { S.varrer = false; S.listaCheiaEm = agoraT; S.lista = Object.keys(acum).map((k) => acum[k]); } else S.pedirPagLista = pg + 1;
       }
     } else if (o.aba === 'historico') {
       let maior = S.vendaVista || 0;
@@ -993,7 +984,7 @@
   }
 
   if (typeof globalThis.__pokeidleVigiaTeste === 'function') {
-    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, seletorOutland, guardarOutland, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, candidatoReforco, listaReforco, reforcoNovos, anotarFaixa, painelTxt, preverShiny, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido, bonusParaLives, shinyCandidato, shinyDecide, dossieShiny, iaGasto, iaCusto, iaCicloChave, humanoPasso, humanoTexto, valorShiny, fatorIvShiny, papelDaFicha, apoioTxt, usarApoio });
+    globalThis.__pokeidleVigiaTeste({ interpretar, problemas, fundirEstado, situacaoTxt, textoCaptura, textoCompra, textoVenda, capturaMerece, fichaTxt, ivTxt, estadoNovo, diagNovo, sinalQuer, linkSinalOk, seletorOutland, guardarOutland, amostrar, diagnosticoTxt, textoRadar, guardarEstado, retratoTxt, pokemonVale, olharSaida, semSegredo, comandosNovos, resumoExportar, pedidoDeLeitura, agendaLeitura, guardarVendaGlobal, podarVendas, precoSugerido, textoPreco, nomesDeItens, conselhoItem, buscaTxt, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, LEITURAS, parecidas, anotarAchado, anotarSorteio, anotarTetos, anotarEconomia, diarioTxt, linhaDeVenda, nomesParecidos, candidatoReforco, listaReforco, anotarFaixa, painelTxt, preverShiny, textoShinyBarato, radarCobre, textoOportunidade, shinyGiro, contarShinyVendido, bonusParaLives, shinyCandidato, shinyDecide, dossieShiny, iaGasto, iaCusto, iaCicloChave, humanoPasso, humanoTexto, valorShiny, fatorIvShiny, papelDaFicha, apoioTxt, usarApoio });
     return;
   }
 

@@ -59,11 +59,11 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | vigia | Aviso de shiny para ela comprar (IA mais valor de shiny, como a trilha do monitor; até 40% da menor estimativa, 25% abaixo de 1.500; conferência de 10 s; só aviso) | `shinyDecide` (501), `shinyCandidato` (485), `dossieShiny` (491) |
 | vigia | Giro da espécie de shiny (gira, média, lenta) e o que a principal publica para as extras | `shinyGiro` (405), `apoioTxt` (543), `usarApoio` (550) |
 | vigia | Mensagem de compra do Radar (uma por compra, duas linhas, 31/12) | `textoCompra` (105) |
-| vigia | Preço de item pelo bloco de anúncios liberados (um número só, igual nas 4 contas) | `conselhoItem` (790), `anotarFaixa` (782) |
-| vigia | Aviso de teto do Radar sem folga (só a principal, uma vez por dia) | `tetosRadar` (833) |
-| vigia | Pedidos de leitura que o vigia pode mandar ao jogo (nenhum outro sai) | `pedidoDeLeitura` (352), `agendaLeitura` (600) |
-| vigia | Teto de gasto da IA por ciclo do crédito | `iaGasto` (518), `iaLigada` (1055) |
-| vigia | Aviso da janela de verificação de humano (nunca clica) | `humanoPasso` (525), `humanoNaTela` (1081) |
+| vigia | Preço de item pelo bloco de anúncios liberados (um número só, igual nas 4 contas) | `conselhoItem` (781), `anotarFaixa` (773) |
+| vigia | Aviso de teto do Radar sem folga (só a principal, uma vez por dia) | `tetosRadar` (824) |
+| vigia | Pedidos de leitura que o vigia pode mandar ao jogo (nenhum outro sai) | `pedidoDeLeitura` (352), `agendaLeitura` (591) |
+| vigia | Teto de gasto da IA por ciclo do crédito | `iaGasto` (518), `iaLigada` (1046) |
+| vigia | Aviso da janela de verificação de humano (nunca clica) | `humanoPasso` (525), `humanoNaTela` (1072) |
 | vigia | Aviso do seletor da Outland abaixo da mais alta liberada pelo nível (só aviso, escada do próprio jogo, 31/12) | `seletorOutland` (268), `guardarOutland` (264) |
 
 ## pokeidle-monitor.user.js (versão 2.150.0, 9767 linhas, 59 seções)
@@ -181,7 +181,7 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 |---|---|---|
 | 1 a 356 | cabeçalho e começo do script | guardado, horaCurta, mandar, reenviarPendentes, mandarArquivo, ghChave, ghB64, ghUrl, ghShaDe, estadoSubir, ghSubir, ghMenuChave, relatorioChegou, paraPagina, situacao, lerQuadroTexto, entregar, minutos, leituraBoa, principalMuda, painelDaPrincipal, semLeitura, lerArquivo, lerFixada, lerQuadro, versaoMaior, versaoConferir, socorroDaAba |
 
-## pokeidle-vigia.user.js (versão 0.21.0, 1335 linhas, 27 seções)
+## pokeidle-vigia.user.js (versão 0.22.0, 1326 linhas, 27 seções)
 
 | Linhas | Seção | Funções declaradas |
 |---|---|---|
@@ -200,15 +200,15 @@ As seções do monitor ainda estão na ordem em que foram escritas (por versão)
 | 471 a 519 | AVISO DE SHINY COM A IA, COMO NO BOT ANTIGO (0.17.0, 31/12/2026) | shinyCandidato, dossieShiny, shinyDecide, anotarShiny, iaCicloChave, iaGasto, iaCusto |
 | 520 a 530 | VERIFICAÇÃO DE HUMANO DO JOGO: AVISA, NUNCA CLICA (0.17.0, 31/12/2026) | humanoPasso |
 | 531 a 554 | BÔNUS DE LIVE DO JOGO PARA O SCRIPT DAS LIVES (0.20.0, 31/12/2026) | bonusParaLives, humanoTexto, apoioTxt, usarApoio |
-| 555 a 614 | REFORÇO DE PvP: SHINY QUE PODE CARREGAR O TIME (0.12.0, 30/12/2026) | nivelArena, candidatoReforco, textoReforcoPvp, listaReforco, reforcoNovos, fichaCurta, agendaLeitura |
-| 615 a 646 | DIÁRIO: TENDÊNCIA DIA A DIA (0.9.0, 29/12/2026) | diaDe, diaDoDiario, anotarTetos, anotarEconomia, diarioTxt |
-| 647 a 769 | ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) | nomeLimpo, nomesParecidos, linhaDeVenda, arquivarVenda, guardarVendaGlobal, podarVendas, quantil, grupoPot, faixaNivel, parecidas, taxaVenda, textoOportunidade, radarCobre, precoSugerido, precoNoRelatorio, textoPreco, nomesDeItens, nomeItem |
-| 770 a 798 | PREÇO DE ITEM PELOS ANÚNCIOS JÁ LIBERADOS (0.11.0, 29/12/2026) | anotarFaixa, conselhoItem |
-| 799 a 999 | QUADRO DAS CONTAS PARA O PAINEL DAS LIVES (0.11.0, 29/12/2026) | painelTxt, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
-| 1000 a 1008 | NAVEGADOR | agora, ler, gravar |
-| 1009 a 1042 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
-| 1043 a 1094 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber, iaLigada, perguntarIA, humanoNaTela |
-| 1095 a 1144 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
-| 1145 a 1151 | RELÓGIO: problemas e sinal de vida |  |
-| 1152 a 1288 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
-| 1289 a 1335 | MENU DO TAMPERMONKEY |  |
+| 555 a 605 | REFORÇO DE PvP: SHINY QUE PODE CARREGAR O TIME (0.12.0, 30/12/2026) | nivelArena, candidatoReforco, textoReforcoPvp, listaReforco, fichaCurta, agendaLeitura |
+| 606 a 637 | DIÁRIO: TENDÊNCIA DIA A DIA (0.9.0, 29/12/2026) | diaDe, diaDoDiario, anotarTetos, anotarEconomia, diarioTxt |
+| 638 a 760 | ARQUIVO DE TODAS AS VENDAS, PARA O TREINO DO MODELO DE PREÇO (0.9.1, 29/12/2026) | nomeLimpo, nomesParecidos, linhaDeVenda, arquivarVenda, guardarVendaGlobal, podarVendas, quantil, grupoPot, faixaNivel, parecidas, taxaVenda, textoOportunidade, radarCobre, precoSugerido, precoNoRelatorio, textoPreco, nomesDeItens, nomeItem |
+| 761 a 789 | PREÇO DE ITEM PELOS ANÚNCIOS JÁ LIBERADOS (0.11.0, 29/12/2026) | anotarFaixa, conselhoItem |
+| 790 a 990 | QUADRO DAS CONTAS PARA O PAINEL DAS LIVES (0.11.0, 29/12/2026) | painelTxt, buscaTxt, vendasDaBusca, tetosRadar, mudancasDoEstado, lerMercado, lerPvpMensal, relatorioTxt, estadoNovo, diagNovo, diagnosticoTxt |
+| 991 a 999 | NAVEGADOR | agora, ler, gravar |
+| 1000 a 1033 | TELEGRAM (uma função de envio; fila com intervalo para não estourar o limite) | enviar, proximo, avisarUmaVez |
+| 1034 a 1085 | ESCUTA DA CONEXÃO DO JOGO (só acrescenta um ouvinte; o envio do jogo não é tocado) | receber, iaLigada, perguntarIA, humanoNaTela |
+| 1086 a 1135 | PEDIDOS DE LEITURA AO JOGO (0.7.0) | pedir |
+| 1136 a 1142 | RELÓGIO: problemas e sinal de vida |  |
+| 1143 a 1279 | GITHUB (0.3.0, 28/12/2026) | ghChave, ghB64, ghUrl, ghSubir, ghLer, ghUltimaGravacao, ghDiagnostico |
+| 1280 a 1326 | MENU DO TAMPERMONKEY |  |

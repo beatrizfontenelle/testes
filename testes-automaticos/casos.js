@@ -2753,10 +2753,11 @@ caso('29/12 21h21, pedido dela de pôr no relatório a leitura do reforço com o
   igual(a1.filter((x) => /Candidato a reforço/.test(x.texto)).length, 0, 'o candidato que já estava anunciado na primeira lista inteira não vira Telegram');
   const rel = V.relatorioTxt(S, t);
   igual(/== Reforço de PvP: shiny até 1\.500 Gemas com força na arena de 1\.900 ou mais\. SEM teste no simulador[^\n]*\nShiny Floatzel Nv 3216 [^\n]* a 1\.500 Gemas, força na arena 2\.0\d\d\. Vale ~[\d.]+ Gemas\. Vendedor Fulano, anúncio 4817413\. IVs 16\/16\/25\/10\/32\/18 \(HP\/ATK\/DEF\/SP\.ATK\/SP\.DEF\/SPD\)\./.test(rel), true, 'entra no relatório com preço, força, valor de shiny, vendedor, número do anúncio e IVs (editado em 31/12 10h07, print dela do Scolipede: sai o modelo cru, entra o valor de shiny)');
-  const a2 = pagina([lin(4817413, 1500, flo), lin(4900001, 1400, flo)]).filter((x) => /Candidato a reforço/.test(x.texto));
-  igual(a2.length, 1, 'o candidato novo vira um aviso só');
-  igual(/^🧪 Candidato a reforço do PvP, sem teste: Shiny Floatzel Nv 3216 \(P1, Q 1,181, nota 5,98\) a 1\.400 Gemas, força na arena 2\.0\d\d\.\nVale ~[\d.]+ Gemas\. Vendedor Fulano, anúncio 4900001\. Não é aviso de compra\.$/.test(a2[0].texto), true, 'em duas linhas, com o valor de shiny, dizendo que não é aviso de compra (editado em 31/12 10h07)');
-  igual(pagina([lin(4817413, 1500, flo), lin(4900001, 1400, flo)]).filter((x) => /Candidato a reforço/.test(x.texto)).length, 0, 'e não repete na leitura seguinte');
+  /* editado em 01/01/2027 20h32, decisão dela: "parar de receber esses avisos de reforço do PvP". O candidato novo também não vira Telegram;
+     fica só no relatório, e o teste no simulador é rotina do chat. */
+  const a2 = pagina([lin(4817413, 1500, flo), lin(4900001, 1400, flo)]);
+  igual(a2.filter((x) => /reforço/i.test(x.texto)).length, 0, 'candidato novo, depois da primeira lista, não vira Telegram');
+  igual(/anúncio 4900001/.test(V.relatorioTxt(S, t)), true, 'mas entra na lista do relatório');
 });
 
 caso('30/12 21h25, reclamação dela ("recebi uma mensagem no Telegram toda esquisita ... o número do item"): a Torre deu um Fragmento de Z-Move (item 59194) e o aviso saiu "ganhou item 59194"; os dois itens de disco têm nome fixo', () => {
