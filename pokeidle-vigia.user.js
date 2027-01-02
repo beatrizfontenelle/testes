@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PokeIdle: vigia (só leitura)
 // @namespace    biafontenelle.pokeidle
-// @version      0.22.0
+// @version      0.23.0
 // @updateURL    https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @downloadURL  https://raw.githubusercontent.com/beatrizfontenelle/testes/scripts/pokeidle-vigia.user.js
 // @description  Vigia das contas do PokeIdle da Bia: só escuta o que o jogo manda para a aba e avisa no Telegram. Não clica, não compra, não vende e não manda nada ao jogo.
@@ -21,7 +21,7 @@
 
 (function () {
   'use strict';
-  const VERSAO = '0.22.0';
+  const VERSAO = '0.23.0';
 
   /* ===== O QUE ESTE SCRIPT É (28/12/2026) =====
      Decide: nada no jogo. Só lê e avisa.
@@ -803,10 +803,12 @@
   /* buscas do Radar: texto e vigia do teto. Decide: quando avisar que um teto ficou sem folga. Pedido dela em 28/12 10h01: "essa ordem de
      compra do Larvitar tem que ficar sendo analisada, e caso o bot identifique que esses valores já não são mais válidos, me avisar".
      Família: a segunda venda mais barata da classe (tirando erro de preço), menos 10% de comissão, tem de ficar 15% acima do teto.
-     Piso: número dela, "só mexe se chegar perto de 380" no Fragmento de Ovo Shiny (média de 7 dias). */
+     Piso (0.23.0, 02/01/2027 12h19, ela: "já desci para 250, então era pro aviso me avisar caso o 250 passe a ser perigoso, não mais o 300"):
+     a conta segue o teto da própria busca. O Fragmento de Ovo Shiny, pelo menor entre a média de 7 dias e o bloco de anúncios, menos 15%
+     de taxa, tem de ficar 10% acima do teto; abaixo disso um shiny sem valor comprado no teto não se paga no sacrifício. */
   const FAMILIAS = { larvitar: ['Larvitar', 'Pupitar', 'Tyranitar'], charmander: ['Charmander', 'Charmeleon', 'Charizard'], dratini: ['Dratini', 'Dragonair', 'Dragonite'], gible: ['Gible', 'Gabite', 'Garchomp'] };
   const IV_DA_BUSCA = { ivHpMin: 0, ivAtkMin: 1, ivDefMin: 2, ivSpAtkMin: 3, ivSpDefMin: 4, ivSpeedMin: 5, ivSpdMin: 5 };
-  const PISO_FRAGMENTO = 380;
+  const FOLGA_DO_PISO = 1.1;
   function buscaTxt(S, b) {
     if (b.tipo === 'item') return nomeItem(S, b.itemId) + ' até ' + fmt(b.moeda === 'orb' ? b.precoOrb : b.precoGold) + ' ' + moedaTxt(b.moeda);
     const fam = String(b.busca || '').replace(/^\+/, '');
@@ -827,7 +829,8 @@
       if (!b || !b.on || b.tipo !== 'pokemon' || b.moeda !== 'orb' || !b.comprar) continue;
       if (!b.busca) {
         const id = Object.keys(S.nomesItem || {}).find((k) => /ovo.*shiny|shiny.*egg/i.test(S.nomesItem[k])) || 70017, m = (((S.itensMercado || {}).medias || {})[id] || {}).orb;
-        if (b.soShiny && m && m.media > 0 && m.media <= PISO_FRAGMENTO) out.push({ chave: 'teto' + b.id, texto: '📉 Radar da ' + S.nick + ', busca "' + buscaTxt(S, b) + '": o ' + nomeItem(S, id) + ' está em ' + fmt(m.media) + ' Gemas na média de 7 dias (você disse para olhar o teto se chegasse perto de ' + PISO_FRAGMENTO + '). Vendido, ele rende ' + fmt(m.media * 0.85) + ' líquidos.' });
+        const bloco = ((S.faixas || {})[id] || {}).bloco, preco = m && m.media > 0 ? (bloco > 0 ? Math.min(m.media, bloco) : m.media) : 0, liquido = Math.round(preco * 0.85);
+        if (b.soShiny && preco && liquido < b.precoOrb * FOLGA_DO_PISO) out.push({ chave: 'teto' + b.id, texto: '📉 Radar da ' + S.nick + ', busca "' + buscaTxt(S, b) + '": o ' + nomeItem(S, id) + ' está em ' + fmt(preco) + ' Gemas (média de 7 dias ' + fmt(m.media) + (bloco > 0 ? ', bloco de anúncios ' + fmt(bloco) : '') + ') e rende ' + fmt(liquido) + ' líquidos. O teto de ' + fmt(b.precoOrb) + ' ficou sem folga: um shiny sem valor comprado no teto quase não se paga no sacrifício. Para voltar a ter folga, o teto seria ' + fmt(Math.floor(liquido / FOLGA_DO_PISO / 10) * 10) + '.' });
         continue;
       }
       const p = vendasDaBusca(S.vendas, b, agoraT);

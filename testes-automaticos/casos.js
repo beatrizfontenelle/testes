@@ -2530,7 +2530,14 @@ caso('28/12 18h09 e 21h09, pedido dela ("analisar os preços do mercado, leitura
   igual(teto.length, 1, 'duas vendas da classe a 1.500 e 1.600: o teto de 1.500 ficou sem folga');
   igual(/busca "Família de Larvitar shiny, nota 6\+, IV de ATK 11\+ até 1\.500 Gemas": se o Radar comprar no teto de 1\.500, a revenda no pior caso quase não dá lucro\. Em 7 dias foram 10 vendas dessa classe: a segunda mais barata saiu a 1\.600 \(1\.440 líquidos\) e a mediana foi [\d.]+\. Só precisa mexer se quiser mais margem: baixar o teto\./.test(teto[0].texto), true, 'texto do teto com a conta (31/12/2026 07h41, ela: "não entendi essas mensagens"; reescrito para dizer o que significa)');
   S.itensMercado.medias[70017].orb.media = 372;
-  igual(/Fragmento de Ovo Shiny está em 372 Gemas/.test(V.tetosRadar(S, t).map((x) => x.texto).join(' ')), true, 'piso: avisa quando o fragmento chega perto de 380, número dela');
+  /* editado em 02/01/2027 12h19, decisão dela: o aviso do piso segue o teto da busca, não mais o número fixo de 380. */
+  igual(/Fragmento de Ovo Shiny está em 372 Gemas \(média de 7 dias 372\) e rende 316 líquidos\. O teto de 300 ficou sem folga/.test(V.tetosRadar(S, t).map((x) => x.texto).join(' ')), true, 'piso: fragmento a 372 rende 316, menos de 10% acima do teto de 300: avisa');
+  const buscaPiso = S.retrato.automation.radar.buscas.find((b) => b.tipo === 'pokemon' && !b.busca), tetoAntes = buscaPiso.precoOrb;
+  buscaPiso.precoOrb = 250;
+  igual(/Fragmento de Ovo Shiny/.test(V.tetosRadar(S, t).map((x) => x.texto).join(' ')), false, 'erro de 02/01/2027 12h00: com o teto já em 250 e o fragmento a 372 (316 líquidos), não avisa mais');
+  S.itensMercado.medias[70017].orb.media = 320;
+  igual(/rende 272 líquidos\. O teto de 250 ficou sem folga.*o teto seria 240\./.test(V.tetosRadar(S, t).map((x) => x.texto).join(' ')), true, 'fragmento a 320 (272 líquidos) encosta no teto de 250: avisa e diz o teto que devolve a folga');
+  buscaPiso.precoOrb = tetoAntes; S.itensMercado.medias[70017].orb.media = 372;
   igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'historico', linhas: [{ id: 50, descricao: 'Charizard Nv 1532', bruto: 199, moeda: 'orb', comprador: 'fulano' }] }), S, D, t).length, 0, 'a primeira leitura das minhas vendas só marca o ponto');
   igual(V.interpretar(JSON.stringify({ t: 'market', aba: 'historico', linhas: [{ id: 51, descricao: 'Bicycle Fragment', bruto: 104, moeda: 'orb', comprador: 'beltrano' }, { id: 50, descricao: 'Charizard Nv 1532', bruto: 199, moeda: 'orb' }] }), S, D, t).map((x) => x.texto).join('|'), '💰 biafontenelle vendeu Bicycle Fragment por 104 Gemas para beltrano.', 'venda nova avisa uma vez');
   const mensal = (pagina, linhas) => JSON.stringify({ t: 'pvpMensal', mes: '2027-01', fimEm: t + 30 * 24 * H, pool: 1035040, partidasMin: 10, faixas: [], eu: { pos: null, pontos: S.pvpPontosTeste, partidas: 1178, vitorias: 597, derrotas: 581 }, tabela: { pagina, porPagina: 100, total: 2500, linhas } });
